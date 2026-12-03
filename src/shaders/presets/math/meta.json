@@ -1,0 +1,8 @@
+{
+  "category": "Utility",
+  "presets": [
+    { "name": "Unchanged", "values": {} },
+    { "name": "Brighter", "values": { "uValue": 1.5 } },
+    { "name": "Deeper midtones", "values": { "uOperation": 4, "uValue": 1.8 } }
+  ]
+}

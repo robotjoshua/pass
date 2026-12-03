@@ -1,0 +1,8 @@
+{
+  "category": "Utility",
+  "presets": [
+    { "name": "Crossfade", "values": {} },
+    { "name": "Double exposure", "values": { "uMode": 3, "uFactor": 0.8 } },
+    { "name": "Multiply", "values": { "uMode": 2, "uFactor": 1 } }
+  ]
+}

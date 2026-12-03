@@ -1,0 +1,19 @@
+{
+  "category": "Utility",
+  "presets": [
+    { "name": "Ember", "values": {} },
+    {
+      "name": "Cool duotone",
+      "values": { "uColorDark": "#0f1a2e", "uColorMiddle": "#3f6f8f", "uColorBright": "#e6eef2" }
+    },
+    {
+      "name": "Poster",
+      "values": {
+        "uColorDark": "#141416",
+        "uColorMiddle": "#8a8a8e",
+        "uColorBright": "#ededed",
+        "uBlend": 2
+      }
+    }
+  ]
+}

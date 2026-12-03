@@ -2,6 +2,7 @@ import type { Preset } from '../presets/effect-meta';
 import type { UniformBinding } from '../renderer/uniforms';
 import { el, emptyState } from '../ui/dom';
 import { createSection } from '../ui/section';
+import { createChoice } from './choice';
 import { createColorSwatch } from './color-swatch';
 import { createPresetMenu } from './preset-menu';
 import { createSlider } from './slider';
@@ -136,6 +137,18 @@ function createControls(
         }),
       ];
     case 'int':
+      if (spec.options.length > 0) {
+        return [
+          createChoice({
+            label,
+            options: spec.options,
+            value: binding?.type === 'int' ? binding.value : spec.defaultValue,
+            onInput: (value) => {
+              onChange(spec, { name, type: 'int', value });
+            },
+          }),
+        ];
+      }
       return [
         createStepper({
           label,

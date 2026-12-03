@@ -9,6 +9,7 @@ export const CATEGORIES = [
   'Particles',
   'Stylize',
   'Feedback',
+  'Utility',
 ] as const;
 
 export type Category = (typeof CATEGORIES)[number];

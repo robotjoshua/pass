@@ -64,13 +64,13 @@ export function createPresetMenu(options: PresetMenuOptions): PresetMenu {
     : [standard, ...shipped];
   let current = CUSTOM;
 
-  const name = el('span', { class: 'preset__name' });
+  const name = el('span', { class: 'choice__value' });
   const chevron = icon(ChevronDown, 'small');
   chevron.classList.add('row__chevron');
   const element = el(
     'button',
     {
-      class: 'control preset',
+      class: 'control choice',
       attrs: { type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
     },
     [el('span', { class: 'control__label', text: 'Preset' }), name, chevron],

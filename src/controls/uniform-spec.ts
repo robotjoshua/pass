@@ -20,12 +20,20 @@ export interface FloatSpec extends SpecBase {
   readonly defaultValue: number;
 }
 
-/** An `int` uniform, shown as a stepper. */
+/**
+ * An `int` uniform, shown as a stepper, or as a menu when its annotation
+ * names the choices with `options=`.
+ */
 export interface IntSpec extends SpecBase {
   readonly type: 'int';
   readonly min: number;
   readonly max: number;
   readonly defaultValue: number;
+  /**
+   * The name of each value, counted from 0, when the uniform is a choice
+   * between a few named things. Empty for a plain number.
+   */
+  readonly options: readonly string[];
 }
 
 /** A `bool` uniform, shown as a switch. */

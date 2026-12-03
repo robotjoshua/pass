@@ -91,6 +91,17 @@ function describeUniform(type: string, name: string, annotation: Annotation): Un
       };
     }
     case 'int': {
+      // `options="Mix,Add,Multiply"` names the values 0, 1, 2 and turns the
+      // control into a menu. One name is not a choice, so it is ignored.
+      const options = (annotation.get('options') ?? '')
+        .split(',')
+        .map((option) => option.trim())
+        .filter((option) => option !== '');
+      if (options.length > 1) {
+        const max = options.length - 1;
+        const defaultValue = clamp(Math.round(readNumber(fallback, 0)), 0, max);
+        return { ...base, type, min: 0, max, options, defaultValue };
+      }
       const range = readRange(annotation, INT_SPAN);
       const min = Math.round(range.min);
       // Rounding can close the range, so keep at least one step between the ends.
@@ -100,6 +111,7 @@ function describeUniform(type: string, name: string, annotation: Annotation): Un
         type,
         min,
         max,
+        options: [],
         defaultValue: clamp(Math.round(readNumber(fallback, (min + max) / 2)), min, max),
       };
     }
