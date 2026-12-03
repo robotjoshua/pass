@@ -24,16 +24,26 @@ export function createShortcutSheet(shortcuts: readonly Shortcut[]): ShortcutShe
 
     const body = el('div', { class: 'dialog__body' });
     for (const [name, members] of groups) {
+      // Two shortcuts for one action, such as X and Delete, share a row.
+      const actions = new Map<string, Shortcut[]>();
+      for (const shortcut of members) {
+        const same = actions.get(shortcut.description) ?? [];
+        same.push(shortcut);
+        actions.set(shortcut.description, same);
+      }
       body.append(
         el('div', { class: 'shortcut-group' }, [
           el('h3', { class: 'label', text: name }),
-          ...members.map((shortcut) =>
+          ...[...actions].map(([description, alternatives]) =>
             el('div', { class: 'shortcut' }, [
-              el('span', { text: shortcut.description }),
+              el('span', { text: description }),
               el(
                 'span',
                 { class: 'shortcut__keys' },
-                shortcutKeys(shortcut).map((key) => el('kbd', { class: 'key', text: key })),
+                alternatives.flatMap((shortcut, index) => [
+                  ...(index > 0 ? [el('span', { class: 'shortcut__or', text: 'or' })] : []),
+                  ...shortcutKeys(shortcut).map((key) => el('kbd', { class: 'key', text: key })),
+                ]),
               ),
             ]),
           ),
