@@ -13,8 +13,8 @@ visuals.
 
 - **Naming.** The product name is always written `PASS`, in all capitals, in
   UI copy, docs, comments and commit messages. The only lowercase forms are
-  technical identifiers: the `pass/` folder, the npm package name and the
-  `<pass-effect>` element.
+  technical identifiers: the npm package name, the `pass.` storage prefix and
+  the `<pass-effect>` element.
 - **Design.** Clean, calm, professional, nothing cheesy. The effects are the
   star and the interface stays quiet. No neon, UI gradients, glassmorphism,
   heavy shadows, emojis, novelty styling or playful copy. One accent colour,
