@@ -1,0 +1,122 @@
+import type { ExportModel, ExportUniform } from './export-model';
+import { printLiteral } from './js-literal';
+
+/** A finished export: text ready to be saved or copied. */
+export interface ExportFile {
+  /** The file name suggested when saving. */
+  readonly name: string;
+  /** The MIME type the file is saved as. */
+  readonly type: string;
+  readonly text: string;
+}
+
+/** What goes where a template says `__PASS_NAME__`: a value or a block of code. */
+export type TemplatePart = { readonly literal: unknown } | { readonly code: string };
+
+/** A line holding a placeholder, split into its indent, what is before it and its name. */
+const PLACEHOLDER_LINE = /^(\s*)(.*)__PASS_([A-Z]+)__(.*)$/;
+
+/**
+ * Fill in an export template. The templates are the `runtime-*.js` files:
+ * real, formatted JavaScript with a placeholder where the stack goes. A value
+ * is written as a literal in place of its placeholder. A block of code
+ * replaces the whole line the placeholder is on, indented to match it.
+ */
+export function fillTemplate(
+  template: string,
+  parts: Readonly<Record<string, TemplatePart>>,
+): string {
+  return template
+    .split('\n')
+    .map((line) => {
+      const [, indent = '', before = '', name = '', after = ''] = PLACEHOLDER_LINE.exec(line) ?? [];
+      const part = parts[name];
+      if (!part) {
+        return line;
+      }
+      if ('literal' in part) {
+        return `${indent}${before}${printLiteral(part.literal, indent)}${after}`;
+      }
+      return part.code
+        .trimEnd()
+        .split('\n')
+        .map((codeLine) => (codeLine === '' ? '' : indent + codeLine))
+        .join('\n');
+    })
+    .join('\n');
+}
+
+/** A number as it is written in notes, without the noise of float rounding. */
+function printNumber(value: number): string {
+  return String(Number(value.toFixed(4)));
+}
+
+/** A control's value as it is written in notes. */
+export function printValue(value: ExportUniform['value']): string {
+  if (typeof value === 'number') {
+    return printNumber(value);
+  }
+  return typeof value === 'boolean' ? String(value) : `[${value.map(printNumber).join(', ')}]`;
+}
+
+/** A colour as `#rrggbb`, which is how an attribute spells it. */
+export function printHexColor(value: readonly number[]): string {
+  const channel = (amount: number): string =>
+    Math.round(Math.min(1, Math.max(0, amount)) * 255)
+      .toString(16)
+      .padStart(2, '0');
+  return `#${value.map(channel).join('')}`;
+}
+
+const BLEND_NAMES = ['Normal', 'Add', 'Multiply', 'Screen', 'Overlay'];
+
+/**
+ * The lines every export's opening comment starts with: where the code came
+ * from, and the layers it draws in the order they run.
+ */
+export function describeLayers(model: ExportModel): string[] {
+  const lines = ['Exported from PASS.', ''];
+  if (model.steps.length === 0) {
+    return [...lines, 'The stack has no layers that reach the output.'];
+  }
+  lines.push('Layers, in the order they run:');
+  model.steps.forEach((step, index) => {
+    const name = model.layers[step.layer]?.name ?? '';
+    const blend = step.blend
+      ? ` (${BLEND_NAMES[step.blend.mode] ?? ''}, ${Math.round(step.blend.opacity * 100)}%)`
+      : '';
+    lines.push(`  ${index + 1}. ${name}${blend}`);
+  });
+  return lines;
+}
+
+/**
+ * A table of the stack's controls for an opening comment, grouped under the
+ * layer each belongs to: one line for each control, with the name it is set
+ * by, its type and the value it starts at.
+ */
+export function describeControls(
+  model: ExportModel,
+  nameOf: (uniform: ExportUniform) => string,
+  valueOf: (uniform: ExportUniform) => string = (uniform) => printValue(uniform.value),
+): string[] {
+  const controls = model.layers.flatMap((layer) => layer.uniforms);
+  if (controls.length === 0) {
+    return ['  (none)'];
+  }
+  const width = Math.max(0, ...controls.map((uniform) => nameOf(uniform).length));
+  return model.layers
+    .filter((layer) => layer.uniforms.length > 0)
+    .flatMap((layer) => [
+      `  ${layer.name}`,
+      ...layer.uniforms.map(
+        (uniform) =>
+          `    ${nameOf(uniform).padEnd(width)}  ${uniform.type.padEnd(5)}  ${valueOf(uniform)}`,
+      ),
+    ]);
+}
+
+/** Wrap lines in a block comment. */
+export function blockComment(lines: readonly string[]): string {
+  return ['/*', ...lines.map((line) => (line === '' ? ' *' : ` * ${line}`)), ' */'].join('\n');
+}

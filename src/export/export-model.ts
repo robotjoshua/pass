@@ -1,0 +1,197 @@
+import { parseUniforms } from '../controls/uniform-parser';
+import { resolveBindings } from '../controls/uniform-values';
+import blendShader from '../renderer/blend.frag?raw';
+import fitShader from '../renderer/fit.frag?raw';
+import { planFrame } from '../renderer/frame-plan';
+import vertexShader from '../renderer/fullscreen.vert?raw';
+import pointShader from '../renderer/point.frag?raw';
+import type { Quality } from '../renderer/prelude';
+import { assembleSource } from '../renderer/prelude';
+import type { ShaderTraits } from '../renderer/shader-traits';
+import { readShaderTraits } from '../renderer/shader-traits';
+import type { UniformType } from '../renderer/uniforms';
+import { parseShaderHeader } from '../shaders/shader-header';
+import type { Layer, StackDocument } from '../stack/layer';
+
+/** One control of an exported stack: a uniform and the value it starts at. */
+export interface ExportUniform {
+  /** The uniform's name in its shader. */
+  readonly name: string;
+  /**
+   * The name the control is set by from outside. It is the uniform's name
+   * where that is unique in the stack, and has the layer's name worked into
+   * it where two layers declare the same one.
+   */
+  readonly key: string;
+  readonly type: UniformType;
+  readonly value: number | boolean | readonly number[];
+}
+
+/** One layer of an exported stack: a shader and what it needs to run. */
+export interface ExportLayer {
+  /** The effect's display name. */
+  readonly name: string;
+  /** The shader exactly as PASS sends it to the GPU, prelude included. */
+  readonly shader: string;
+  /** How many points a particle effect draws, or 0 for an ordinary effect. */
+  readonly particles: number;
+  /** Whether the layer keeps its last frame for `uFeedback`. */
+  readonly feedback: boolean;
+  /** The sampler uniforms the shader reads its pictures through, in order. */
+  readonly inputs: readonly string[];
+  readonly uniforms: readonly ExportUniform[];
+}
+
+/** One draw of one layer in a frame. */
+export interface ExportStep {
+  /** The layer drawn, as a place in the list of layers. */
+  readonly layer: number;
+  /**
+   * The picture each of the layer's inputs reads, in the order the layer
+   * lists them: 0 is black, 1 and 2 are media A and B, and 3 onward are the
+   * results of the steps, in order.
+   */
+  readonly inputs: readonly number[];
+  /** Which of the layer's outputs is drawn, for `uOutput`. */
+  readonly output: number;
+  /** The pooled texture drawn into, or -1 for the layer's own feedback texture. */
+  readonly target: number;
+  /** How the result is laid over the layer's main input, or null to use it as it is. */
+  readonly blend: {
+    readonly base: number;
+    readonly opacity: number;
+    readonly mode: number;
+  } | null;
+}
+
+/**
+ * A stack as an exporter needs it: every shader as text, and the frame
+ * already planned, so the code that plays it only has to follow the list.
+ */
+export interface ExportModel {
+  /** The shaders PASS itself adds to every stack. */
+  readonly shaders: {
+    readonly vertex: string;
+    readonly point: string;
+    readonly fit: string;
+    readonly blend: string;
+  };
+  readonly layers: readonly ExportLayer[];
+  readonly steps: readonly ExportStep[];
+  /** How many pooled textures the steps draw into. */
+  readonly targets: number;
+  /** The picture that is shown, numbered as a step's inputs are. */
+  readonly output: number;
+  /** Whether anything reads each media input. */
+  readonly reads: { readonly a: boolean; readonly b: boolean };
+  /** The transition progress the stack starts at, 0–1. */
+  readonly progress: number;
+}
+
+export interface ExportSettings {
+  readonly quality: Quality;
+  /** The preview's transition progress, which the export starts from. */
+  readonly progress: number;
+}
+
+/** A name with everything but letters and digits removed, each word capitalised. */
+function pascalCase(name: string): string {
+  return name
+    .split(/[^A-Za-z0-9]+/)
+    .filter((word) => word !== '')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join('');
+}
+
+/**
+ * Give every control a name of its own. A uniform only one layer declares
+ * keeps its name. Where several layers declare the same one, each gets its
+ * layer's name after the `u`, as in `uBloomStrength`, and a second layer of
+ * the same effect is numbered, as in `uBloom2Strength`.
+ */
+function nameControls(
+  layers: readonly { name: string; uniforms: readonly string[] }[],
+): string[][] {
+  const uses = new Map<string, number>();
+  for (const uniform of layers.flatMap((layer) => layer.uniforms)) {
+    uses.set(uniform, (uses.get(uniform) ?? 0) + 1);
+  }
+  const seen = new Map<string, number>();
+  const taken = new Set<string>();
+  return layers.map((layer) => {
+    const title = pascalCase(layer.name) || 'Layer';
+    const count = (seen.get(title) ?? 0) + 1;
+    seen.set(title, count);
+    const prefix = count === 1 ? title : `${title}${count}`;
+    return layer.uniforms.map((uniform) => {
+      const rest = /^u[A-Z]/.test(uniform) ? uniform.slice(1) : pascalCase(uniform);
+      let key = uses.get(uniform) === 1 ? uniform : `u${prefix}${rest}`;
+      // A layer's own name can still produce a name that is in use.
+      while (taken.has(key)) {
+        key += '_';
+      }
+      taken.add(key);
+      return key;
+    });
+  });
+}
+
+/**
+ * Describe a stack for export. Only the layers the output depends on are
+ * included, in the order they run, wired and blended exactly as the preview
+ * draws them. Every layer's shader must compile; the caller checks that first.
+ */
+export function buildExportModel(stack: StackDocument, settings: ExportSettings): ExportModel {
+  const assembled = new Map(
+    stack.layers.map((layer) => [layer.id, assembleSource(layer.source, settings.quality)]),
+  );
+  const particlesOf = (layer: Layer): number | null =>
+    assembled.get(layer.id)?.particleCount ?? null;
+  const traitsOf = (layer: Layer): ShaderTraits =>
+    readShaderTraits(layer.source, particlesOf(layer) !== null);
+  const plan = planFrame(stack.layers, stack.output, traitsOf);
+
+  // The layers the frame draws, each once, in the order they first run.
+  const used = [...new Set(plan.steps.map((step) => step.layerId))].flatMap((id) =>
+    stack.layers.filter((layer) => layer.id === id),
+  );
+  const bindings = used.map((layer) => resolveBindings(parseUniforms(layer.source), layer.values));
+  const names = used.map((layer) => parseShaderHeader(layer.source).name);
+  const keys = nameControls(
+    used.map((_, index) => ({
+      name: names[index] ?? '',
+      uniforms: (bindings[index] ?? []).map((binding) => binding.name),
+    })),
+  );
+
+  return {
+    shaders: { vertex: vertexShader, point: pointShader, fit: fitShader, blend: blendShader },
+    layers: used.map((layer, index): ExportLayer => {
+      const traits = traitsOf(layer);
+      return {
+        name: names[index] ?? '',
+        shader: assembled.get(layer.id)?.text ?? '',
+        particles: particlesOf(layer) ?? 0,
+        feedback: traits.keepsFeedback,
+        inputs: traits.inputNames,
+        uniforms: (bindings[index] ?? []).map((binding, at) => ({
+          name: binding.name,
+          key: keys[index]?.[at] ?? binding.name,
+          type: binding.type,
+          value: binding.value,
+        })),
+      };
+    }),
+    steps: plan.steps.map((step) => ({
+      layer: used.findIndex((layer) => layer.id === step.layerId),
+      inputs: step.inputs,
+      output: step.output,
+      target: step.target,
+      blend: step.blended ? { base: step.base, opacity: step.opacity, mode: step.mode } : null,
+    })),
+    targets: plan.targets,
+    output: plan.output,
+    reads: plan.reads,
+    progress: settings.progress,
+  };
+}

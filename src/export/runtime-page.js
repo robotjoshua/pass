@@ -1,0 +1,41 @@
+// The stack: every shader as text, and the list of steps a frame runs.
+const STACK = __PASS_STACK__;
+
+// The pictures the stack was designed on, one for each media input it reads.
+// To use your own, put a URL here, or call `player.setInput('a', element)`
+// with an <img> or a <video> element.
+const MEDIA = __PASS_MEDIA__;
+
+// __PASS_PLAYER__
+
+const canvas = document.querySelector('canvas');
+const player = createPassPlayer(canvas, STACK);
+
+for (const [name, url] of Object.entries(MEDIA)) {
+  if (url) {
+    const image = new Image();
+    // Lets a picture from another site be read, if that site allows it.
+    image.crossOrigin = 'anonymous';
+    image.addEventListener('load', () => {
+      player.setInput(name, image);
+    });
+    image.src = url;
+  }
+}
+
+let startedAt = null;
+
+function frame(now) {
+  startedAt ??= now;
+  // The canvas has a size on the page (CSS pixels) and a size in memory (real
+  // pixels). Matching the second to the first times the display's pixel ratio
+  // keeps the picture sharp on high-density screens.
+  const scale = window.devicePixelRatio;
+  player.resize(
+    Math.max(1, Math.round(canvas.clientWidth * scale)),
+    Math.max(1, Math.round(canvas.clientHeight * scale)),
+  );
+  player.render((now - startedAt) / 1000);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);

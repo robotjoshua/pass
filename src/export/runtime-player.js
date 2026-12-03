@@ -1,0 +1,451 @@
+/**
+ * Plays a PASS stack on a canvas with plain WebGL2 and nothing else.
+ *
+ * `stack` holds every shader as text and a list of steps worked out in
+ * advance. A frame has three parts. First each media input is cropped to the
+ * frame. Then each step draws one layer into a texture, reading the pictures
+ * earlier steps made. Last, the finished picture is copied to the canvas.
+ *
+ * Pictures are numbered: 0 is black, 1 and 2 are media A and B, and 3 onward
+ * are the results of the steps, in the order they run.
+ */
+function createPassPlayer(canvas, stack) {
+  const gl = canvas.getContext('webgl2', {
+    // Every draw covers the whole frame, so there are no edges to smooth and
+    // no depth to test.
+    antialias: false,
+    depth: false,
+    stencil: false,
+    alpha: false,
+  });
+  if (!gl) {
+    throw new Error('PASS needs WebGL2, which this browser does not provide.');
+  }
+
+  const BLACK = 0;
+  const MEDIA_A = 1;
+  const MEDIA_B = 2;
+  const FIRST_STEP = 3;
+
+  /** The current value of every control, by its key. */
+  const values = new Map();
+  for (const layer of stack.layers) {
+    for (const uniform of layer.uniforms) {
+      values.set(uniform.key, uniform.value);
+    }
+  }
+
+  /** The image or video element each media input reads from. */
+  const media = { a: null, b: null };
+  let progress = stack.progress;
+  let mouseX = 0.5;
+  let mouseY = 0.5;
+  /** Everything that lives on the GPU, or null while the context is lost. */
+  let gpu = build();
+
+  const listeners = new AbortController();
+  canvas.addEventListener(
+    'pointermove',
+    (event) => {
+      const bounds = canvas.getBoundingClientRect();
+      mouseX = Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width));
+      // The page measures y downward from the top; shaders measure it upward.
+      mouseY = Math.min(1, Math.max(0, 1 - (event.clientY - bounds.top) / bounds.height));
+    },
+    { signal: listeners.signal },
+  );
+  canvas.addEventListener(
+    'webglcontextlost',
+    (event) => {
+      // Cancelling the event tells the browser the page will rebuild itself.
+      event.preventDefault();
+      gpu = null;
+    },
+    { signal: listeners.signal },
+  );
+  canvas.addEventListener(
+    'webglcontextrestored',
+    () => {
+      gpu = build();
+    },
+    { signal: listeners.signal },
+  );
+
+  function compile(type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) {
+      throw new Error(`A PASS shader failed to compile: ${gl.getShaderInfoLog(shader)}`);
+    }
+    return shader;
+  }
+
+  function link(vertexShader, fragmentShader) {
+    const program = gl.createProgram();
+    gl.attachShader(program, vertexShader);
+    gl.attachShader(program, fragmentShader);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) {
+      throw new Error(`A PASS program failed to link: ${gl.getProgramInfoLog(program)}`);
+    }
+    return program;
+  }
+
+  /** A texture that is sampled smoothly and does not repeat at its edges. */
+  function createTexture() {
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return texture;
+  }
+
+  /** A texture that can be drawn into, so a later step can read the result. */
+  function createTarget(width, height) {
+    const target = { texture: createTexture(), framebuffer: gl.createFramebuffer(), width, height };
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target.texture, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return target;
+  }
+
+  /** Give a target a new size. Its picture is lost. */
+  function sizeTarget(target, width, height) {
+    gl.bindTexture(gl.TEXTURE_2D, target.texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    target.width = width;
+    target.height = height;
+  }
+
+  /** GPU state for one media input. */
+  function createSlot(width, height) {
+    return {
+      // The media at its own pixel size.
+      texture: createTexture(),
+      // The media cropped to the frame, which is what the layers read.
+      fitted: createTarget(width, height),
+      uploaded: false,
+      stale: true,
+    };
+  }
+
+  /** Create everything on the GPU. Runs at the start and after a lost context. */
+  function build() {
+    const { width, height } = canvas;
+    const vertex = compile(gl.VERTEX_SHADER, stack.shaders.vertex);
+    const point = compile(gl.FRAGMENT_SHADER, stack.shaders.point);
+    const fit = link(vertex, compile(gl.FRAGMENT_SHADER, stack.shaders.fit));
+    const blend = link(vertex, compile(gl.FRAGMENT_SHADER, stack.shaders.blend));
+
+    const black = createTexture();
+    const pixel = new Uint8Array([0, 0, 0, 255]);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+
+    return {
+      // The full-screen triangle's corners come from the vertex number, so
+      // this vertex array has no buffers. WebGL2 still needs one bound to draw.
+      triangle: gl.createVertexArray(),
+      black,
+      fit: {
+        program: fit,
+        uMedia: gl.getUniformLocation(fit, 'uMedia'),
+        uScale: gl.getUniformLocation(fit, 'uScale'),
+      },
+      blend: {
+        program: blend,
+        uBase: gl.getUniformLocation(blend, 'uBase'),
+        uLayer: gl.getUniformLocation(blend, 'uLayer'),
+        uOpacity: gl.getUniformLocation(blend, 'uOpacity'),
+        uMode: gl.getUniformLocation(blend, 'uMode'),
+      },
+      layers: stack.layers.map((layer) => {
+        // An ordinary effect is a fragment shader on the full-screen triangle.
+        // A particle effect is a vertex shader feeding the soft-dot shader.
+        const program =
+          layer.particles > 0
+            ? link(compile(gl.VERTEX_SHADER, layer.shader), point)
+            : link(vertex, compile(gl.FRAGMENT_SHADER, layer.shader));
+        // Locations are looked up once here, never while drawing a frame.
+        const locate = (name) => gl.getUniformLocation(program, name);
+        return {
+          program,
+          particles: layer.particles,
+          inputs: layer.inputs.map(locate),
+          uniforms: layer.uniforms.map((uniform) => ({
+            key: uniform.key,
+            type: uniform.type,
+            location: locate(uniform.name),
+          })),
+          uFeedback: locate('uFeedback'),
+          uResolution: locate('uResolution'),
+          uTime: locate('uTime'),
+          uMouse: locate('uMouse'),
+          uProgress: locate('uProgress'),
+          uOutput: locate('uOutput'),
+          uParticleCount: locate('uParticleCount'),
+          // A feedback effect reads its own last frame. A pass cannot read
+          // the texture it is drawing into, so it has two and swaps them.
+          feedback: layer.feedback
+            ? { previous: createTarget(width, height), next: createTarget(width, height) }
+            : null,
+        };
+      }),
+      slots: { a: createSlot(width, height), b: createSlot(width, height) },
+      // The textures steps draw into. Each step was given one that nothing
+      // still needs, so a straight chain of any length uses only two.
+      pool: Array.from({ length: stack.targets }, () => createTarget(width, height)),
+      // Holds a layer's raw output while the blend pass mixes it over its input.
+      scratch: createTarget(width, height),
+      // Every picture of the frame being drawn, by number.
+      pictures: [],
+    };
+  }
+
+  /** Bring a media input up to date and return it cropped to the frame, or null. */
+  function prepare(name) {
+    const element = media[name];
+    const slot = gpu.slots[name];
+    if (!element) {
+      return null;
+    }
+    const isVideo = element instanceof HTMLVideoElement;
+    const ready = isVideo ? element.readyState >= 2 : element.complete && element.naturalWidth > 0;
+
+    // A still is uploaded once; a video is read again every frame.
+    if (ready && (isVideo || !slot.uploaded)) {
+      gl.bindTexture(gl.TEXTURE_2D, slot.texture);
+      // Browsers store pictures top row first and WebGL expects the bottom
+      // row first. Flipping on upload keeps (0, 0) at the bottom left.
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, element);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      if (isVideo) {
+        // Video changes every frame, so smaller copies are not worth building.
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      } else {
+        // Smaller copies of a still stop it shimmering when drawn small.
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      }
+      slot.uploaded = true;
+      slot.stale = true;
+    }
+    if (!slot.uploaded) {
+      return null;
+    }
+
+    if (slot.stale) {
+      const mediaWidth = isVideo ? element.videoWidth : element.naturalWidth;
+      const mediaHeight = isVideo ? element.videoHeight : element.naturalHeight;
+      const frameAspect = slot.fitted.width / slot.fitted.height;
+      const mediaAspect = mediaWidth / mediaHeight;
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, slot.fitted.framebuffer);
+      gl.viewport(0, 0, slot.fitted.width, slot.fitted.height);
+      gl.useProgram(gpu.fit.program);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, slot.texture);
+      gl.uniform1i(gpu.fit.uMedia, 0);
+      // Cover the frame: show the whole picture along the axis that fits and
+      // crop the other, like CSS `object-fit: cover`.
+      gl.uniform2f(
+        gpu.fit.uScale,
+        Math.min(1, frameAspect / mediaAspect),
+        Math.min(1, mediaAspect / frameAspect),
+      );
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      slot.stale = false;
+    }
+    return slot.fitted.texture;
+  }
+
+  /** Send one control's value to the program in use. */
+  function applyUniform(uniform) {
+    const value = values.get(uniform.key);
+    switch (uniform.type) {
+      case 'float':
+        gl.uniform1f(uniform.location, value);
+        break;
+      case 'int':
+        gl.uniform1i(uniform.location, value);
+        break;
+      case 'bool':
+        gl.uniform1i(uniform.location, value ? 1 : 0);
+        break;
+      case 'vec2':
+        gl.uniform2f(uniform.location, value[0], value[1]);
+        break;
+      case 'vec3':
+        gl.uniform3f(uniform.location, value[0], value[1], value[2]);
+        break;
+    }
+  }
+
+  /** Run one layer into `shared`, or into its own feedback texture, and return the result. */
+  function drawLayer(step, shared, seconds) {
+    const layer = gpu.layers[step.layer];
+    const target = layer.feedback ? layer.feedback.next : shared;
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+    gl.viewport(0, 0, target.width, target.height);
+    gl.useProgram(layer.program);
+
+    // Each picture gets a texture unit of its own, and the sampler uniform is
+    // told which unit to read.
+    let unit = 0;
+    for (const location of layer.inputs) {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, gpu.pictures[step.inputs[unit]]);
+      gl.uniform1i(location, unit);
+      unit += 1;
+    }
+    if (layer.feedback) {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, layer.feedback.previous.texture);
+      gl.uniform1i(layer.uFeedback, unit);
+    }
+
+    gl.uniform2f(layer.uResolution, target.width, target.height);
+    gl.uniform1f(layer.uTime, seconds);
+    gl.uniform2f(layer.uMouse, mouseX, mouseY);
+    gl.uniform1f(layer.uProgress, progress);
+    gl.uniform1i(layer.uOutput, step.output);
+    layer.uniforms.forEach(applyUniform);
+
+    if (layer.particles === 0) {
+      // One triangle that covers the frame, so the shader runs for every pixel.
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    } else {
+      // Particles start from black and add their light to it, so they get
+      // brighter where they overlap.
+      gl.uniform1i(layer.uParticleCount, layer.particles);
+      gl.clearColor(0, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      gl.drawArrays(gl.POINTS, 0, layer.particles);
+      gl.disable(gl.BLEND);
+    }
+
+    if (layer.feedback) {
+      // What was just drawn is "last frame" for the next one.
+      layer.feedback.next = layer.feedback.previous;
+      layer.feedback.previous = target;
+    }
+    return target.texture;
+  }
+
+  /** Lay a layer's output over the picture beneath it, into `target`. */
+  function drawBlend(target, base, layer, blend) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+    gl.viewport(0, 0, target.width, target.height);
+    gl.useProgram(gpu.blend.program);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, base);
+    gl.uniform1i(gpu.blend.uBase, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, layer);
+    gl.uniform1i(gpu.blend.uLayer, 1);
+    gl.uniform1f(gpu.blend.uOpacity, blend.opacity);
+    gl.uniform1i(gpu.blend.uMode, blend.mode);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  return {
+    /** Draw one frame. `seconds` is the time the effects animate by. */
+    render(seconds) {
+      if (!gpu) {
+        return;
+      }
+      const { pictures } = gpu;
+      gl.bindVertexArray(gpu.triangle);
+
+      // Part 1: the media. With nothing in it, input A is black and input B
+      // shows input A.
+      const mediaA = (stack.reads.a || stack.reads.b ? prepare('a') : null) ?? gpu.black;
+      pictures[BLACK] = gpu.black;
+      pictures[MEDIA_A] = mediaA;
+      pictures[MEDIA_B] = (stack.reads.b ? prepare('b') : null) ?? mediaA;
+
+      // Part 2: the steps.
+      stack.steps.forEach((step, index) => {
+        const target = gpu.pool[step.target] ?? gpu.scratch;
+        // A blended step draws its effect to one side first, so the blend
+        // pass can read it together with the picture it goes over.
+        const drawn = drawLayer(step, step.blend ? gpu.scratch : target, seconds);
+        if (step.blend) {
+          drawBlend(target, pictures[step.blend.base], drawn, step.blend);
+          pictures[FIRST_STEP + index] = target.texture;
+        } else {
+          pictures[FIRST_STEP + index] = drawn;
+        }
+      });
+
+      // Part 3: copy the finished picture to the canvas. Binding no
+      // framebuffer sends the draw there, and the fit program with nothing
+      // cropped is a plain copy.
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.useProgram(gpu.fit.program);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, pictures[stack.output]);
+      gl.uniform1i(gpu.fit.uMedia, 0);
+      gl.uniform2f(gpu.fit.uScale, 1, 1);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    },
+
+    /** Set the size of the frame in real pixels. */
+    resize(width, height) {
+      if (!gpu || (width === canvas.width && height === canvas.height)) {
+        return;
+      }
+      canvas.width = width;
+      canvas.height = height;
+      for (const slot of Object.values(gpu.slots)) {
+        sizeTarget(slot.fitted, width, height);
+        slot.stale = true;
+      }
+      for (const target of [...gpu.pool, gpu.scratch]) {
+        sizeTarget(target, width, height);
+      }
+      for (const layer of gpu.layers) {
+        if (layer.feedback) {
+          sizeTarget(layer.feedback.previous, width, height);
+          sizeTarget(layer.feedback.next, width, height);
+        }
+      }
+    },
+
+    /** Change a control. Colours and pairs are arrays of numbers. */
+    set(key, value) {
+      if (values.has(key)) {
+        values.set(key, value);
+      }
+    },
+
+    /** Use an image or video element as media input 'a' or 'b'. */
+    setInput(name, element) {
+      media[name] = element;
+      if (gpu) {
+        gpu.slots[name].uploaded = false;
+      }
+    },
+
+    /** Set the transition progress, 0-1. */
+    setProgress(value) {
+      progress = value;
+    },
+
+    /** Stop listening and release everything on the GPU. */
+    dispose() {
+      listeners.abort();
+      gpu = null;
+      // Losing the context on purpose frees every texture and program at once.
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    },
+  };
+}

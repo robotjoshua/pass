@@ -1,0 +1,349 @@
+import * as THREE from 'three';
+
+// The stack: every shader as text, and the list of steps a frame runs.
+const STACK = __PASS_STACK__;
+
+// Crops a texture so it fills the frame without stretching, like CSS
+// `object-fit: cover`, and copies a finished picture to where it is going.
+const FIT_SHADER = `precision highp float;
+
+// The picture at its own pixel size.
+uniform sampler2D uMedia;
+
+// How much of the picture is visible on each axis, 0-1.
+uniform vec2 uScale;
+
+// Whether the picture holds linear colour, as a three.js render target does.
+uniform bool uLinear;
+
+// Position of this pixel across the frame, 0-1.
+in vec2 vUv;
+
+// The colour this pass writes.
+out vec4 fragColor;
+
+void main() {
+  // Shrink the area being read around the centre, which crops the picture.
+  vec4 color = texture(uMedia, (vUv - 0.5) * uScale + 0.5);
+
+  if (uLinear) {
+    // PASS effects work on colour as a screen shows it. This is the standard
+    // sRGB curve, which turns linear light into those values: a straight
+    // line near black and a power curve above it.
+    vec3 low = color.rgb * 12.92;
+    vec3 high = 1.055 * pow(color.rgb, vec3(1.0 / 2.4)) - 0.055;
+    color.rgb = mix(low, high, step(0.0031308, color.rgb));
+  }
+  fragColor = color;
+}
+`;
+
+const BLACK = 0;
+const MEDIA_A = 1;
+const MEDIA_B = 2;
+const FIRST_STEP = 3;
+
+/** three.js writes the `#version` line itself, so the one PASS wrote is taken off. */
+function withoutVersion(source) {
+  return source.replace(/^#version 300 es\n/, '');
+}
+
+/** A material that runs a shader as it is written, with nothing added by three.js. */
+function createMaterial(vertexShader, fragmentShader, uniforms, settings = {}) {
+  return new THREE.RawShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    vertexShader: withoutVersion(vertexShader),
+    fragmentShader: withoutVersion(fragmentShader),
+    uniforms,
+    depthTest: false,
+    depthWrite: false,
+    ...settings,
+  });
+}
+
+/** A texture that can be drawn into, so a later step can read the result. */
+function createTarget(width, height) {
+  return new THREE.WebGLRenderTarget(width, height, { depthBuffer: false });
+}
+
+/**
+ * Runs a PASS stack on a three.js renderer.
+ *
+ * A frame has three parts. First each input texture is cropped to the frame.
+ * Then each step draws one layer into a render target, reading the pictures
+ * earlier steps made. Last, the finished picture is copied to the screen or
+ * to a render target of yours.
+ *
+ * Pictures are numbered: 0 is black, 1 and 2 are inputs A and B, and 3 onward
+ * are the results of the steps, in the order they run.
+ */
+export class PassEffect {
+  /**
+   * `width` and `height` are the frame size in real pixels, and default to
+   * the renderer's drawing buffer. Set `linearInput` when the inputs hold
+   * linear colour, as a scene drawn into a render target does.
+   */
+  constructor(renderer, { width, height, linearInput = false } = {}) {
+    const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+    this.renderer = renderer;
+    this.width = width ?? size.x;
+    this.height = height ?? size.y;
+    this.linearInput = linearInput;
+    /** The transition progress, 0-1. */
+    this.progress = STACK.progress;
+    /** The pointer position, 0-1 on both axes with the origin at the bottom left. */
+    this.mouse = new THREE.Vector2(0.5, 0.5);
+
+    this.camera = new THREE.Camera();
+    this.clearColor = new THREE.Color();
+    // One triangle. The vertex shader places its corners by vertex number, so
+    // the positions stored here are never read; three.js only counts them.
+    const triangle = new THREE.BufferGeometry();
+    triangle.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+    this.screen = new THREE.Mesh(triangle);
+    this.screen.frustumCulled = false;
+
+    this.black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+    this.black.needsUpdate = true;
+
+    this.fit = createMaterial(STACK.shaders.vertex, FIT_SHADER, {
+      uMedia: { value: null },
+      uScale: { value: new THREE.Vector2(1, 1) },
+      uLinear: { value: false },
+    });
+    this.blend = createMaterial(STACK.shaders.vertex, STACK.shaders.blend, {
+      uBase: { value: null },
+      uLayer: { value: null },
+      uOpacity: { value: 1 },
+      uMode: { value: 0 },
+    });
+
+    /** Each control's uniform, by the control's key. */
+    this.controls = new Map();
+    this.layers = STACK.layers.map((layer) => {
+      const uniforms = {
+        uFeedback: { value: null },
+        uResolution: { value: new THREE.Vector2() },
+        uTime: { value: 0 },
+        uMouse: { value: this.mouse },
+        uProgress: { value: 0 },
+        uOutput: { value: 0 },
+        uParticleCount: { value: layer.particles },
+      };
+      for (const name of layer.inputs) {
+        uniforms[name] = { value: null };
+      }
+      for (const uniform of layer.uniforms) {
+        uniforms[uniform.name] = { value: uniform.value };
+        this.controls.set(uniform.key, uniforms[uniform.name]);
+      }
+
+      let points = null;
+      let material;
+      if (layer.particles > 0) {
+        // A particle effect is a vertex shader that places one point per
+        // vertex, feeding the soft-dot shader. Their light is added together.
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute(
+          'position',
+          new THREE.BufferAttribute(new Float32Array(layer.particles * 3), 3),
+        );
+        material = createMaterial(layer.shader, STACK.shaders.point, uniforms, {
+          blending: THREE.CustomBlending,
+          blendEquation: THREE.AddEquation,
+          blendSrc: THREE.OneFactor,
+          blendDst: THREE.OneFactor,
+        });
+        points = new THREE.Points(geometry, material);
+        points.frustumCulled = false;
+      } else {
+        // An ordinary effect is a fragment shader on the full-screen triangle.
+        material = createMaterial(STACK.shaders.vertex, layer.shader, uniforms);
+      }
+
+      return {
+        material,
+        points,
+        inputs: layer.inputs,
+        // A feedback effect reads its own last frame. A pass cannot read the
+        // texture it is drawing into, so it has two and swaps them.
+        feedback: layer.feedback
+          ? {
+              previous: createTarget(this.width, this.height),
+              next: createTarget(this.width, this.height),
+            }
+          : null,
+      };
+    });
+
+    // The inputs cropped to the frame, which is what the layers read.
+    this.fitted = {
+      a: createTarget(this.width, this.height),
+      b: createTarget(this.width, this.height),
+    };
+    // The targets steps draw into. Each step was given one that nothing still
+    // needs, so a straight chain of any length uses only two.
+    this.pool = Array.from({ length: STACK.targets }, () => createTarget(this.width, this.height));
+    // Holds a layer's raw output while the blend pass mixes it over its input.
+    this.scratch = createTarget(this.width, this.height);
+    // Every picture of the frame being drawn, by number.
+    this.pictures = [];
+  }
+
+  /** Change a control by its key. Colours and pairs are arrays of numbers. */
+  set(key, value) {
+    const uniform = this.controls.get(key);
+    if (uniform) {
+      uniform.value = value;
+    }
+  }
+
+  /** Set the size of the frame in real pixels. Feedback effects start again. */
+  setSize(width, height) {
+    this.width = width;
+    this.height = height;
+    for (const target of this.targets()) {
+      target.setSize(width, height);
+    }
+  }
+
+  /**
+   * Draw one frame. `input` and `inputB` are the textures for inputs A and B,
+   * `time` is the time in seconds the effects animate by, and `target` is the
+   * render target to draw into, or null for the screen.
+   */
+  render({ input = null, inputB = null, time = 0, target = null } = {}) {
+    const { renderer, pictures } = this;
+    // The renderer is borrowed, so what this changes is put back at the end.
+    const previousTarget = renderer.getRenderTarget();
+    const previousAutoClear = renderer.autoClear;
+    const previousAlpha = renderer.getClearAlpha();
+    renderer.getClearColor(this.clearColor);
+    renderer.autoClear = false;
+
+    // Part 1: the inputs. With nothing given, input A is black and input B
+    // shows input A.
+    const mediaA = input ? this.crop(input, this.fitted.a) : this.black;
+    pictures[BLACK] = this.black;
+    pictures[MEDIA_A] = mediaA;
+    pictures[MEDIA_B] = inputB ? this.crop(inputB, this.fitted.b) : mediaA;
+
+    // Part 2: the steps.
+    STACK.steps.forEach((step, index) => {
+      const pooled = this.pool[step.target] ?? this.scratch;
+      // A blended step draws its effect to one side first, so the blend pass
+      // can read it together with the picture it goes over.
+      const drawn = this.drawLayer(step, step.blend ? this.scratch : pooled, time);
+      if (step.blend) {
+        const { uniforms } = this.blend;
+        uniforms.uBase.value = pictures[step.blend.base];
+        uniforms.uLayer.value = drawn;
+        uniforms.uOpacity.value = step.blend.opacity;
+        uniforms.uMode.value = step.blend.mode;
+        this.draw(this.blend, pooled);
+        pictures[FIRST_STEP + index] = pooled.texture;
+      } else {
+        pictures[FIRST_STEP + index] = drawn;
+      }
+    });
+
+    // Part 3: copy the finished picture to where it is going. The fit shader
+    // with nothing cropped is a plain copy.
+    this.fit.uniforms.uMedia.value = pictures[STACK.output];
+    this.fit.uniforms.uScale.value.set(1, 1);
+    this.fit.uniforms.uLinear.value = false;
+    this.draw(this.fit, target);
+
+    renderer.setRenderTarget(previousTarget);
+    renderer.setClearColor(this.clearColor, previousAlpha);
+    renderer.autoClear = previousAutoClear;
+  }
+
+  /** Release every render target, material and geometry. */
+  dispose() {
+    for (const target of this.targets()) {
+      target.dispose();
+    }
+    for (const layer of this.layers) {
+      layer.material.dispose();
+      layer.points?.geometry.dispose();
+    }
+    this.fit.dispose();
+    this.blend.dispose();
+    this.screen.geometry.dispose();
+    this.black.dispose();
+  }
+
+  /** Every render target this owns. */
+  targets() {
+    return [
+      this.fitted.a,
+      this.fitted.b,
+      ...this.pool,
+      this.scratch,
+      ...this.layers.flatMap((layer) =>
+        layer.feedback ? [layer.feedback.previous, layer.feedback.next] : [],
+      ),
+    ];
+  }
+
+  /** Fill a target, or the screen for null, with the full-screen triangle. */
+  draw(material, target) {
+    this.screen.material = material;
+    this.renderer.setRenderTarget(target);
+    this.renderer.render(this.screen, this.camera);
+  }
+
+  /** Crop a texture to the frame and return the result. */
+  crop(texture, target) {
+    const image = texture.image ?? {};
+    const mediaWidth = image.videoWidth || image.naturalWidth || image.width || 1;
+    const mediaHeight = image.videoHeight || image.naturalHeight || image.height || 1;
+    const frameAspect = this.width / this.height;
+    const mediaAspect = mediaWidth / mediaHeight;
+    this.fit.uniforms.uMedia.value = texture;
+    // Show the whole picture along the axis that fits and crop the other.
+    this.fit.uniforms.uScale.value.set(
+      Math.min(1, frameAspect / mediaAspect),
+      Math.min(1, mediaAspect / frameAspect),
+    );
+    this.fit.uniforms.uLinear.value = this.linearInput;
+    this.draw(this.fit, target);
+    return target.texture;
+  }
+
+  /** Run one layer into `shared`, or into its own feedback target, and return the result. */
+  drawLayer(step, shared, time) {
+    const layer = this.layers[step.layer];
+    const target = layer.feedback ? layer.feedback.next : shared;
+    const { uniforms } = layer.material;
+
+    layer.inputs.forEach((name, index) => {
+      uniforms[name].value = this.pictures[step.inputs[index]];
+    });
+    if (layer.feedback) {
+      uniforms.uFeedback.value = layer.feedback.previous.texture;
+    }
+    uniforms.uResolution.value.set(this.width, this.height);
+    uniforms.uTime.value = time;
+    uniforms.uProgress.value = this.progress;
+    uniforms.uOutput.value = step.output;
+
+    if (layer.points) {
+      // Particles start from black and add their light to it.
+      this.renderer.setRenderTarget(target);
+      this.renderer.setClearColor(0x000000, 1);
+      this.renderer.clear(true, false, false);
+      this.renderer.render(layer.points, this.camera);
+    } else {
+      this.draw(layer.material, target);
+    }
+
+    if (layer.feedback) {
+      // What was just drawn is "last frame" for the next one.
+      layer.feedback.next = layer.feedback.previous;
+      layer.feedback.previous = target;
+    }
+    return target.texture;
+  }
+}

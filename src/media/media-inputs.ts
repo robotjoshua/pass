@@ -14,6 +14,11 @@ export class MediaInputs {
     private readonly onError: (message: string) => void,
   ) {}
 
+  /** The media in a slot now, or null while it is empty. */
+  get(slot: InputSlot): MediaInput | null {
+    return this.current[slot];
+  }
+
   /** Assign media to a slot once it has finished loading. */
   async load(slot: InputSlot, pending: Promise<MediaInput>): Promise<void> {
     const request = ++this.requests[slot];
