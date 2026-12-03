@@ -46,6 +46,28 @@
   pointer-events: none;
 }
 
+/* A value shown as quiet text that opens a menu of the other choices. */
+
+.menu-button {
+  flex: none;
+  height: var(--size-control);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-control);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.menu-button:hover,
+.menu-button[aria-expanded='true'] {
+  color: var(--color-text);
+}
+
+.menu-button--number {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Section label */
 
 .label {

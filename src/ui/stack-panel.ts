@@ -72,7 +72,7 @@ export function createStackPanel(container: HTMLElement, options: StackPanelOpti
     });
     const name = el('span', { class: 'row__name' });
     const blend = el('button', {
-      class: 'row__blend',
+      class: 'menu-button row__blend',
       attrs: { type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
     });
     blend.addEventListener('click', () => {

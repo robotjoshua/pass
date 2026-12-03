@@ -30,6 +30,20 @@
   gap: var(--space-1);
 }
 
+/* Controls that belong together, set apart from the buttons after them. */
+
+.top-bar__group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-right: var(--space-3);
+}
+
+.top-bar__group .segmented {
+  gap: var(--space-2);
+  margin-right: var(--space-2);
+}
+
 /* Side panels */
 
 .panel {
@@ -154,6 +168,47 @@
   display: block;
   width: 100%;
   height: 100%;
+}
+
+/* Performance figures in the corner of the preview. They sit straight on the
+   picture, with no plate behind them, and never take a click meant for it. */
+
+.readout {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  display: grid;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.readout__line {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.readout__passes {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  column-gap: var(--space-4);
+  row-gap: var(--space-1);
+}
+
+.readout__value {
+  text-align: right;
+}
+
+/* The editor covers the preview in overlay mode, and the figures would show
+   through its backing behind the code. */
+
+.preview__stage:has(.preview__overlay:not([hidden])) .readout {
+  display: none;
 }
 
 /* Overlay mode: the editor sits over the live preview on a translucent

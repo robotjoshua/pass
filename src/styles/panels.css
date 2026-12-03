@@ -163,19 +163,7 @@
 }
 
 .row__blend {
-  flex: none;
-  height: var(--size-control);
   margin-left: var(--space-1);
-  padding: 0 var(--space-1);
-  border-radius: var(--radius-control);
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  transition: color var(--duration-fast) var(--ease-out);
-}
-
-.row__blend:hover,
-.row__blend[aria-expanded='true'] {
-  color: var(--color-text);
 }
 
 .row--layer .scrubber {

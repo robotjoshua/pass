@@ -13,6 +13,9 @@ import { loadImageFromUrl, loadMediaFromFile, loadWebcam } from './media/load-me
 import { MediaInputs } from './media/media-inputs';
 import { watchPointer } from './media/pointer';
 import { SAMPLES } from './media/samples';
+import { FrameTimer } from './perf/frame-timer';
+import type { ReadoutMode } from './perf/perf-settings';
+import { READOUT_MODES, loadPerfSettings, savePerfSettings } from './perf/perf-settings';
 import {
   STACK_FILE_TYPES,
   downloadStack,
@@ -22,6 +25,7 @@ import {
   rememberStack,
 } from './presets/stack-storage';
 import type { FrameInputs } from './renderer/frame-inputs';
+import type { Quality } from './renderer/prelude';
 import { startRenderLoop } from './renderer/render-loop';
 import { Renderer } from './renderer/renderer';
 import { EFFECTS, FIRST_EFFECT_ID, findEffect } from './shaders/effects';
@@ -38,6 +42,8 @@ import { renderInfoPanel } from './ui/info-panel';
 import { createInputPanel } from './ui/input-panel';
 import type { RightTab } from './ui/layout-store';
 import { createLibraryPanel } from './ui/library-panel';
+import { createPerfControls } from './ui/perf-controls';
+import { createPerfReadout } from './ui/perf-readout';
 import { createPreviewBar } from './ui/preview-bar';
 import { createShortcutSheet } from './ui/shortcut-sheet';
 import type { Shortcut } from './ui/shortcuts';
@@ -50,6 +56,13 @@ const COMPILE_DELAY_MS = 300;
 
 /** How long the stack must be left alone before it is saved in the browser. */
 const REMEMBER_DELAY_MS = 500;
+
+/**
+ * How often the performance readout is brought up to date. Figures that
+ * change every frame cannot be read, and the render loop never touches the
+ * page.
+ */
+const READOUT_INTERVAL_MS = 250;
 
 /** What the last compile of a layer produced. */
 interface LayerCompile {
@@ -91,6 +104,10 @@ function start(): void {
     previewBar.setStatus('WebGL2 is not available in this browser.');
     return;
   }
+
+  const perf = loadPerfSettings();
+  renderer.setQuality(perf.quality);
+  const frameTimer = new FrameTimer();
 
   const stack = createStack();
   const compiles = new Map<string, LayerCompile>();
@@ -350,6 +367,67 @@ function start(): void {
     downloadStack(stack);
   };
 
+  // Performance
+  const readout = createPerfReadout();
+  readout.setMode(perf.readout);
+  renderer.setPassTiming(perf.readout === 'passes');
+  // The readout goes straight after the canvas, under the editor overlay.
+  shell.canvas.after(readout.element);
+  const showReadout = (): void => {
+    if (perf.readout === 'off') {
+      return;
+    }
+    readout.show({
+      framesPerSecond: frameTimer.framesPerSecond,
+      frameTime: frameTimer.frameTime,
+      width: shell.canvas.width,
+      height: shell.canvas.height,
+      cost: renderer.measure(),
+      nameOf: (layerId) => compiles.get(layerId)?.header.name ?? '',
+    });
+  };
+  window.setInterval(showReadout, READOUT_INTERVAL_MS);
+
+  const setReadout = (mode: ReadoutMode): void => {
+    perf.readout = mode;
+    savePerfSettings(perf);
+    readout.setMode(mode);
+    // Layers are timed one by one only while their times are on show.
+    renderer.setPassTiming(mode === 'passes');
+    showReadout();
+  };
+  const setQuality = (quality: Quality): void => {
+    perf.quality = quality;
+    savePerfSettings(perf);
+    renderer.setQuality(quality);
+    // The Compiled view shows the text sent to the GPU, and the quality level
+    // is written into that text, so every layer's record is brought up to date.
+    for (const layer of stack.layers) {
+      compileLayer(layer);
+    }
+    showSelected();
+  };
+
+  /**
+   * Match the canvas's size in memory (real pixels) to its size on the page
+   * (CSS pixels) times the display's pixel ratio, which keeps the picture
+   * sharp on high-density screens, and then times the render scale. Below
+   * 100% there are fewer pixels to shade, and the browser stretches the
+   * picture to fill the same space on the page.
+   */
+  const fitCanvas = (): void => {
+    const scale = window.devicePixelRatio * perf.scale;
+    const width = Math.max(1, Math.round(shell.canvas.clientWidth * scale));
+    const height = Math.max(1, Math.round(shell.canvas.clientHeight * scale));
+    renderer.resize(width, height);
+    previewBar.setSize(width, height);
+  };
+  const setScale = (scale: number): void => {
+    perf.scale = scale;
+    savePerfSettings(perf);
+    fitCanvas();
+  };
+
   // Shortcuts
   const showTab =
     (tab: RightTab): (() => void) =>
@@ -372,6 +450,18 @@ function start(): void {
     { key: '[', group: 'Layout', description: 'Toggle left panel', run: shell.toggleLeft },
     { key: ']', group: 'Layout', description: 'Toggle right panel', run: shell.toggleRight },
     { key: 'n', group: 'Layout', description: 'Toggle graph', run: shell.toggleGraph },
+    {
+      key: 'p',
+      group: 'Layout',
+      description: 'Change performance readout',
+      run: () => {
+        const at = READOUT_MODES.findIndex((mode) => mode.id === perf.readout);
+        const next = READOUT_MODES[(at + 1) % READOUT_MODES.length];
+        if (next) {
+          setReadout(next.id);
+        }
+      },
+    },
     {
       key: '.',
       modifier: true,
@@ -410,6 +500,12 @@ function start(): void {
   installShortcuts(shortcuts);
   const modifier = formatModifier();
   shell.actions.prepend(
+    createPerfControls({
+      settings: perf,
+      onQuality: setQuality,
+      onScale: setScale,
+      onReadout: setReadout,
+    }),
     iconButton({
       icon: FolderOpen,
       label: 'Open stack',
@@ -427,16 +523,7 @@ function start(): void {
     void inputs.load('b', loadImageFromUrl(sampleB.url, sampleB.label));
   }
 
-  new ResizeObserver(() => {
-    // The canvas has a size on the page (CSS pixels) and a size in memory
-    // (real pixels). Matching the second to the first times the display's
-    // pixel ratio keeps the picture sharp on high-density screens.
-    const scale = window.devicePixelRatio;
-    const width = Math.max(1, Math.round(shell.canvas.clientWidth * scale));
-    const height = Math.max(1, Math.round(shell.canvas.clientHeight * scale));
-    renderer.resize(width, height);
-    previewBar.setSize(width, height);
-  }).observe(shell.canvas);
+  new ResizeObserver(fitCanvas).observe(shell.canvas);
 
   // Watch the stage, not the canvas, so the pointer still drives the effect
   // when the editor is laid over the preview.
@@ -454,7 +541,8 @@ function start(): void {
     }
   });
 
-  startRenderLoop((seconds) => {
+  startRenderLoop((seconds, now) => {
+    frameTimer.tick(now);
     frame.time = seconds;
     renderer.render(frame);
   });
