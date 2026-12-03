@@ -1,0 +1,30 @@
+/*
+ * Design tokens. Every colour, size and duration used by the interface is
+ * defined here, so the chrome stays consistent and can be retuned in one place.
+ */
+:root {
+  /* Surfaces and text */
+  --color-bg: #0b0b0c;
+  --color-panel: #141416;
+  --color-border: #232326;
+  --color-text: #ededed;
+  --color-text-muted: #8a8a8e;
+
+  /* Type */
+  --font-ui: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --text-sm: 12px;
+  --text-md: 13px;
+
+  /* 4px / 8px spacing grid */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+}

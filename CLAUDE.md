@@ -1,0 +1,76 @@
+# PASS
+
+## Goal
+
+PASS is a real-time WebGL2 tool for designing, stacking, tuning and exporting
+post-processing and transition effects for the web. Effects chain together as a
+stack of render passes, which is where the name comes from. It is a portfolio
+centerpiece for WebGL developer roles, so it is built and maintained like a
+shipping product: code quality, performance and clarity matter as much as the
+visuals.
+
+## Rules
+
+- **Naming.** The product name is always written `PASS`, in all capitals, in
+  UI copy, docs, comments and commit messages. The only lowercase forms are
+  technical identifiers: the `pass/` folder, the npm package name and the
+  `<pass-effect>` element.
+- **Design.** Clean, calm, professional, nothing cheesy. The effects are the
+  star and the interface stays quiet. No neon, UI gradients, glassmorphism,
+  heavy shadows, emojis, novelty styling or playful copy. One accent colour,
+  used sparingly. Colours, type, spacing and motion come from
+  `src/styles/tokens.css`; do not hard-code them elsewhere.
+- **Renderer.** Raw WebGL2 only in the core. Three.js appears solely as an
+  export target in `src/export/`.
+- **Nothing hidden.** Whatever PASS sends to the GPU is visible in the Compiled
+  view. Never rewrite a user's shader silently.
+- **Shaders.** Every shader is commented line by line in plain English, and
+  starts with a header that includes its one-sentence "interview line".
+- **Exports.** Every export must run with zero edits.
+- **Code.** Strict TypeScript, no dead code, no `console.*`, consistent naming.
+  `npm run check` must pass before every commit.
+
+## Skills
+
+Load the matching skill before working in its area:
+
+- `pass-dev`: development workflow and codebase conventions.
+- `pass-ui`: interface design rules for the chrome.
+- `pass-glsl`: shader header, uniform annotation and commenting conventions.
+
+## Structure
+
+```
+public/            static assets (sample images, video, favicon)
+src/
+  main.ts          app entry point
+  renderer/        WebGL2 context, programs, textures, ping-pong framebuffers, pass graph, render loop
+  shaders/
+    common/        shared GLSL (noise, color, math helpers)
+    presets/       one folder per effect: shader.frag + meta.json
+  stack/           effect stack model: order, opacity, blend mode, bypass
+  editor/          CodeMirror setup, GLSL error markers, compiled view
+  controls/        uniform parser + auto-generated UI controls
+  media/           image, video and webcam input
+  export/          Three.js, plain WebGL, web component and GLSL exporters
+  presets/         preset loading, saving, JSON import/export
+  perf/            frame timing and per-pass cost estimates
+  ui/              layout, panels, stack list, preset browser, info panel
+  styles/          design tokens (CSS variables) and base styles
+docs/              architecture notes + screenshots of each effect
+```
+
+Keep this structure. If something needs a new folder, explain why before
+adding it.
+
+## Commands
+
+- `npm run dev`: start the dev server.
+- `npm run build`: typecheck, then build to `dist/`.
+- `npm run check`: typecheck, lint and format check.
+- `npm run format`: format with Prettier.
+
+## Process
+
+Work in stages. Plan each stage before writing code, commit at the end of it
+with a small, clearly named commit, and record it in `CHANGELOG.md`.
