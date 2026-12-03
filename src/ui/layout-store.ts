@@ -8,6 +8,8 @@ export interface Layout {
   leftOpen: boolean;
   rightOpen: boolean;
   tab: RightTab;
+  /** Whether the editor sits over the preview. */
+  overlay: boolean;
   /** Ids of the sections the user has folded away. */
   collapsed: string[];
 }
@@ -28,6 +30,7 @@ function defaultLayout(): Layout {
     leftOpen: true,
     rightOpen: true,
     tab: 'controls',
+    overlay: false,
     collapsed: [],
   };
 }
@@ -43,7 +46,7 @@ export function loadLayout(): Layout {
     return layout;
   }
 
-  const { leftWidth, rightWidth, leftOpen, rightOpen, tab, collapsed } = stored;
+  const { leftWidth, rightWidth, leftOpen, rightOpen, tab, overlay, collapsed } = stored;
   if (typeof leftWidth === 'number') {
     layout.leftWidth = clamp(leftWidth, PANEL_LIMITS.left.min, PANEL_LIMITS.left.max);
   }
@@ -59,6 +62,9 @@ export function loadLayout(): Layout {
   const knownTab = TABS.find((candidate) => candidate === tab);
   if (knownTab) {
     layout.tab = knownTab;
+  }
+  if (typeof overlay === 'boolean') {
+    layout.overlay = overlay;
   }
   if (Array.isArray(collapsed)) {
     layout.collapsed = collapsed.filter((id): id is string => typeof id === 'string');

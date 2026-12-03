@@ -119,6 +119,30 @@
   opacity: 1;
 }
 
+/* Segmented text switch */
+
+.segmented {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.segmented__item {
+  height: var(--size-control);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.segmented__item:hover,
+.segmented__item[aria-checked='true'] {
+  color: var(--color-text);
+}
+
+.segmented__item:focus-visible {
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}
+
 /* Tabs */
 
 .tabs {
@@ -275,6 +299,11 @@
 .shortcut-group {
   display: flex;
   flex-direction: column;
+  gap: var(--space-1);
+}
+
+.shortcut__keys {
+  display: flex;
   gap: var(--space-1);
 }
 

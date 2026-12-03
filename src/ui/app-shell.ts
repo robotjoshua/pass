@@ -19,6 +19,10 @@ export interface Shell {
   readonly actions: HTMLElement;
   /** The right panel's tabs. */
   readonly tabs: Tabs<RightTab>;
+  /** Whether the editor was over the preview when PASS was last used. */
+  readonly overlay: boolean;
+  /** Remember whether the editor is over the preview. */
+  readonly setOverlay: (overlay: boolean) => void;
   /** Add a collapsible section to the left panel. */
   addSection(id: string, title: string): Section;
   readonly toggleLeft: () => void;
@@ -144,6 +148,11 @@ export function createShell(root: HTMLElement): Shell {
     tabs,
     toggleLeft,
     toggleRight,
+    overlay: layout.overlay,
+    setOverlay: (overlay) => {
+      layout.overlay = overlay;
+      saveLayout(layout);
+    },
     addSection: (id, title) => {
       const section = createSection({
         title,

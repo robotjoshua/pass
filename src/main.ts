@@ -1,16 +1,19 @@
 import { Keyboard } from 'lucide';
+import { debounce } from './editor/debounce';
+import { parseShaderErrors } from './editor/shader-errors';
 import { watchFileDrops } from './media/drop-target';
 import { loadImageFromUrl, loadMediaFromFile, loadWebcam } from './media/load-media';
 import { MediaInputs } from './media/media-inputs';
 import { watchPointer } from './media/pointer';
 import { SAMPLES } from './media/samples';
+import { countPreludeLines } from './renderer/prelude';
 import { startRenderLoop } from './renderer/render-loop';
 import type { FrameInputs } from './renderer/renderer';
 import { Renderer } from './renderer/renderer';
 import { parseShaderHeader } from './shaders/shader-header';
 import starterSource from './shaders/starter.frag?raw';
 import { createShell } from './ui/app-shell';
-import { renderCodePanel } from './ui/code-panel';
+import { createCodePanel } from './ui/code-panel';
 import { emptyState, iconButton } from './ui/dom';
 import { renderInfoPanel } from './ui/info-panel';
 import { createInputPanel } from './ui/input-panel';
@@ -21,6 +24,9 @@ import type { Shortcut } from './ui/shortcuts';
 import { installShortcuts } from './ui/shortcuts';
 import { createStackPanel } from './ui/stack-panel';
 import { installTooltips } from './ui/tooltip';
+
+/** How long typing must pause before the shader is recompiled. */
+const COMPILE_DELAY_MS = 300;
 
 /**
  * Application entry point: builds the interface, starts the renderer and
@@ -47,13 +53,6 @@ function start(): void {
     return;
   }
 
-  // Effect
-  const shader = renderer.setShader(starterSource);
-  if (!shader.ok) {
-    previewBar.setStatus(shader.log);
-  }
-  const header = parseShaderHeader(starterSource);
-
   // Left panel
   const inputs = new MediaInputs(
     (slot, input) => {
@@ -77,18 +76,55 @@ function start(): void {
       void inputs.load(slot, loadWebcam());
     },
   });
-  createStackPanel(shell.addSection('stack', 'Stack').body).setLayers([header.name], 0);
+  const stackPanel = createStackPanel(shell.addSection('stack', 'Stack').body);
   shell.addSection('library', 'Library').body.append(emptyState('No effects yet.'));
 
   // Right panel
   shell.tabs.panel('controls').append(emptyState('This effect has no controls.'));
-  renderCodePanel(shell.tabs.panel('code'), starterSource);
-  renderInfoPanel(shell.tabs.panel('info'), header);
+
+  /**
+   * Send a shader to the renderer and show the outcome everywhere it matters.
+   * If it fails to compile, the renderer keeps drawing the last version that
+   * worked and the errors are marked in the editor.
+   */
+  const compile = (source: string): void => {
+    const result = renderer.setShader(source);
+    codePanel.setCompiled(result.compiled, countPreludeLines('high'));
+    codePanel.setErrors(result.ok ? [] : parseShaderErrors(result.log));
+    if (result.ok) {
+      // The name and description live in the shader's header comment, so they
+      // follow the code as it is edited.
+      const header = parseShaderHeader(source);
+      stackPanel.setLayers([header.name], 0);
+      renderInfoPanel(shell.tabs.panel('info'), header);
+    }
+  };
+  const codePanel = createCodePanel({
+    container: shell.tabs.panel('code'),
+    stage: shell.stage,
+    source: starterSource,
+    overlay: shell.overlay,
+    onChange: debounce(compile, COMPILE_DELAY_MS),
+    onOverlayChange: shell.setOverlay,
+  });
+  compile(starterSource);
 
   // Shortcuts
+  const showTab =
+    (tab: RightTab): (() => void) =>
+    () => {
+      shell.tabs.select(tab);
+    };
   const shortcuts: Shortcut[] = [
     { key: '[', group: 'Layout', description: 'Toggle left panel', run: shell.toggleLeft },
     { key: ']', group: 'Layout', description: 'Toggle right panel', run: shell.toggleRight },
+    {
+      key: '.',
+      modifier: true,
+      group: 'Layout',
+      description: 'Toggle overlay mode',
+      run: codePanel.toggleOverlay,
+    },
     { key: '1', group: 'Selected layer', description: 'Show controls', run: showTab('controls') },
     { key: '2', group: 'Selected layer', description: 'Show code', run: showTab('code') },
     { key: '3', group: 'Selected layer', description: 'Show info', run: showTab('info') },
@@ -100,12 +136,6 @@ function start(): void {
   shell.actions.prepend(
     iconButton({ icon: Keyboard, label: 'Keyboard shortcuts', shortcut: '?', onClick: sheet.open }),
   );
-
-  function showTab(tab: RightTab): () => void {
-    return () => {
-      shell.tabs.select(tab);
-    };
-  }
 
   // Preview
   const [sampleA, sampleB] = SAMPLES;
@@ -125,7 +155,9 @@ function start(): void {
     previewBar.setSize(width, height);
   }).observe(shell.canvas);
 
-  watchPointer(shell.canvas, (x, y) => {
+  // Watch the stage, not the canvas, so the pointer still drives the effect
+  // when the editor is laid over the preview.
+  watchPointer(shell.stage, (x, y) => {
     frame.mouseX = x;
     frame.mouseY = y;
   });

@@ -12,8 +12,13 @@
 
   /* Text */
   --color-text: #ededed;
+  --color-text-soft: #c4c4c8;
   --color-text-muted: #8a8a8e;
   --color-text-faint: #5a5a5e;
+
+  /* Code selection, and the backing behind the editor in overlay mode */
+  --color-selection: #2c2c31;
+  --color-scrim: rgb(11 11 12 / 0.72);
 
   /* The one accent. See the pass-ui skill for where it may appear. */
   --color-accent: #6b8afd;

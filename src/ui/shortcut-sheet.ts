@@ -1,6 +1,7 @@
 import { X } from 'lucide';
 import { el, iconButton } from './dom';
 import type { Shortcut } from './shortcuts';
+import { shortcutKeys } from './shortcuts';
 
 export interface ShortcutSheet {
   readonly open: () => void;
@@ -29,7 +30,11 @@ export function createShortcutSheet(shortcuts: readonly Shortcut[]): ShortcutShe
           ...members.map((shortcut) =>
             el('div', { class: 'shortcut' }, [
               el('span', { text: shortcut.description }),
-              el('kbd', { class: 'key', text: shortcut.key }),
+              el(
+                'span',
+                { class: 'shortcut__keys' },
+                shortcutKeys(shortcut).map((key) => el('kbd', { class: 'key', text: key })),
+              ),
             ]),
           ),
         ]),

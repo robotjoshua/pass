@@ -133,6 +133,17 @@
   height: 100%;
 }
 
+/* Overlay mode: the editor sits over the live preview on a translucent
+   backing, so the code and its result are visible together. */
+
+.preview__overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-scrim);
+}
+
 .preview__bar {
   display: flex;
   align-items: center;
