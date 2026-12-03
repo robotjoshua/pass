@@ -93,6 +93,52 @@ compiled 300ms after typing pauses.
 - **Overlay mode** moves the editor over the preview on a translucent backing,
   so code and result are visible together.
 
+## How uniforms become controls
+
+A shader declares its own settings as uniforms, and a trailing `@ui` comment
+on each one says how it should be controlled:
+
+```glsl
+uniform float uRippleStrength; // @ui label="Strength" group="Ripple" min=0 max=0.05 step=0.001 default=0.01
+uniform int uWipeBands;        // @ui label="Bands" group="Wipe" min=1 max=12 default=1
+uniform bool uRippleEnabled;   // @ui label="Enabled" group="Ripple" default=true
+uniform vec3 uEdgeColor;       // @ui label="Edge colour" group="Wipe" default=#ffffff
+uniform vec2 uWipeDirection;   // @ui label="Direction" group="Wipe" min=-1 max=1 default=1,0
+```
+
+| GLSL type | Control         | Keys                                 |
+| --------- | --------------- | ------------------------------------ |
+| `float`   | Slider          | `min` `max` `step` `default`         |
+| `int`     | Integer stepper | `min` `max` `default`                |
+| `bool`    | Switch          | `default` (`true` or `false`)        |
+| `vec3`    | Colour swatch   | `default` (`#rrggbb`)                |
+| `vec2`    | X and Y sliders | `min` `max` `step` `default` (`x,y`) |
+
+Every type also accepts `label`, `group` and the flag `hidden`.
+
+- **The shader is the only source of truth.**
+  [uniform-parser.ts](src/controls/uniform-parser.ts) reads the declarations
+  after every successful compile and the Controls tab is rebuilt from them.
+  There is no separate schema to keep in step, and the annotation is an
+  ordinary comment, so the GPU never sees it.
+- **A half-typed line still works.** Anything the annotation leaves out is
+  filled in: a label from the uniform's name, a 0–1 range and a default in the
+  middle.
+- **Your settings survive an edit.**
+  [uniform-values.ts](src/controls/uniform-values.ts) keeps a value you have
+  set for as long as the uniform keeps its name and type, pulling it back
+  inside the range if the range moves. A control you have not touched follows
+  the `default=` in the code.
+- **Values reach the GPU without work in the frame.** GLSL ES 3.00 has no
+  default values for uniforms, so PASS sets every one itself. The renderer
+  looks up each uniform's location when the program or the set of uniforms
+  changes ([uniforms.ts](src/renderer/uniforms.ts)); a frame only replays the
+  stored numbers.
+
+Drag a slider to set it, hold `Shift` while dragging for fine adjustment, and
+double-click to reset. Arrow keys step a focused slider or stepper, and
+`Shift` makes the step ten times larger.
+
 ## The interface
 
 The interface is plain TypeScript and CSS with no UI framework. Each piece in

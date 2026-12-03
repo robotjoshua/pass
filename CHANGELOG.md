@@ -40,7 +40,19 @@ All notable changes to PASS are recorded here. The format follows
 - The stack row and Info tab follow the shader's header comment as it is
   edited.
 
+- Controls generated from `@ui` uniform annotations: sliders for `float`,
+  steppers for `int`, switches for `bool`, colour swatches for `vec3` and X/Y
+  sliders for `vec2`, arranged in collapsible groups.
+- Controls follow the code as it is edited. A value the user has set is kept,
+  and everything else tracks the `default=` in the annotation.
+- Custom uniform values in the renderer, with locations resolved when the
+  program or the uniform set changes rather than every frame.
+- The Starter shader exposes its ripple and wipe settings as controls.
+
 ### Changed
+
+- A slider's fill is neutral at rest and takes the accent only while the
+  slider is in use.
 
 - The temporary stage 2 controls (drop halves, scroll for progress, `C` for the
   webcam) are replaced by the interface.

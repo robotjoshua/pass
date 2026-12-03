@@ -39,8 +39,9 @@ The neutrals are steps of one grey ramp, not extra colours. PASS has a single
 dark theme by design.
 
 **The accent is rationed.** It marks exactly these things: the keyboard focus
-ring, the filled part of a slider, the selected tab's underline, the selected
-layer's edge marker, and the one primary action in a dialog. It is never used
+ring, the filled part of the slider in use, a switch that is on, the selected
+tab's underline, the selected layer's edge marker, and the one primary action
+in a dialog. It is never used
 for body text, large fills, borders in general, icons at rest or decoration.
 If a screen shows the accent in more than three places at once, remove some.
 
@@ -99,8 +100,10 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
   is for a secondary action in a dialog. A filled accent button is the single
   primary action of a dialog and appears at most once per view. Icon-only
   buttons are 24px square with a tooltip and an `aria-label`.
-- **Sliders.** A 2px track in `--color-border`, filled with the accent to the
-  value, with a small thumb that appears on hover or focus. The label sits
+- **Sliders.** A 2px track in `--color-border`, filled to the value. The fill
+  is `--color-text-muted` at rest and takes the accent only while the slider
+  is hovered, focused or dragged, so a panel of ten sliders does not spend the
+  accent ten times. A small thumb appears on hover or focus. The label sits
   left and the value sits right in mono. Dragging the row scrubs the value,
   shift-drag is ten times finer, and double-click resets to the default.
 - **Number fields and steppers.** Mono, right-aligned, no spinner arrows from
