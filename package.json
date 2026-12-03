@@ -1,6 +1,6 @@
 {
   "name": "pass",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "PASS — a real-time WebGL2 tool for designing, stacking, tuning and exporting post-processing and transition effects.",
   "private": true,
   "type": "module",
