@@ -24,7 +24,7 @@ export interface Layout {
  * panels and the heights of the library and the graph view.
  */
 export const PANEL_LIMITS = {
-  left: { min: 200, max: 400, initial: 240 },
+  left: { min: 200, max: 400, initial: 272 },
   right: { min: 280, max: 560, initial: 320 },
   library: { min: 112, max: 720, initial: 296 },
   graph: { min: 160, max: 640, initial: 264 },
