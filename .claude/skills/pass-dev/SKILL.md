@@ -171,6 +171,12 @@ it. When the first real file lands in a folder, delete its `.gitkeep`.
   and writing to another (ping-pong).
 - **Handle context loss.** Listen for `webglcontextlost` and
   `webglcontextrestored`, and rebuild GPU resources from the stack data.
+- **Time the GPU on the GPU.** A draw call only queues work, so a JavaScript
+  clock around it measures nothing useful. Use the timer query in
+  `renderer/gpu-timer.ts`. One query runs at a time, a single pass must be
+  bracketed with `gl.finish()` or its cost leaks into the passes after it,
+  and that isolation runs only while pass timing is on. Report the median of
+  several measurements, never a single one.
 - **Performance budget.** A typical three-effect stack holds 60fps at high
   quality on a mid-range laptop. Measure before and after any change to the
   render path, and say in the report if a stage cost frame time.

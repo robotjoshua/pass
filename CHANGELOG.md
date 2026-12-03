@@ -97,6 +97,18 @@ All notable changes to PASS are recorded here. The format follows
 - Saved stacks (file version 2) keep wires and node positions. Version 1
   files still open, wired as a chain.
 
+- A performance readout in the corner of the preview: frames per second,
+  frame time and, where the browser can time the GPU, the GPU time of the
+  frame. `P` steps it through Frame, Frame and passes, and Off.
+- Per-layer GPU times, measured with a timer query around one layer per frame,
+  with the number of full-screen draws and megapixels shaded per frame.
+- A global quality switch, High or Low, in the top bar. It sets the
+  `PASS_QUALITY` define, so every layer is recompiled and the Compiled view
+  follows.
+- Render scale (25%, 50%, 75% or 100%) in the top bar, which draws the frame
+  with fewer pixels and lets the browser stretch it.
+- Quality, render scale and the readout mode are remembered between visits.
+
 ### Changed
 
 - The finished frame is drawn into a texture and then copied to the screen,

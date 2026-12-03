@@ -162,12 +162,17 @@ everywhere; content still scrolls.
 
 - **Top bar** (40px): the PASS wordmark at the left; quality, render scale,
   export and settings at the right. The wordmark is text in Inter, weight 600,
-  with slight letter-spacing. No logo mark beside it.
+  with slight letter-spacing. No logo mark beside it. Quality is a text switch
+  (High, Low) and render scale a mono value that opens a menu, each after its
+  name in the section label style; these sit in a group, 12px clear of the
+  icon buttons.
 - **Left panel**: the stack list on top, the effect library below, split by a
   draggable divider. The panel collapses to nothing.
 - **Centre**: the preview canvas, edge to edge in its area, with the FPS and
   frame-time readout in a corner in mono `--color-text-muted`, never over a
-  background plate. The graph view docks under it on `--color-bg`, closed by
+  background plate. The readout takes no clicks, lists layer times beneath
+  the frame line when asked to, shows a dash for a figure it does not have,
+  and is hidden while the editor is over the preview. The graph view docks under it on `--color-bg`, closed by
   default, with no title bar or toolbar of its own.
 - **Right panel**: tabs for Controls, Code and Info for the selected layer.
   The Code tab holds the editor and the read-only Compiled view.

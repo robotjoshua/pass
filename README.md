@@ -165,6 +165,47 @@ an included file is reported as such, since it has no line in the editor.
 A particle effect gets the same prelude without `uFeedback`, `vUv` and
 `fragColor`, and with `uParticleCount` and the output `vColor` instead.
 
+### Measuring a frame
+
+The readout in the corner of the preview shows three figures.
+
+- **Frames per second and frame time** come from the time between frames,
+  averaged over the last 60 ([frame-timer.ts](src/perf/frame-timer.ts)). The
+  browser draws in step with the display, so these say whether PASS keeps up
+  with the screen, not how much room is left.
+- **GPU time** is how long the graphics card spends drawing the frame. A clock
+  in JavaScript cannot measure that, because a draw call only queues work and
+  returns. PASS asks the GPU to time itself with a timer query
+  ([gpu-timer.ts](src/renderer/gpu-timer.ts)), and the answer arrives a few
+  frames later. This is the figure to compare with the 16.7 ms a 60 Hz display
+  allows. It needs the `EXT_disjoint_timer_query_webgl2` extension, which
+  Chrome and Edge have. Without it the readout leaves GPU times out and says
+  so.
+
+The **Frame and passes** mode adds the GPU time of each layer, the number of
+full-screen draws in the frame and the megapixels shaded per frame, which is
+the draws times the frame's pixels. Only one timer query can run at a time, so
+each frame times one layer in turn. A GPU overlaps the work of one draw with
+the next, and a layer timed as it stands leaks part of its cost into the
+layers after it. PASS therefore makes the GPU finish its queue before and
+after the layer being timed. That slows the frame slightly, so it happens only
+in this mode. Each figure is the median of the last five measurements, which
+ignores the odd one that another program interrupted. The layer times add up
+to a little more than the frame, because the layers are no longer overlapped.
+
+Two controls in the top bar trade picture quality for speed. Both belong to
+the machine, not the work, so they are saved in the browser
+([perf-settings.ts](src/perf/perf-settings.ts)) and never in a stack file.
+
+- **Quality** sets `PASS_QUALITY` in the prelude to 1 (High) or 0 (Low).
+  Effects branch on it with `#if`, for example to take fewer blur samples.
+  It is a compile-time switch, so changing it recompiles every layer and
+  nothing is decided per pixel.
+- **Scale** draws the frame at 25%, 50%, 75% or 100% of the preview's real
+  pixel size along each side, and the browser stretches the result. Half the
+  scale is a quarter of the pixels. `uResolution` follows the smaller frame,
+  so an effect that works in pixels, such as a blur radius, looks coarser.
+
 ## The effect library
 
 PASS ships with 23 effects. Each is a folder in
@@ -305,8 +346,13 @@ rest of the app needs.
 - **Right panel**: Controls, Code and Info for the selected layer. The Info tab
   is read from the header comment of the shader itself
   ([shader-header.ts](src/shaders/shader-header.ts)).
-- **Preview**: the canvas, with a strip beneath it for messages, the progress
-  slider and the frame size.
+- **Top bar**: the quality switch, the render scale menu and the readout
+  button ([perf-controls.ts](src/ui/perf-controls.ts)), then opening and
+  saving a stack, the shortcut sheet and the panel toggles.
+- **Preview**: the canvas, with the performance readout in its top-left corner
+  ([perf-readout.ts](src/ui/perf-readout.ts)) and a strip beneath it for
+  messages, the progress slider and the frame size. The readout is hidden
+  while the editor is over the preview.
 - **Graph view** ([graph-view.ts](src/graph/graph-view.ts)): docked between
   the preview and that strip, opened with `N` or the button in the top bar,
   with a draggable top edge. It is plain DOM for the nodes and one SVG layer
@@ -323,6 +369,7 @@ Every colour, size and duration comes from
 | `[`         | Toggle left panel           |
 | `]`         | Toggle right panel          |
 | `N`         | Toggle the graph view       |
+| `P`         | Change the readout          |
 | `1` `2` `3` | Show Controls, Code or Info |
 | `Ctrl` `.`  | Toggle overlay mode         |
 | `H`         | Bypass the selected layer   |
