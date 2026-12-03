@@ -37,6 +37,43 @@ Then open the URL Vite prints (http://localhost:5173 by default).
 | `npm run format`    | Format with Prettier                       |
 | `npm run check`     | Typecheck, lint and format check together  |
 
+## How rendering works
+
+PASS draws with raw WebGL2. Every pass is one oversized triangle that covers
+the frame, so the fragment shader runs once per pixel
+([fullscreen.vert](src/renderer/fullscreen.vert)).
+
+A frame is currently two draws:
+
+1. **Fit.** Each media input (image, video or webcam) is uploaded to a texture
+   at its own size, then an internal pass crops it to the frame and stores the
+   result in a render target, a texture that can be drawn into
+   ([fit.frag](src/renderer/fit.frag)). Effects therefore never deal with media
+   aspect ratio. Stills are fitted once; video is fitted every frame.
+2. **Effect.** The effect shader reads the fitted textures and draws to the
+   screen.
+
+Later stages extend step 2 into a chain of passes.
+
+### What PASS adds to a shader
+
+PASS never rewrites an effect's source. It only puts a fixed prelude in front
+of it ([prelude.ts](src/renderer/prelude.ts)), which declares the version, the
+precision, the quality define and the built-in uniforms:
+
+| Uniform       | Type        | Meaning                                    |
+| ------------- | ----------- | ------------------------------------------ |
+| `uInput`      | `sampler2D` | Output of the previous pass                |
+| `uInputB`     | `sampler2D` | Second media input, for transitions        |
+| `uFeedback`   | `sampler2D` | This pass's own output from the last frame |
+| `uResolution` | `vec2`      | Render target size in pixels               |
+| `uTime`       | `float`     | Seconds since the stack started            |
+| `uMouse`      | `vec2`      | Pointer position, 0-1, origin bottom-left  |
+| `uProgress`   | `float`     | Transition progress, 0-1                   |
+
+The prelude ends with `#line 1`, so compiler error line numbers match the
+author's source. If a shader fails to compile, the previous one keeps running.
+
 ## Project structure
 
 ```

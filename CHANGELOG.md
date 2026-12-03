@@ -12,3 +12,12 @@ All notable changes to PASS are recorded here. The format follows
   exporters, presets, performance tools, interface and styles.
 - `CLAUDE.md` with the project goal, the PASS naming rule and the design rule.
 - Minimal entry point that opens a WebGL2 context on the preview canvas.
+- Single-pass WebGL2 renderer: full-screen triangle, shader compile and link
+  that keeps the last good program, render targets, a render loop and recovery
+  from a lost context.
+- The shader prelude with the built-in uniforms `uInput`, `uInputB`,
+  `uFeedback`, `uResolution`, `uTime`, `uMouse` and `uProgress`.
+- Media input from images, video files and the webcam, with drag-and-drop and
+  an internal pass that crops media to the frame.
+- A fully commented starter shader and two sample images.
+- Project skills: `pass-dev`, `pass-ui` and `pass-glsl`.
