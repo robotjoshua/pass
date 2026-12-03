@@ -1,0 +1,11 @@
+{
+  "category": "Feedback",
+  "presets": [
+    { "name": "Soft echo", "values": { "uPersistence": 0.9 } },
+    { "name": "Long exposure", "values": { "uPersistence": 0.98 } },
+    {
+      "name": "Warm tunnel",
+      "values": { "uPersistence": 0.95, "uZoom": 0.012, "uTint": "#ffd9b0" }
+    }
+  ]
+}

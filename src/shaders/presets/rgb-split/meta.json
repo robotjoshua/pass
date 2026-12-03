@@ -1,0 +1,14 @@
+{
+  "category": "Distort",
+  "presets": [
+    { "name": "Subtle fringe", "values": { "uSplitAmount": 0.003, "uTearEnabled": false } },
+    {
+      "name": "Bad signal",
+      "values": { "uSplitAmount": 0.012, "uTearAmount": 0.08, "uTearChance": 0.3 }
+    },
+    {
+      "name": "Vertical drift",
+      "values": { "uSplitAmount": 0.01, "uSplitDirection": [0, 1], "uTearEnabled": false }
+    }
+  ]
+}
