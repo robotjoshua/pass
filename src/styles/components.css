@@ -132,6 +132,30 @@
   opacity: 1;
 }
 
+/* Scrubber: a number changed by dragging sideways on it */
+
+.scrubber {
+  flex: none;
+  min-width: 4ch;
+  height: var(--size-control);
+  border-radius: var(--radius-control);
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--size-control);
+  text-align: right;
+  cursor: ew-resize;
+  touch-action: none;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.scrubber:hover,
+.scrubber:focus-visible,
+.scrubber.is-dragging {
+  color: var(--color-text);
+}
+
 /* Control row: a label on the left and its value on the right */
 
 .control {

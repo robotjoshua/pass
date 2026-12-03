@@ -6,6 +6,8 @@ export interface Shortcut {
    * work while typing in the editor; plain keys do not.
    */
   readonly modifier?: boolean;
+  /** Whether Shift must be held, as in Shift+D. Give the key in lower case. */
+  readonly shift?: boolean;
   /** What it does, as shown in the shortcut sheet. */
   readonly description: string;
   /** Heading it is listed under in the shortcut sheet. */
@@ -20,7 +22,16 @@ export function formatModifier(): string {
 
 /** The keys of a shortcut in the order they are pressed, for display. */
 export function shortcutKeys(shortcut: Shortcut): string[] {
-  return shortcut.modifier === true ? [formatModifier(), shortcut.key] : [shortcut.key];
+  const keys: string[] = [];
+  if (shortcut.modifier === true) {
+    keys.push(formatModifier());
+  }
+  if (shortcut.shift === true) {
+    keys.push('Shift');
+  }
+  // Letters are shown as they are printed on the key.
+  keys.push(shortcut.key.length === 1 ? shortcut.key.toUpperCase() : shortcut.key);
+  return keys;
 }
 
 /**
@@ -34,9 +45,16 @@ export function installShortcuts(shortcuts: readonly Shortcut[]): void {
       return;
     }
     const modifier = event.ctrlKey || event.metaKey;
-    const shortcut = shortcuts.find(
-      (candidate) => candidate.key === event.key && (candidate.modifier === true) === modifier,
+    // Letters match whatever their case, so Caps Lock does not disable them.
+    // A key such as `?` already needs Shift to type, so Shift only decides
+    // between shortcuts when one of them asks for it.
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    const candidates = shortcuts.filter(
+      (candidate) => candidate.key === key && (candidate.modifier === true) === modifier,
     );
+    const shortcut =
+      candidates.find((candidate) => (candidate.shift === true) === event.shiftKey) ??
+      candidates.find((candidate) => candidate.shift !== true);
     if (!shortcut || (!modifier && isTyping(event.target))) {
       return;
     }
