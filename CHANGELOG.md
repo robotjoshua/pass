@@ -83,6 +83,20 @@ All notable changes to PASS are recorded here. The format follows
   preview) write and read a validated JSON file.
 - A third sample image, the PASS wordmark, for particles and transitions.
 
+- The node graph. The stack is now a graph: each layer stores a wire for each
+  of its inputs, and the Stack panel lists the layers in the order they run.
+- A graph view docked under the preview (`N`), in the manner of Blender's
+  compositor: drag nodes, drag wires between sockets, pull a wire off to
+  remove it, pan the background. Loops are refused.
+- Sockets read from the shader: `uInput`, `uInputB`, any `sampler2D` the
+  shader declares for itself, and several outputs through an `@outputs` header
+  tag with the new built-in uniform `uOutput`.
+- Six utility nodes, written for PASS: Mix, Math, Colour Ramp, Noise Texture,
+  Separate Colour and Combine Colour.
+- `options="A,B,C"` on an `int` uniform turns its control into a menu.
+- Saved stacks (file version 2) keep wires and node positions. Version 1
+  files still open, wired as a chain.
+
 ### Changed
 
 - The finished frame is drawn into a texture and then copied to the screen,
@@ -101,3 +115,10 @@ All notable changes to PASS are recorded here. The format follows
   its input and does not degrade as time grows, unlike a sine-based hash.
 - The Compiled view shades every line PASS added, including included files,
   and not only the prelude.
+
+- The renderer plans a frame backward from the output, draws only the layers
+  the output depends on, and takes render targets from a pool that reuses one
+  as soon as nothing reads it. A straight chain still needs two.
+- `uInputB` is a wire, which starts on input B, instead of always being the
+  second media input. An input with no wire reads black.
+- A new source folder, `src/graph/`, for the graph view.

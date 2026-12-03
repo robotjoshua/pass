@@ -45,8 +45,12 @@ it:
   written for PASS.
 - The renderer already separates describing a frame (`plan`) from running it
   (`render`), so the graph changes the description and not the render loop.
-- The graph needs its own folder. Propose it, with the reason, when the stage
-  starts.
+- The graph view has its own folder, `src/graph/`, approved when the stage
+  started. The graph itself is the stack: wires, sockets and run order live in
+  `src/stack/`.
+- Every node is a pass. Fusing several nodes into one shader was left out, so
+  a graph costs one full-screen draw per node, and pictures between nodes are
+  8 bits per channel.
 
 `CHANGELOG.md` shows which stages have landed.
 
@@ -100,18 +104,19 @@ teaches, and prefer one idea explained properly over three mentioned.
 The folder layout in `CLAUDE.md` is fixed. Put code where a newcomer would
 look for it:
 
-| Folder      | Owns                                                        |
-| ----------- | ----------------------------------------------------------- |
-| `renderer/` | Everything that touches `gl`                                |
-| `stack/`    | The stack as plain data: order, opacity, blend mode, bypass |
-| `controls/` | Parsing uniforms and building controls from them            |
-| `editor/`   | CodeMirror, error markers, the Compiled view                |
-| `media/`    | Image, video and webcam sources                             |
-| `export/`   | Turning a stack into code other projects can run            |
-| `presets/`  | Loading, saving and validating presets                      |
-| `perf/`     | Timing and cost estimates                                   |
-| `ui/`       | Layout and panels; composes the modules above               |
-| `styles/`   | Tokens and base CSS                                         |
+| Folder      | Owns                                                       |
+| ----------- | ---------------------------------------------------------- |
+| `renderer/` | Everything that touches `gl`                               |
+| `stack/`    | The stack as plain data: layers, wires, sockets, run order |
+| `graph/`    | The graph view: nodes, wires, layout; draws from the stack |
+| `controls/` | Parsing uniforms and building controls from them           |
+| `editor/`   | CodeMirror, error markers, the Compiled view               |
+| `media/`    | Image, video and webcam sources                            |
+| `export/`   | Turning a stack into code other projects can run           |
+| `presets/`  | Loading, saving and validating presets                     |
+| `perf/`     | Timing and cost estimates                                  |
+| `ui/`       | Layout and panels; composes the modules above              |
+| `styles/`   | Tokens and base CSS                                        |
 
 Two boundaries keep the codebase explainable:
 
@@ -119,6 +124,8 @@ Two boundaries keep the codebase explainable:
   stack, a source, a uniform value) and the renderer does it.
 - `stack/` holds data and emits changes; it knows nothing about the DOM or the
   GPU. The UI and the renderer both read from it.
+- `graph/` is a view. It is handed a description of the stack to draw and
+  reports what the user did; it never keeps a second copy of the document.
 
 If a feature seems to need a new folder, stop and explain why before creating
 it. When the first real file lands in a folder, delete its `.gitkeep`.

@@ -126,6 +126,20 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
 - **Preset menu.** The first row of the Controls tab: the label "Preset" at
   the left and the current preset's name with a chevron at the right. It reads
   "Custom" when the controls match no preset.
+- **Choice rows.** An `int` uniform with named options uses the same row as
+  the preset menu: label at the left, the current option and a chevron at the
+  right, opening a menu.
+- **Nodes.** A node in the graph view is a 160px panel-coloured box with a
+  hairline border: a 28px title in 12px medium, then a 24px row for each
+  output (label right) and each input (label left), in `--color-text-muted`.
+  The selected node takes `--color-active` and a `--color-text-faint` border.
+  It does not take the accent, which is already on the same layer's row in the
+  stack. A bypassed node dims its title to `--color-text-faint`.
+- **Sockets and wires.** A socket is an 8px circle astride the node's edge,
+  hollow when empty and filled `--color-text-muted` when wired. Wires are
+  1.5px curves in `--color-text-faint`, drawn under the nodes; the one being
+  dragged is `--color-text-muted`. Wires and sockets are never colour-coded.
+  The row a dragged wire would plug into shows the hover fill.
 - **Scrubbers.** Where a slider will not fit, a mono number that is dragged
   sideways to change it, muted at rest. Shift-drag is ten times finer and
   double-click resets, the same as a slider.
@@ -136,8 +150,8 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
   the app, and it exists so a floating surface separates from the panel behind.
 - **Tooltips.** 12px text on `--color-active`, shown after a 400ms delay, with
   the shortcut in mono where one exists.
-- **Resize handles.** Invisible 4px hit areas on panel edges and on the line
-  between the stack and the library; the hairline brightens to
+- **Resize handles.** Invisible 4px hit areas on panel edges, on the line
+  between the stack and the library, and on the top edge of the graph view; the hairline brightens to
   `--color-text-faint` on hover.
 
 Every interactive element has five visible states: rest, hover, pressed,
@@ -153,7 +167,8 @@ everywhere; content still scrolls.
   draggable divider. The panel collapses to nothing.
 - **Centre**: the preview canvas, edge to edge in its area, with the FPS and
   frame-time readout in a corner in mono `--color-text-muted`, never over a
-  background plate.
+  background plate. The graph view docks under it on `--color-bg`, closed by
+  default, with no title bar or toolbar of its own.
 - **Right panel**: tabs for Controls, Code and Info for the selected layer.
   The Code tab holds the editor and the read-only Compiled view.
 - **Overlay mode**: the editor floats over the preview at reduced opacity with

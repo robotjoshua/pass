@@ -37,13 +37,14 @@ prelude is:
 #version 300 es
 precision highp float;
 #define PASS_QUALITY 1          // 1 = high, 0 = low
-uniform sampler2D uInput;       // output of the previous pass
-uniform sampler2D uInputB;      // second media input, for transitions
+uniform sampler2D uInput;       // the picture wired to the node's Image input
+uniform sampler2D uInputB;      // the picture wired to its B input, for transitions
 uniform sampler2D uFeedback;    // this pass's own output from the last frame
 uniform vec2 uResolution;       // render target size in pixels
 uniform float uTime;            // seconds since the stack started
 uniform vec2 uMouse;            // pointer position, 0-1, origin bottom-left
 uniform float uProgress;        // transition progress, 0-1
+uniform int uOutput;            // which of the node's outputs is being drawn, from 0
 in vec2 vUv;                    // 0-1 across the frame, origin bottom-left
 out vec4 fragColor;             // the colour this pass writes
 #line 1
@@ -69,6 +70,42 @@ do not invent new ones inside a shader.
 PASS detects what a pass needs from its source. A feedback buffer is allocated
 only if the shader mentions `uFeedback`, and the second input is bound only if
 it mentions `uInputB`. Nothing has to be declared in `meta.json`.
+
+## Sockets
+
+Every effect is a node in the graph view, and its sockets are read from the
+shader too (`src/stack/sockets.ts`), so there is still one source of truth.
+
+- **Image.** Every node has the main input, `uInput`, even if the shader never
+  reads it: it is what the layer's opacity and blend mode mix over, and what a
+  bypassed node passes on.
+- **B.** A shader that mentions `uInputB` gets a second input. It starts wired
+  to media input B, which is what a transition wants.
+- **More inputs.** A sampler the shader declares for itself is one more input,
+  labelled by its annotation:
+
+  ```glsl
+  uniform sampler2D uMask; // @ui label="Mask"
+  ```
+
+  One declaration per line, as for any uniform. A sampler has no control, so
+  `label` is the only key that applies.
+
+- **An input with no wire reads black.** If black would break the effect, add
+  a `bool` uniform that turns the input on, as Mix does with its mask.
+- **Outputs.** A node has one output, Image, unless the header names several
+  after `@interview`:
+
+  ```glsl
+   * @outputs Red, Green, Blue
+  ```
+
+  PASS draws the node once for each output that has a wire and sets `uOutput`
+  to its number, counted from 0 in the order the tag lists them. `main`
+  branches on `uOutput` and writes that output's picture. A feedback effect
+  has a single output, because it can only be drawn once a frame.
+
+A wire carries an 8-bit picture, so anything a node writes is clipped to 0-1.
 
 ## File anatomy
 
@@ -143,12 +180,23 @@ uniform float uSeed;        // @ui hidden default=1
 | --------- | --------------- | ------------------------------------ |
 | `float`   | Slider          | `min` `max` `step` `default`         |
 | `int`     | Integer stepper | `min` `max` `default`                |
+| `int`     | Menu            | `options` `default`                  |
 | `bool`    | Toggle          | `default` (`true` or `false`)        |
 | `vec3`    | Colour swatch   | `default` (`#rrggbb`)                |
 | `vec2`    | X and Y sliders | `min` `max` `step` `default` (`x,y`) |
 
 All types accept `label`, `group` and the bare flag `hidden`. Values with
-spaces are double-quoted. One uniform per line, with the annotation on the same
+spaces are double-quoted.
+
+An `int` that picks between a few named things takes `options`, a
+comma-separated list in double quotes, and becomes a menu:
+
+```glsl
+uniform int uMode; // @ui label="Mode" options="Mix,Add,Multiply" default=0
+```
+
+The value is the option's place in the list, counted from 0, and `default` is
+one of those numbers. `min` and `max` are ignored. One uniform per line, with the annotation on the same
 line, because the parser works line by line.
 
 GLSL ES 3.00 has no uniform initialisers, so `default` in the annotation is the
@@ -280,8 +328,10 @@ void main() {
 ```
 
 - `category` is one of `Post`, `Distort`, `Generative`, `Transition`,
-  `Particles`, `Stylize`, `Feedback`.
-- Ship two or three presets per effect. A preset lists only the values that
+  `Particles`, `Stylize`, `Feedback`, `Utility`. Utility is for nodes made to
+  be wired to other nodes in the graph view, such as Mix and Math.
+- Ship two or three presets per effect. An effect with no controls has an
+  empty `presets` list. A preset lists only the values that
   differ from the annotation defaults, keyed by uniform name.
 - Values are written by type: a number for `float` and `int`, `true` or
   `false` for `bool`, `"#rrggbb"` for `vec3` and `[x, y]` for `vec2`. A value
@@ -296,7 +346,9 @@ void main() {
 - The header has `@name`, `@what`, `@how` and `@interview`, and all four still
   describe the code.
 - Every non-built-in uniform has a full `@ui` annotation with a sensible range
-  and a restrained default.
+  and a restrained default, and every sampler it declares has a `label`.
+- Added to a chain from the library, with all its inputs on the same picture,
+  the node still shows something sensible.
 - Every statement has a plain-English comment and every constant is explained.
 - It compiles at both quality levels, and the Compiled view shows nothing the
   editor and the prelude do not account for.

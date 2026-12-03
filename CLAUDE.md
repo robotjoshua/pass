@@ -52,7 +52,8 @@ src/
   shaders/
     common/        shared GLSL (noise, color, math helpers)
     presets/       one folder per effect: shader.frag + meta.json
-  stack/           effect stack model: order, opacity, blend mode, bypass
+  stack/           effect stack model: layers, wires, opacity, blend mode, bypass
+  graph/           node graph view: nodes, sockets, wires, layout
   editor/          CodeMirror setup, GLSL error markers, compiled view
   controls/        uniform parser + auto-generated UI controls
   media/           image, video and webcam input

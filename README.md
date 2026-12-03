@@ -4,9 +4,10 @@ A real-time WebGL2 tool for designing, stacking, tuning and exporting
 post-processing and transition effects for the web.
 
 Effects chain together as a stack of render passes: the output of one becomes
-the input of the next. PASS lets you build that stack, edit each shader live,
-tune it with controls generated from its uniforms, and export the result as
-Three.js, plain WebGL, a web component or raw GLSL.
+the input of the next. PASS lets you build that stack, rewire it as a node
+graph, edit each shader live, tune it with controls generated from its
+uniforms, and export the result as Three.js, plain WebGL, a web component or
+raw GLSL.
 
 > PASS is under active development. This README grows with each stage; see
 > [CHANGELOG.md](CHANGELOG.md) for what exists today.
@@ -50,26 +51,31 @@ A frame has three parts ([renderer.ts](src/renderer/renderer.ts)):
    result in a render target, a texture that can be drawn into
    ([fit.frag](src/renderer/fit.frag)). Effects therefore never deal with media
    aspect ratio. Stills are fitted once; video is fitted every frame.
-2. **Layers.** Every layer of the stack runs in order. Its effect reads the
-   picture so far and draws a new one into a render target.
-3. **Present.** The finished picture is copied to the screen.
+2. **Layers.** Every layer the output depends on runs, each after the layers
+   that feed it. Its effect reads its inputs and draws a new picture into a
+   render target.
+3. **Present.** The picture wired to the output is copied to the screen.
 
 ### The effect stack
 
-The stack is plain data ([src/stack/](src/stack/)): an ordered list of layers,
-each with a shader, a bypass switch, an opacity, a blend mode and the values
-its controls have been set to. The first layer in the list runs first. The
-interface asks the stack to change, the stack reports what changed, and the
-renderer and the panels follow.
+The stack is plain data ([src/stack/](src/stack/)): a set of layers, each
+with a shader, a bypass switch, an opacity, a blend mode, the values its
+controls have been set to, and a wire for each of its inputs. The Stack panel
+lists the layers in the order they run. The interface asks the stack to
+change, the stack reports what changed, and the renderer and the panels
+follow.
 
-- **Ping-pong.** A pass cannot read the texture it is drawing into. So the
-  renderer keeps two render targets: each pass reads the picture so far from
-  one and draws into the other, then they swap roles. A chain of any length
-  needs only those two.
+- **Ping-pong, generalised.** A pass cannot read the texture it is drawing
+  into. For a straight chain the renderer needs two render targets: each pass
+  reads the picture so far from one and draws into the other, then they swap
+  roles. A graph with branches has to keep some pictures for longer, so the
+  targets come from a small pool. Each pass takes one that nothing still needs
+  to read, and a target goes back to the pool after its last reader has run.
+  A chain still uses exactly two.
 - **Blending is a separate, visible pass.** Effects never blend themselves.
   When a layer's opacity is below 100% or its blend mode is not Normal, the
-  effect draws into a third target and [blend.frag](src/renderer/blend.frag)
-  mixes that over the picture beneath it (Normal, Add, Multiply, Screen or
+  effect draws into a spare target and [blend.frag](src/renderer/blend.frag)
+  mixes that over the layer's main input (Normal, Add, Multiply, Screen or
   Overlay). At full opacity in Normal mode the pass is skipped, because it
   would only copy. The Code tab shows this shader under Blend.
 - **Feedback.** A shader that mentions `uFeedback` gets its own pair of
@@ -77,8 +83,10 @@ renderer and the panels follow.
   output from the last frame from one, draws into the other, and they swap
   every frame. That is what lets Trails leave a fading history.
 - **Planned ahead.** When the stack changes, the renderer works out the list
-  of passes a frame will run. Bypassed layers and layers that have never
-  compiled are left out, so the render loop only walks that list.
+  of passes a frame will run, backward from the output. A layer nothing reads
+  is not drawn at all. A bypassed layer, or one that has never compiled, is
+  skipped by reading its main input in its place. The render loop only walks
+  that list and allocates nothing.
 - **One shader failing does not stop the rest.** Each layer keeps its own last
   good program, and its own code, cursor, undo history, errors and control
   values.
@@ -90,6 +98,44 @@ renderer and the panels follow.
   blending. The layer's blend mode then decides how they sit over the picture
   beneath. The Code tab shows the dot shader under Point.
 
+### The node graph
+
+The stack is a graph, and the list is one way of looking at it. Press `N` for
+the other: the graph view under the preview ([src/graph/](src/graph/)), where
+every layer is a node, in the manner of Blender's compositor.
+
+- **Every node is a pass.** A node is an ordinary PASS shader with a header,
+  controls and a Code tab, and a wire carries a whole picture from one node to
+  an input of another. Input A, Input B and Output are always there.
+- **Sockets come from the shader**
+  ([sockets.ts](src/stack/sockets.ts)). Every node has the Image input,
+  `uInput`, which is also what its opacity and blend mode mix over and what a
+  bypassed node passes on. A shader that mentions `uInputB` gets a B input.
+  Each sampler it declares for itself, such as
+  `uniform sampler2D uMask; // @ui label="Mask"`, becomes one more input. An
+  input with no wire reads black.
+- **More than one output.** A header tag such as `@outputs Red, Green, Blue`
+  gives a node several outputs. PASS draws the node once for each output that
+  has a wire, and sets the built-in `uOutput` to say which.
+- **The list and the graph edit the same thing.** Adding, deleting, moving or
+  duplicating a layer in the list rewires its neighbours around it, so a stack
+  built only from the list is a straight chain from Input A to Output.
+- **No loops.** A wire that would make a node depend on itself is refused,
+  because neither pass could run first
+  ([topology.ts](src/stack/topology.ts)). The same file puts the layers in an
+  order they can run in, which is a topological sort.
+
+Drag from one socket to another to wire them. Pull a wire off an input to
+remove it, or drop it on another input to move it. Drag a node by its title,
+drag the background or scroll to pan, and double-click the background to
+return to the start. Until you edit the graph the view lays the nodes out
+itself; after your first move or wire, nodes stay where you put them.
+
+Two limits follow from every node being a pass. Each node costs one
+full-screen draw, where a tool that fuses nodes into one shader would pay
+once. And pictures between nodes are 8 bits per channel, 0 to 1, so a value
+outside that range is clipped on the way.
+
 ### What PASS adds to a shader
 
 PASS never rewrites an effect's source. It adds two things, both visible in
@@ -99,13 +145,14 @@ define and the built-in uniforms:
 
 | Uniform       | Type        | Meaning                                    |
 | ------------- | ----------- | ------------------------------------------ |
-| `uInput`      | `sampler2D` | Output of the previous pass                |
-| `uInputB`     | `sampler2D` | Second media input, for transitions        |
+| `uInput`      | `sampler2D` | The picture wired to the Image input       |
+| `uInputB`     | `sampler2D` | The picture wired to the B input           |
 | `uFeedback`   | `sampler2D` | This pass's own output from the last frame |
 | `uResolution` | `vec2`      | Render target size in pixels               |
 | `uTime`       | `float`     | Seconds since the stack started            |
 | `uMouse`      | `vec2`      | Pointer position, 0-1, origin bottom-left  |
 | `uProgress`   | `float`     | Transition progress, 0-1                   |
+| `uOutput`     | `int`       | Which of the node's outputs is being drawn |
 
 The prelude ends with `#line 1`, so compiler error line numbers match the
 author's source. If a shader fails to compile, the previous one keeps running.
@@ -120,7 +167,7 @@ A particle effect gets the same prelude without `uFeedback`, `vUv` and
 
 ## The effect library
 
-PASS ships with 17 effects. Each is a folder in
+PASS ships with 23 effects. Each is a folder in
 [src/shaders/presets/](src/shaders/presets/) holding one shader, commented line
 by line, and a `meta.json` with its category and presets. Adding a folder adds
 an effect; nothing else has to be registered.
@@ -134,6 +181,17 @@ an effect; nothing else has to be registered.
 | Particles  | Particles                                    |
 | Stylize    | CRT, Dither, Halftone                        |
 | Feedback   | Trails                                       |
+
+The six utility nodes are plain effects too, made for wiring in the graph view:
+
+| Utility node    | What it does                                               |
+| --------------- | ---------------------------------------------------------- |
+| Mix             | Blends two pictures, optionally through a mask             |
+| Math            | Arithmetic on a picture, with a number or a second picture |
+| Colour Ramp     | Maps brightness onto a gradient of three colours           |
+| Noise Texture   | Makes drifting fractal noise                               |
+| Separate Colour | Splits a picture into red, green and blue outputs          |
+| Combine Colour  | Builds a picture from three channel inputs                 |
 
 - **Transitions** blend input A into input B as the Progress slider under the
   preview moves from 0 to 1. Reveal is built to be driven by scroll position.
@@ -155,10 +213,12 @@ JSON file and Open stack (`Ctrl` `O`) reads one back; dropping the file on the
 preview works too. Opening a stack replaces the current one.
 
 A saved stack carries each layer's full shader source along with its bypass,
-opacity, blend mode and control values ([stack-file.ts](src/presets/stack-file.ts)).
-It therefore keeps your edits, and still opens after the library changes. The
-file is validated when it is read: anything that is not a PASS stack is turned
-away, and a malformed layer or value falls back to its default.
+opacity, blend mode, control values, wires and place in the graph view
+([stack-file.ts](src/presets/stack-file.ts)). It therefore keeps your edits,
+and still opens after the library changes. The file is validated when it is
+read: anything that is not a PASS stack is turned away, a malformed layer,
+wire or value falls back to its default, and a wire that would close a loop is
+cut. Files from before the graph (version 1) still open, wired as a chain.
 
 ## Live editing
 
@@ -196,11 +256,14 @@ uniform vec2 uWipeDirection;   // @ui label="Direction" group="Wipe" min=-1 max=
 | --------- | --------------- | ------------------------------------ |
 | `float`   | Slider          | `min` `max` `step` `default`         |
 | `int`     | Integer stepper | `min` `max` `default`                |
+| `int`     | Menu            | `options` (`"Mix,Add"`) `default`    |
 | `bool`    | Switch          | `default` (`true` or `false`)        |
 | `vec3`    | Colour swatch   | `default` (`#rrggbb`)                |
 | `vec2`    | X and Y sliders | `min` `max` `step` `default` (`x,y`) |
 
-Every type also accepts `label`, `group` and the flag `hidden`.
+Every type also accepts `label`, `group` and the flag `hidden`. An `int` with
+`options` is a choice between named values, numbered from 0 in the order
+given.
 
 - **The shader is the only source of truth.**
   [uniform-parser.ts](src/controls/uniform-parser.ts) reads the declarations
@@ -244,6 +307,10 @@ rest of the app needs.
   ([shader-header.ts](src/shaders/shader-header.ts)).
 - **Preview**: the canvas, with a strip beneath it for messages, the progress
   slider and the frame size.
+- **Graph view** ([graph-view.ts](src/graph/graph-view.ts)): docked between
+  the preview and that strip, opened with `N` or the button in the top bar,
+  with a draggable top edge. It is plain DOM for the nodes and one SVG layer
+  for the wires, and it draws from the stack without keeping a copy of it.
 
 Every colour, size and duration comes from
 [tokens.css](src/styles/tokens.css). The rules behind them are in the
@@ -255,6 +322,7 @@ Every colour, size and duration comes from
 | ----------- | --------------------------- |
 | `[`         | Toggle left panel           |
 | `]`         | Toggle right panel          |
+| `N`         | Toggle the graph view       |
 | `1` `2` `3` | Show Controls, Code or Info |
 | `Ctrl` `.`  | Toggle overlay mode         |
 | `H`         | Bypass the selected layer   |
@@ -278,7 +346,8 @@ src/
   shaders/
     common/        shared GLSL (noise, color, math helpers)
     presets/       one folder per effect: shader.frag (or shader.vert) + meta.json
-  stack/           effect stack model: order, opacity, blend mode, bypass
+  stack/           effect stack model: layers, wires, opacity, blend mode, bypass
+  graph/           node graph view: nodes, sockets, wires, layout
   editor/          CodeMirror setup, GLSL error markers, compiled view
   controls/        uniform parser + auto-generated UI controls
   media/           image, video and webcam input
