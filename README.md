@@ -74,6 +74,25 @@ precision, the quality define and the built-in uniforms:
 The prelude ends with `#line 1`, so compiler error line numbers match the
 author's source. If a shader fails to compile, the previous one keeps running.
 
+## Live editing
+
+The Code tab is a CodeMirror 6 editor ([src/editor/](src/editor/)). Edits are
+compiled 300ms after typing pauses.
+
+- **A broken shader never blanks the preview.** The renderer links the new
+  program before it lets go of the old one, so a failed compile leaves the last
+  good version running.
+- **Errors point at the right line.** The driver reports problems as
+  `ERROR: 0:12: message`. [shader-errors.ts](src/editor/shader-errors.ts) reads
+  the line number, and because the prelude ends with `#line 1` that number
+  already refers to the author's source. The line gets a gutter marker and a
+  tint, and the errors are listed under the editor; click one to jump to it.
+- **The Compiled view hides nothing.** It shows the exact string the renderer
+  passed to the GPU, returned by the renderer itself, with the prelude lines
+  shaded.
+- **Overlay mode** moves the editor over the preview on a translucent backing,
+  so code and result are visible together.
+
 ## The interface
 
 The interface is plain TypeScript and CSS with no UI framework. Each piece in
@@ -102,6 +121,7 @@ Every colour, size and duration comes from
 | `[`         | Toggle left panel           |
 | `]`         | Toggle right panel          |
 | `1` `2` `3` | Show Controls, Code or Info |
+| `Ctrl` `.`  | Toggle overlay mode         |
 | `?`         | Show the shortcut sheet     |
 
 Sliders: drag to set, hold Shift for fine adjustment, double-click to reset.

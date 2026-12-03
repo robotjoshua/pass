@@ -31,6 +31,15 @@ All notable changes to PASS are recorded here. The format follows
 - Media input rows for A and B with a menu for samples, files and the webcam.
 - Info tab populated from the shader's header comment.
 
+- Live GLSL editor with debounced recompiling. A shader that fails to compile
+  leaves the last good one running.
+- Compile errors marked on the offending line and listed under the editor.
+- Read-only Compiled view showing the exact text sent to the GPU, with the
+  injected prelude shaded.
+- Overlay mode, which places the editor over the preview (`Ctrl` + `.`).
+- The stack row and Info tab follow the shader's header comment as it is
+  edited.
+
 ### Changed
 
 - The temporary stage 2 controls (drop halves, scroll for progress, `C` for the
