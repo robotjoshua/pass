@@ -109,6 +109,24 @@ All notable changes to PASS are recorded here. The format follows
   with fewer pixels and lets the browser stretch it.
 - Quality, render scale and the readout mode are remembered between visits.
 
+- Export (`E`, or the button in the top bar): a dialog with one row for each
+  thing PASS can write. Code can be copied or downloaded.
+- Web page export: one HTML file that plays the stack with plain WebGL2 and no
+  libraries, with the pictures it was designed on inside it.
+- Web component export: a script that defines `<pass-effect>`, with every
+  control as an attribute, plus `src`, `src-b` and `progress`.
+- Three.js export: an ES module with a `PassEffect` class that runs the stack
+  on a three.js renderer and puts the renderer's state back afterwards.
+- GLSL export of the selected layer's shader, exactly as it is sent to the GPU.
+- PNG of the current frame and WebM recordings of 3, 5 or 10 seconds, with an
+  optional sweep of the transition progress from 0 to 1.
+- Code export is refused, with the layer named, while a shader has an error.
+
+### Changed
+
+- The list of steps a frame draws is now worked out by a function with no GPU
+  in it (`planFrame`), which the preview and every exporter share.
+
 ### Changed
 
 - The finished frame is drawn into a texture and then copied to the screen,

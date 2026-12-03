@@ -216,6 +216,11 @@ configured:
 So name uniforms as you would want the public property to read: `u` followed
 by PascalCase, a noun, no abbreviations (`uGrainAmount`, not `uGrAmt`).
 
+When two layers of a stack declare the same uniform, an export works the
+layer's name into both (`uBloomIntensity`, and `uBloom2Intensity` for a second
+Bloom), so a name particular to the effect (`uGrainAmount` rather than
+`uAmount`) keeps its exported name short.
+
 ### 4 and 5. Helpers and `main`
 
 `main` writes the finished colour of the effect to `fragColor`. Do not

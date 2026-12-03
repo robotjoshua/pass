@@ -100,6 +100,12 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
   is for a secondary action in a dialog. A filled accent button is the single
   primary action of a dialog and appears at most once per view. Icon-only
   buttons are 24px square with a tooltip and an `aria-label`.
+- **Dialogs.** A dialog that offers several equal actions, such as Export,
+  lists them as rows: the name with one muted line beneath it at the left,
+  bordered buttons at the right, groups under section labels. No row is the
+  primary one, so none takes the accent. A button confirms in place ("Copied")
+  rather than with a toast. What cannot be done is disabled and explained in
+  one line at the top, with an icon and medium weight, not colour.
 - **Sliders.** A 2px track in `--color-border`, filled to the value. The fill
   is `--color-text-muted` at rest and takes the accent only while the slider
   is hovered, focused or dragged, so a panel of ten sliders does not spend the

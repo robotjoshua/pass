@@ -261,6 +261,71 @@ read: anything that is not a PASS stack is turned away, a malformed layer,
 wire or value falls back to its default, and a wire that would close a loop is
 cut. Files from before the graph (version 1) still open, wired as a chain.
 
+## Exporting
+
+Export (`E`, or the button in the top bar) writes the stack as it stands. Code
+can be copied or downloaded, and every export runs as it is, with no edits.
+
+| Export        | File                       | What it is                                                       |
+| ------------- | -------------------------- | ---------------------------------------------------------------- |
+| Web page      | `pass-effect.html`         | One file that plays the stack with plain WebGL2 and no libraries |
+| Web component | `pass-effect.js`           | A script that defines the `<pass-effect>` element                |
+| Three.js      | `pass-effect.three.js`     | An ES module with a `PassEffect` class for a three.js renderer   |
+| GLSL          | `<effect>.frag` or `.vert` | The selected layer's shader, exactly as it is sent to the GPU    |
+| PNG           | `pass-frame.png`           | The current frame at the preview's pixel size                    |
+| WebM          | `pass-recording.webm`      | 3, 5 or 10 seconds of the preview, optionally sweeping progress  |
+
+```html
+<script src="pass-effect.js"></script>
+<pass-effect src="photo.jpg" grain-amount="0.2" progress="0.5"></pass-effect>
+```
+
+```js
+import { PassEffect } from './pass-effect.three.js';
+
+const effect = new PassEffect(renderer);
+effect.set('uGrainAmount', 0.2);
+effect.render({ input: texture, time: clock.getElapsedTime() });
+```
+
+- **One plan, drawn three ways.** The list of steps a frame runs is worked out
+  by [frame-plan.ts](src/renderer/frame-plan.ts), a function with no GPU in
+  it. The preview follows that list, and so does every export:
+  [export-model.ts](src/export/export-model.ts) turns it into plain data, with
+  each shader as the text the Compiled view shows. An export cannot wire or
+  blend a stack differently from the preview, because it never decides how.
+- **The exported code is real code.** The player that draws a stack
+  ([runtime-player.js](src/export/runtime-player.js)), the page, the element
+  and the three.js class are ordinary files in `src/export/`, linted and
+  formatted like the rest. An exporter fills in the stack and nothing else, so
+  what you read in the repository is what you get in the file.
+- **Nothing to add afterwards.** Control values, blend modes and the quality
+  setting are written in. The page and the element carry the pictures the
+  stack reads as PNGs inside the file (scaled down only above 2048 pixels), so
+  they show the same frame the preview does when opened from disk.
+- **Controls keep their names.** A control is set by its uniform's name
+  (`uGrainAmount`), and by the same name in kebab case without the `u` as an
+  attribute (`grain-amount`). Where two layers declare the same uniform, the
+  layer's name goes in: `uBloomIntensity`, and `uBloom2Intensity` for a second
+  Bloom. Each file opens with a table of its controls, grouped by layer.
+- **Three.js is a target, not a dependency.** The module imports `three` from
+  the project it is dropped into. It uses `RawShaderMaterial` so the shaders
+  run as written, draws into its own render targets and restores the
+  renderer's target, clear colour and auto-clear when it is done. PASS works
+  on colour as a screen shows it, so give it textures with `NoColorSpace`, or
+  pass `{ linearInput: true }` for a scene drawn into a render target.
+- **Code is not exported while a shader has an error.** The preview keeps
+  running the last version that compiled, but an export holds the code as it
+  is written now, so the dialog names the layer to fix instead.
+- **PNG and WebM come from the canvas.** A WebGL canvas forgets its picture
+  once it is shown, so the PNG is taken in the same turn as a draw
+  ([capture.ts](src/export/capture.ts)). The recording is the canvas's own
+  stream through `MediaRecorder`, at the size set by the render scale.
+
+The exports are checked against the preview pixel by pixel: the same stack is
+drawn at the same times by the renderer, by the exported player and by the
+three.js module, and the frames are compared.
+
 ## Live editing
 
 The Code tab is a CodeMirror 6 editor ([src/editor/](src/editor/)). Edits are
@@ -348,7 +413,8 @@ rest of the app needs.
   ([shader-header.ts](src/shaders/shader-header.ts)).
 - **Top bar**: the quality switch, the render scale menu and the readout
   button ([perf-controls.ts](src/ui/perf-controls.ts)), then opening and
-  saving a stack, the shortcut sheet and the panel toggles.
+  saving a stack, Export ([export-dialog.ts](src/ui/export-dialog.ts)), the
+  shortcut sheet and the panel toggles.
 - **Preview**: the canvas, with the performance readout in its top-left corner
   ([perf-readout.ts](src/ui/perf-readout.ts)) and a strip beneath it for
   messages, the progress slider and the frame size. The readout is hidden
@@ -377,6 +443,7 @@ Every colour, size and duration comes from
 | `X`         | Delete it                   |
 | `Ctrl` `O`  | Open a saved stack          |
 | `Ctrl` `S`  | Save the stack as a file    |
+| `E`         | Export                      |
 | `?`         | Show the shortcut sheet     |
 
 Sliders and the opacity number: drag to set, hold Shift for fine adjustment,
@@ -398,7 +465,7 @@ src/
   editor/          CodeMirror setup, GLSL error markers, compiled view
   controls/        uniform parser + auto-generated UI controls
   media/           image, video and webcam input
-  export/          Three.js, plain WebGL, web component and GLSL exporters
+  export/          Three.js, plain WebGL, web component and GLSL exporters, PNG and WebM capture
   presets/         preset loading, saving, JSON import/export
   perf/            frame timing and per-pass cost estimates
   ui/              layout, panels, stack list, preset browser, info panel

@@ -195,6 +195,29 @@ anything else, with the reason and the alternative, before installing it.
 code changes, generate each affected export from a real stack, open it outside
 the app, and confirm it renders the same picture with a clean console.
 
+How the exporters are built, and what that asks of a change:
+
+- `planFrame` in `renderer/frame-plan.ts` decides what a frame draws, for the
+  preview and for every export. Change how a frame is planned there and
+  nowhere else.
+- The code an export contains lives in real files, `src/export/runtime-*.js`:
+  the WebGL player, the page, the element and the three.js class. They are
+  imported as text and filled in at the `__PASS_NAME__` placeholders. Edit
+  them as code, never as strings inside TypeScript.
+- The player and the three.js class each draw a frame the way
+  `Renderer.render` does. A change to how the renderer draws (a new built-in
+  uniform, a new kind of pass) is made in all three.
+- Three.js is never installed in PASS. To test that export, install `three` in
+  a temporary folder outside the repository.
+
+How to test: load the modules through Vite, build a few stacks (a blended
+chain, particles with feedback, a transition, a branching graph), and draw
+each at the same fixed times with `Renderer`, with the exported player and
+with the three.js module, comparing `readPixels` of each. The difference
+should be zero. Run such tests at `http://[::1]:5180`, which is a different
+origin from `http://localhost:5180`, so the author's saved stack is left
+alone.
+
 ## Checklist before reporting a stage
 
 - `npm run check` and `npm run build` pass.
