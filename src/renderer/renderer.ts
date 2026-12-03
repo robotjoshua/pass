@@ -1,11 +1,12 @@
 import type { InputSlot, MediaInput } from '../media/media-input';
-import type { BlendMode, Layer, Source } from '../stack/layer';
-import { MAIN_INPUT } from '../stack/layer';
+import type { Layer, Source } from '../stack/layer';
 import blendFragmentSource from './blend.frag?raw';
 import type { PassEnvironment, ShaderResult } from './effect-pass';
 import { EffectPass } from './effect-pass';
 import fitFragmentSource from './fit.frag?raw';
 import type { FrameInputs } from './frame-inputs';
+import type { PictureRef, PlannedStep } from './frame-plan';
+import { BLACK, FIRST_STEP, MEDIA_A, MEDIA_B, planFrame } from './frame-plan';
 import fullscreenVertexSource from './fullscreen.vert?raw';
 import { GpuTimer } from './gpu-timer';
 import pointFragmentSource from './point.frag?raw';
@@ -14,15 +15,6 @@ import { RenderTarget } from './render-target';
 import { compileShader, linkProgram } from './shader-program';
 import { createBlackTexture, createTexture, hasPixels, uploadMedia } from './texture';
 import type { UniformBinding } from './uniforms';
-
-/** The number each blend mode goes by in `blend.frag`. */
-const BLEND_MODE_INDEX: Readonly<Record<BlendMode, number>> = {
-  normal: 0,
-  add: 1,
-  multiply: 2,
-  screen: 3,
-  overlay: 4,
-};
 
 /** The internal program that crops media to the frame and copies to the screen. */
 interface FitProgram {
@@ -64,13 +56,7 @@ interface GpuResources {
   readonly blend: BlendProgram;
   readonly black: WebGLTexture;
   readonly slots: Readonly<Record<InputSlot, SlotResources>>;
-  /**
-   * The textures passes draw into. A pass cannot draw into a texture that is
-   * still waiting to be read, so each step is given one that is free, and a
-   * texture goes back to being free once its last reader has run. A straight
-   * chain of any length needs only two, which is the classic ping-pong; a
-   * graph with branches needs one more for each picture that has to be kept.
-   */
+  /** The textures passes draw into, as many as the frame's plan calls for. */
   readonly pool: RenderTarget[];
   /** Holds an effect's raw output while the blend pass mixes it over its input. */
   readonly scratch: RenderTarget;
@@ -115,39 +101,11 @@ export interface FrameCost {
  */
 const SAMPLES = 5;
 
-/**
- * Where a step reads a picture from: a place in the frame's list of pictures.
- * The list starts with the three pictures every frame has, and the result of
- * each step follows in the order the steps run.
- */
-type PictureRef = number;
-const BLACK: PictureRef = 0;
-const MEDIA_A: PictureRef = 1;
-const MEDIA_B: PictureRef = 2;
-const FIRST_STEP: PictureRef = 3;
-
-/** One draw of one node in a frame, worked out ahead of time. */
-interface Step {
-  /** The layer the step draws. */
-  readonly layerId: string;
+/** A planned step with what the renderer needs to draw it. */
+interface Step extends PlannedStep {
   readonly pass: EffectPass;
-  /** Where each of the pass's inputs comes from, in the order the pass lists them. */
-  readonly inputs: readonly PictureRef[];
-  /** The textures for those inputs, filled in afresh every frame. */
+  /** The textures for the step's inputs, filled in afresh every frame. */
   readonly textures: WebGLTexture[];
-  /** Which of the node's outputs this step draws. */
-  readonly output: number;
-  /**
-   * The pool texture that holds the step's result, or -1 for a feedback
-   * effect drawn without a blend, whose result stays in its own texture.
-   */
-  readonly target: number;
-  /** Whether the blend pass must run after the effect. */
-  readonly blended: boolean;
-  /** What the blend pass mixes the effect over: the node's main input. */
-  readonly base: PictureRef;
-  readonly opacity: number;
-  readonly mode: number;
 }
 
 /** What a frame draws, worked out whenever the stack changes. */
@@ -539,108 +497,28 @@ export class Renderer {
 
   /**
    * Work out what a frame has to do, so the render loop only has to do it.
-   *
-   * The plan is built backward from the output: a node is drawn only if the
-   * output depends on it, and always after the nodes that feed it. A bypassed
-   * layer, or one that has never compiled, is skipped by reading its main
-   * input in its place.
+   * A layer that has never compiled has nothing to draw with and is skipped.
    */
   private plan(): void {
-    const steps: Step[] = [];
-    const reads = { a: false, b: false };
-    /** The step that draws each output of each node, by "id:output". */
-    const drawn = new Map<string, PictureRef>();
-
-    /** Find the picture a wire carries, planning the steps that make it. */
-    const follow = (source: Source | undefined | null): PictureRef => {
-      if (!source) {
-        return BLACK;
-      }
-      if (source.kind === 'media') {
-        reads[source.slot] = true;
-        return source.slot === 'a' ? MEDIA_A : MEDIA_B;
-      }
-      const layer = this.layers.find((candidate) => candidate.id === source.id);
-      const pass = this.passes.get(source.id);
-      if (!layer) {
-        return BLACK;
-      }
-      if (layer.bypass || !pass?.ready) {
-        return follow(layer.inputs.get(MAIN_INPUT));
-      }
-      // A feedback effect can be drawn only once a frame, so every wire from
-      // it carries the same picture.
-      const output = pass.keepsFeedback ? 0 : source.output;
-      const key = `${layer.id}:${output}`;
-      const existing = drawn.get(key);
-      if (existing !== undefined) {
-        return existing;
-      }
-
-      // At full opacity in Normal mode the effect's output is already the
-      // result, so the blend pass would only copy it. Skipping it saves a
-      // full-screen draw per layer.
-      const blended = layer.opacity < 1 || layer.blend !== 'normal';
-      // The inputs are planned first, which puts their steps ahead of this
-      // one in the frame.
-      const inputs = pass.inputNames.map((name) => follow(layer.inputs.get(name)));
-      const base = blended ? follow(layer.inputs.get(MAIN_INPUT)) : BLACK;
-      const ref = FIRST_STEP + steps.length;
-      steps.push({
-        layerId: layer.id,
-        pass,
-        inputs,
-        textures: [],
-        output,
-        // Decided below, once it is known how long each result is needed.
-        target: -1,
-        blended,
-        base,
-        opacity: layer.opacity,
-        mode: BLEND_MODE_INDEX[layer.blend],
-      });
-      drawn.set(key, ref);
-      return ref;
-    };
-    const output = follow(this.output);
-
-    // The last step that reads each step's result. The picture on its way to
-    // the screen is needed to the very end.
-    const lastRead = steps.map((_, index) =>
-      FIRST_STEP + index === output ? steps.length : index,
-    );
-    steps.forEach((step, index) => {
-      for (const ref of [...step.inputs, step.base]) {
-        const made = ref - FIRST_STEP;
-        if (made >= 0) {
-          lastRead[made] = Math.max(lastRead[made] ?? 0, index);
-        }
-      }
+    const { steps, output, reads, targets } = planFrame(this.layers, this.output, (layer) => {
+      const pass = this.passes.get(layer.id);
+      return pass?.ready === true ? pass : null;
     });
-
-    // Give each step a pool texture nothing still needs: one that is unused,
-    // or whose picture was last read by an earlier step.
-    const { gl, canvas } = this;
-    const { pool } = this.gpu;
-    /** The step each pool texture is free after, by its place in the pool. */
-    const freeAfter: number[] = [];
-    const planned = steps.map((step, index): Step => {
-      if (step.pass.keepsFeedback && !step.blended) {
-        return step;
+    const planned = steps.map((step): Step => {
+      const pass = this.passes.get(step.layerId);
+      if (!pass) {
+        throw new Error(`The frame plan names a layer with no pass: ${step.layerId}.`);
       }
-      let target = freeAfter.findIndex((last) => last < index);
-      if (target === -1) {
-        target = freeAfter.length;
-      }
-      freeAfter[target] = lastRead[index] ?? index;
-      return { ...step, target };
+      return { ...step, pass, textures: [] };
     });
 
     // Textures are made and released here, never while drawing a frame.
-    while (pool.length < freeAfter.length) {
+    const { gl, canvas } = this;
+    const { pool } = this.gpu;
+    while (pool.length < targets) {
       pool.push(new RenderTarget(gl, canvas.width, canvas.height));
     }
-    for (const spare of pool.splice(freeAfter.length)) {
+    for (const spare of pool.splice(targets)) {
       spare.dispose();
     }
 

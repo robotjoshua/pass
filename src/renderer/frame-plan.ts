@@ -1,0 +1,169 @@
+import type { InputSlot } from '../media/media-input';
+import type { BlendMode, Layer, Source } from '../stack/layer';
+import { MAIN_INPUT } from '../stack/layer';
+import type { ShaderTraits } from './shader-traits';
+
+/**
+ * Where a step reads a picture from: a place in the frame's list of pictures.
+ * The list starts with the three pictures every frame has, and the result of
+ * each step follows in the order the steps run.
+ */
+export type PictureRef = number;
+export const BLACK: PictureRef = 0;
+export const MEDIA_A: PictureRef = 1;
+export const MEDIA_B: PictureRef = 2;
+export const FIRST_STEP: PictureRef = 3;
+
+/** The number each blend mode goes by in `blend.frag`. */
+const BLEND_MODE_INDEX: Readonly<Record<BlendMode, number>> = {
+  normal: 0,
+  add: 1,
+  multiply: 2,
+  screen: 3,
+  overlay: 4,
+};
+
+/** One draw of one node in a frame, worked out ahead of time. */
+export interface PlannedStep {
+  /** The layer the step draws. */
+  readonly layerId: string;
+  /** Where each of the pass's inputs comes from, in the order the pass lists them. */
+  readonly inputs: readonly PictureRef[];
+  /** Which of the node's outputs this step draws. */
+  readonly output: number;
+  /**
+   * The pooled texture that holds the step's result, or -1 for a feedback
+   * effect drawn without a blend, whose result stays in its own texture.
+   */
+  readonly target: number;
+  /** Whether the blend pass must run after the effect. */
+  readonly blended: boolean;
+  /** What the blend pass mixes the effect over: the node's main input. */
+  readonly base: PictureRef;
+  readonly opacity: number;
+  /** The blend mode as a number, for `blend.frag`. */
+  readonly mode: number;
+}
+
+/** What a frame draws. */
+export interface PlannedFrame {
+  readonly steps: readonly PlannedStep[];
+  /** The picture that goes to the screen. */
+  readonly output: PictureRef;
+  /** Whether anything in the frame reads each media input. */
+  readonly reads: Readonly<Record<InputSlot, boolean>>;
+  /**
+   * How many pooled textures the steps draw into between them. A pass cannot
+   * draw into a texture that is still waiting to be read, so each step is
+   * given one that is free, and a texture goes back to being free once its
+   * last reader has run. A straight chain of any length needs only two, which
+   * is the classic ping-pong; a graph with branches needs one more for each
+   * picture that has to be kept.
+   */
+  readonly targets: number;
+}
+
+/**
+ * Work out what a frame has to do, so that drawing it is only a matter of
+ * doing it. This is plain data in and plain data out: the preview and every
+ * exporter draw from the same plan.
+ *
+ * The plan is built backward from the output: a node is drawn only if the
+ * output depends on it, and always after the nodes that feed it. A bypassed
+ * layer, or one `traitsOf` returns null for because its shader cannot run, is
+ * skipped by reading its main input in its place.
+ */
+export function planFrame(
+  layers: readonly Layer[],
+  output: Source | null,
+  traitsOf: (layer: Layer) => ShaderTraits | null,
+): PlannedFrame {
+  const steps: PlannedStep[] = [];
+  /** Whether each step keeps feedback, in step order. */
+  const keeps: boolean[] = [];
+  const reads = { a: false, b: false };
+  /** The step that draws each output of each node, by "id:output". */
+  const drawn = new Map<string, PictureRef>();
+
+  /** Find the picture a wire carries, planning the steps that make it. */
+  const follow = (source: Source | undefined | null): PictureRef => {
+    if (!source) {
+      return BLACK;
+    }
+    if (source.kind === 'media') {
+      reads[source.slot] = true;
+      return source.slot === 'a' ? MEDIA_A : MEDIA_B;
+    }
+    const layer = layers.find((candidate) => candidate.id === source.id);
+    if (!layer) {
+      return BLACK;
+    }
+    const traits = layer.bypass ? null : traitsOf(layer);
+    if (!traits) {
+      return follow(layer.inputs.get(MAIN_INPUT));
+    }
+    // A feedback effect can be drawn only once a frame, so every wire from
+    // it carries the same picture.
+    const wanted = traits.keepsFeedback ? 0 : source.output;
+    const key = `${layer.id}:${wanted}`;
+    const existing = drawn.get(key);
+    if (existing !== undefined) {
+      return existing;
+    }
+
+    // At full opacity in Normal mode the effect's output is already the
+    // result, so the blend pass would only copy it. Skipping it saves a
+    // full-screen draw per layer.
+    const blended = layer.opacity < 1 || layer.blend !== 'normal';
+    // The inputs are planned first, which puts their steps ahead of this
+    // one in the frame.
+    const inputs = traits.inputNames.map((name) => follow(layer.inputs.get(name)));
+    const base = blended ? follow(layer.inputs.get(MAIN_INPUT)) : BLACK;
+    const ref = FIRST_STEP + steps.length;
+    steps.push({
+      layerId: layer.id,
+      inputs,
+      output: wanted,
+      // Decided below, once it is known how long each result is needed.
+      target: -1,
+      blended,
+      base,
+      opacity: layer.opacity,
+      mode: BLEND_MODE_INDEX[layer.blend],
+    });
+    keeps.push(traits.keepsFeedback);
+    drawn.set(key, ref);
+    return ref;
+  };
+  const shown = follow(output);
+
+  // The last step that reads each step's result. The picture on its way to
+  // the screen is needed to the very end.
+  const lastRead = steps.map((_, index) => (FIRST_STEP + index === shown ? steps.length : index));
+  steps.forEach((step, index) => {
+    for (const ref of [...step.inputs, step.base]) {
+      const made = ref - FIRST_STEP;
+      if (made >= 0) {
+        lastRead[made] = Math.max(lastRead[made] ?? 0, index);
+      }
+    }
+  });
+
+  // Give each step a pooled texture nothing still needs: one that is unused,
+  // or whose picture was last read by an earlier step.
+  /** The step each pooled texture is free after, by its place in the pool. */
+  const freeAfter: number[] = [];
+  const placed = steps.map((step, index): PlannedStep => {
+    if (keeps[index] === true && !step.blended) {
+      return step;
+    }
+    let target = freeAfter.findIndex((last) => last < index);
+    if (target === -1) {
+      target = freeAfter.length;
+    }
+    freeAfter[target] = lastRead[index] ?? index;
+    return { ...step, target };
+  });
+
+  return { steps: placed, output: shown, reads, targets: freeAfter.length };
+}

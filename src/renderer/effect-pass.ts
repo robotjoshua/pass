@@ -1,10 +1,9 @@
-import { MAIN_INPUT } from '../stack/layer';
-import { SECOND_INPUT, parseSamplers } from '../stack/sockets';
 import type { FrameInputs } from './frame-inputs';
 import type { BuiltinUniform, Quality } from './prelude';
 import { assembleSource } from './prelude';
 import { RenderTarget } from './render-target';
 import { linkProgram } from './shader-program';
+import { readShaderTraits } from './shader-traits';
 import type { BoundUniform, UniformBinding } from './uniforms';
 import { applyUniform, storeValue } from './uniforms';
 
@@ -136,10 +135,8 @@ export class EffectPass {
     if (this.effect) {
       gl.deleteProgram(this.effect.program);
     }
-    const names = [
-      ...[MAIN_INPUT, SECOND_INPUT].filter((name) => mentions(source, name)),
-      ...parseSamplers(source).map((sampler) => sampler.name),
-    ];
+    const traits = readShaderTraits(source, particleCount !== null);
+    const names = traits.inputNames;
     this.effect = {
       program: linked.program,
       uniforms: lookUpBuiltins(gl, linked.program),
@@ -155,8 +152,8 @@ export class EffectPass {
     this.resolveUniforms();
 
     // Feedback textures cost memory, so a pass has them only while its shader
-    // mentions `uFeedback`. Particle effects have no feedback.
-    const wantsFeedback = particleCount === null && mentions(source, 'uFeedback');
+    // mentions `uFeedback`.
+    const wantsFeedback = traits.keepsFeedback;
     if (wantsFeedback && !this.feedback) {
       this.feedback = {
         previous: new RenderTarget(gl, environment.width, environment.height),
@@ -324,11 +321,6 @@ export class EffectPass {
       return bound;
     });
   }
-}
-
-/** Whether a shader's text uses a name as a whole word. */
-function mentions(source: string, name: string): boolean {
-  return new RegExp(String.raw`\b${name}\b`).test(source);
 }
 
 /**
