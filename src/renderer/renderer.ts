@@ -19,7 +19,13 @@ export interface FrameInputs {
   progress: number;
 }
 
-export type ShaderResult = { readonly ok: true } | { readonly ok: false; readonly log: string };
+/**
+ * The outcome of compiling an effect. `compiled` is the exact text that was
+ * sent to the GPU, prelude included, whether or not it compiled.
+ */
+export type ShaderResult =
+  | { readonly ok: true; readonly compiled: string }
+  | { readonly ok: false; readonly compiled: string; readonly log: string };
 
 /** Texture units, fixed so every effect finds its inputs in the same place. */
 const UNIT_INPUT = 0;
@@ -155,7 +161,7 @@ export class Renderer {
     }
     this.gpu.effect = result.effect;
     this.effectSource = source;
-    return { ok: true };
+    return { ok: true, compiled: result.compiled };
   }
 
   /** Set the size of the frame in real pixels. */
@@ -272,16 +278,20 @@ export class Renderer {
 
   private buildEffect(
     source: string,
-  ): { readonly ok: true; readonly effect: EffectProgram } | { readonly ok: false; log: string } {
+  ):
+    | { readonly ok: true; readonly compiled: string; readonly effect: EffectProgram }
+    | { readonly ok: false; readonly compiled: string; readonly log: string } {
     const { gl, gpu } = this;
-    const linked = linkProgram(gl, gpu.vertexShader, assembleFragmentSource(source, this.quality));
+    const compiled = assembleFragmentSource(source, this.quality);
+    const linked = linkProgram(gl, gpu.vertexShader, compiled);
     if (!linked.ok) {
-      return linked;
+      return { ok: false, compiled, log: linked.log };
     }
 
     const { program } = linked;
     return {
       ok: true,
+      compiled,
       effect: {
         program,
         uniforms: lookUpBuiltins(gl, program),

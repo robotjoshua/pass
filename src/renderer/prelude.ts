@@ -34,3 +34,8 @@ out vec4 fragColor;             // the colour this pass writes
 export function assembleFragmentSource(source: string, quality: Quality): string {
   return createPrelude(quality) + source;
 }
+
+/** How many lines the prelude occupies, so views can mark them as added by PASS. */
+export function countPreludeLines(quality: Quality): number {
+  return createPrelude(quality).split('\n').length - 1;
+}
