@@ -3,18 +3,31 @@
  * defined here, so the chrome stays consistent and can be retuned in one place.
  */
 :root {
-  /* Surfaces and text */
+  /* Surfaces: steps of one grey ramp */
   --color-bg: #0b0b0c;
   --color-panel: #141416;
+  --color-hover: #1a1a1d;
+  --color-active: #202023;
   --color-border: #232326;
+
+  /* Text */
   --color-text: #ededed;
   --color-text-muted: #8a8a8e;
+  --color-text-faint: #5a5a5e;
+
+  /* The one accent. See the pass-ui skill for where it may appear. */
+  --color-accent: #6b8afd;
 
   /* Type */
-  --font-ui: 'Inter', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-ui: 'Inter Variable', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --text-xs: 11px;
   --text-sm: 12px;
   --text-md: 13px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --tracking-label: 0.06em;
 
   /* 4px / 8px spacing grid */
   --space-1: 4px;
@@ -23,8 +36,25 @@
   --space-4: 16px;
   --space-6: 24px;
 
+  /* Fixed sizes */
+  --size-bar: 40px;
+  --size-strip: 32px;
+  --size-row: 28px;
+  --size-control: 24px;
+  --size-icon: 14px;
+  --size-chevron: 12px;
+
+  /* Shape */
+  --radius-control: 4px;
+  --radius-popover: 6px;
+  --shadow-popover: 0 8px 24px rgb(0 0 0 / 0.4);
+
   /* Motion */
   --duration-fast: 120ms;
   --duration-base: 180ms;
   --ease-out: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Layers */
+  --layer-popover: 10;
+  --layer-tooltip: 20;
 }
