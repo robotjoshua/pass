@@ -27,9 +27,9 @@ export function createPreviewBar(
     defaultValue: 0,
     onInput: onProgress,
   });
-  progress.element.classList.add('preview__progress');
+  progress.classList.add('preview__progress');
 
-  container.append(status, progress.element, size);
+  container.append(status, progress, size);
 
   return {
     setStatus: (message) => {

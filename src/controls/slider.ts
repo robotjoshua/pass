@@ -11,12 +11,6 @@ export interface SliderOptions {
   readonly onInput: (value: number) => void;
 }
 
-export interface Slider {
-  readonly element: HTMLElement;
-  /** Show a new value without reporting it as user input. */
-  setValue(value: number): void;
-}
-
 /** With shift held, the pointer has to travel this many times further. */
 const FINE_FACTOR = 0.1;
 
@@ -28,7 +22,7 @@ const COARSE_STEPS = 10;
  * anywhere on it to set the value, hold shift for fine adjustment, and
  * double-click to reset to the default.
  */
-export function createSlider(options: SliderOptions): Slider {
+export function createSlider(options: SliderOptions): HTMLElement {
   const { min, max, step } = options;
   const range = max - min;
   const decimals = countDecimals(step);
@@ -151,14 +145,7 @@ export function createSlider(options: SliderOptions): Slider {
   });
 
   render();
-
-  return {
-    element,
-    setValue: (next) => {
-      value = snap(next);
-      render();
-    },
-  };
+  return element;
 }
 
 /** How many digits follow the decimal point, so values print at step precision. */

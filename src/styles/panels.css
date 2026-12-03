@@ -97,6 +97,23 @@
   overflow: auto;
 }
 
+/* Controls tab */
+
+.controls {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  padding: var(--space-1) 0 var(--space-3);
+}
+
+/* Controls share the left edge of the group headings above them. */
+.controls__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0 var(--space-3) var(--space-3) var(--space-6);
+}
+
 /* Info tab */
 
 .info {

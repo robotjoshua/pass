@@ -74,12 +74,16 @@
   border-radius: var(--radius-control);
 }
 
-.slider__label {
+.slider__label,
+.control__label {
   color: var(--color-text-muted);
   font-size: var(--text-sm);
+  white-space: nowrap;
 }
 
-.slider__value {
+.slider__value,
+.stepper__value,
+.swatch__value {
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
@@ -94,9 +98,18 @@
   background: var(--color-border);
 }
 
+/* The fill is neutral at rest and takes the accent only on the slider in use,
+   so a panel full of sliders stays quiet. */
 .slider__fill {
   width: calc(var(--fraction) * 100%);
   height: 100%;
+  background: var(--color-text-muted);
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.slider:hover .slider__fill,
+.slider:focus-visible .slider__fill,
+.slider.is-dragging .slider__fill {
   background: var(--color-accent);
 }
 
@@ -117,6 +130,115 @@
 .slider:focus-visible .slider__thumb,
 .slider.is-dragging .slider__thumb {
   opacity: 1;
+}
+
+/* Control row: a label on the left and its value on the right */
+
+.control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  height: var(--size-row);
+}
+
+.control:focus-visible {
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}
+
+/* Integer stepper */
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.stepper__value {
+  min-width: 3ch;
+  text-align: right;
+}
+
+/* Toggle switch */
+
+.toggle__track {
+  --inset: calc(var(--space-1) / 2);
+
+  position: relative;
+  flex: none;
+  width: var(--size-control);
+  height: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-border);
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.toggle__thumb {
+  position: absolute;
+  top: var(--inset);
+  left: var(--inset);
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: calc(var(--radius-control) / 2);
+  background: var(--color-text-muted);
+  transition:
+    transform var(--duration-fast) var(--ease-out),
+    background var(--duration-fast) var(--ease-out);
+}
+
+.toggle:hover .toggle__thumb {
+  background: var(--color-text);
+}
+
+.toggle[aria-checked='true'] .toggle__track {
+  background: var(--color-active);
+}
+
+.toggle[aria-checked='true'] .toggle__thumb {
+  transform: translateX(var(--space-3));
+  background: var(--color-accent);
+}
+
+/* Colour swatch */
+
+.swatch-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.swatch {
+  position: relative;
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--swatch-color);
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.swatch:hover {
+  border-color: var(--color-text-faint);
+}
+
+.swatch:focus-within {
+  outline: 1px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* The browser's colour input, laid invisibly over the swatch. */
+.swatch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
 }
 
 /* Segmented text switch */
