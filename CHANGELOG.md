@@ -49,7 +49,23 @@ All notable changes to PASS are recorded here. The format follows
   program or the uniform set changes rather than every frame.
 - The Starter shader exposes its ripple and wipe settings as controls.
 
+- The effect stack: any number of layers run as a chain of passes over a
+  ping-pong pair of render targets, each layer with its own compiled program.
+- Per-layer bypass, opacity and blend mode (Normal, Add, Multiply, Screen,
+  Overlay), applied by a separate blend pass that the Code tab shows.
+- Feedback buffers for shaders that read `uFeedback`.
+- Stack rows with a bypass switch, blend menu, opacity scrubber, drag to
+  reorder, an Add effect menu, and Duplicate and Delete (`Shift`+`D`, `X`, or
+  right-click).
+- The Controls, Code and Info tabs follow the selected layer. Each layer keeps
+  its own code, cursor, undo history, errors and control values.
+- Two effects to stack with the Starter: Trails and RGB Split.
+- A node editor is planned as a new stage after the library.
+
 ### Changed
+
+- The finished frame is drawn into a texture and then copied to the screen,
+  instead of the effect drawing to the screen directly.
 
 - A slider's fill is neutral at rest and takes the accent only while the
   slider is in use.

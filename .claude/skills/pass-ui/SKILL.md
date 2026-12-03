@@ -115,8 +115,13 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
 - **Tabs.** Text only, muted when inactive, `--color-text` with a 1px accent
   underline when active. No pill backgrounds.
 - **Stack rows.** Drag handle, bypass toggle, name, blend mode, opacity. The
-  selected row uses `--color-active` and a 2px accent marker on its left edge.
-  A bypassed layer dims its name to `--color-text-faint`.
+  first layer to run is at the top, like a modifier stack. The selected row
+  uses `--color-active` and a 2px accent marker on its left edge. A bypassed
+  layer dims its name to `--color-text-faint`. The handle shows on hover, and
+  a 1px `--color-text` line marks where a dragged row will land.
+- **Scrubbers.** Where a slider will not fit, a mono number that is dragged
+  sideways to change it, muted at rest. Shift-drag is ten times finer and
+  double-click resets, the same as a slider.
 - **Collapsible groups.** A section label with a 12px chevron. Collapsing is
   instant or a 120ms height change, never a flourish.
 - **Menus and popovers.** `--color-panel`, a hairline border, 6px radius, and

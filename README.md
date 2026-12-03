@@ -43,17 +43,45 @@ PASS draws with raw WebGL2. Every pass is one oversized triangle that covers
 the frame, so the fragment shader runs once per pixel
 ([fullscreen.vert](src/renderer/fullscreen.vert)).
 
-A frame is currently two draws:
+A frame has three parts ([renderer.ts](src/renderer/renderer.ts)):
 
 1. **Fit.** Each media input (image, video or webcam) is uploaded to a texture
    at its own size, then an internal pass crops it to the frame and stores the
    result in a render target, a texture that can be drawn into
    ([fit.frag](src/renderer/fit.frag)). Effects therefore never deal with media
    aspect ratio. Stills are fitted once; video is fitted every frame.
-2. **Effect.** The effect shader reads the fitted textures and draws to the
-   screen.
+2. **Layers.** Every layer of the stack runs in order. Its effect reads the
+   picture so far and draws a new one into a render target.
+3. **Present.** The finished picture is copied to the screen.
 
-Later stages extend step 2 into a chain of passes.
+### The effect stack
+
+The stack is plain data ([src/stack/](src/stack/)): an ordered list of layers,
+each with a shader, a bypass switch, an opacity, a blend mode and the values
+its controls have been set to. The first layer in the list runs first. The
+interface asks the stack to change, the stack reports what changed, and the
+renderer and the panels follow.
+
+- **Ping-pong.** A pass cannot read the texture it is drawing into. So the
+  renderer keeps two render targets: each pass reads the picture so far from
+  one and draws into the other, then they swap roles. A chain of any length
+  needs only those two.
+- **Blending is a separate, visible pass.** Effects never blend themselves.
+  When a layer's opacity is below 100% or its blend mode is not Normal, the
+  effect draws into a third target and [blend.frag](src/renderer/blend.frag)
+  mixes that over the picture beneath it (Normal, Add, Multiply, Screen or
+  Overlay). At full opacity in Normal mode the pass is skipped, because it
+  would only copy. The Code tab shows this shader under Blend.
+- **Feedback.** A shader that mentions `uFeedback` gets its own pair of
+  targets ([effect-pass.ts](src/renderer/effect-pass.ts)). It reads its own
+  output from the last frame from one, draws into the other, and they swap
+  every frame. That is what lets Trails leave a fading history.
+- **Planned ahead.** When the stack changes, the renderer works out the list
+  of passes a frame will run. Bypassed layers and layers that have never
+  compiled are left out, so the render loop only walks that list.
+- **One shader failing does not stop the rest.** Each layer keeps its own last
+  good program, and its own code, cursor, undo history, errors and control
+  values.
 
 ### What PASS adds to a shader
 
@@ -168,9 +196,14 @@ Every colour, size and duration comes from
 | `]`         | Toggle right panel          |
 | `1` `2` `3` | Show Controls, Code or Info |
 | `Ctrl` `.`  | Toggle overlay mode         |
+| `H`         | Bypass the selected layer   |
+| `Shift` `D` | Duplicate it                |
+| `X`         | Delete it                   |
 | `?`         | Show the shortcut sheet     |
 
-Sliders: drag to set, hold Shift for fine adjustment, double-click to reset.
+Sliders and the opacity number: drag to set, hold Shift for fine adjustment,
+double-click to reset. Drag a layer by the handle at its left edge to reorder
+it, and right-click a layer for Duplicate and Delete.
 
 ## Project structure
 

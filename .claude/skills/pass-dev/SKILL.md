@@ -16,8 +16,8 @@ skill covers how the work is organised and how the TypeScript is written.
 
 ## Stages
 
-PASS is built in ten stages. Finish one before starting the next, because each
-ends in something the author tests by hand.
+PASS is built in eleven stages. Finish one before starting the next, because
+each ends in something the author tests by hand.
 
 1. Project setup and CLAUDE.md
 2. Renderer: single pass, media input, built-in uniforms
@@ -26,9 +26,27 @@ ends in something the author tests by hand.
 5. Auto-controls from annotations
 6. Effect stack: multi-pass, blend modes, reorder, feedback buffers
 7. Effect library with presets and info panels
-8. Performance readouts, quality and render scale
-9. All exporters
-10. Polish pass, README and docs screenshots
+8. Node editor: a Blender-style graph view of the passes
+9. Performance readouts, quality and render scale
+10. All exporters
+11. Polish pass, README and docs screenshots
+
+Stage 8 was added on 2026-12-03 at the author's request. The decisions behind
+it:
+
+- The stack stays. It is the quick, linear way to work, and a stack is a graph
+  wired in a straight line. The node editor is a second view that also allows
+  branching and merging.
+- Nodes look and behave the way a Blender user expects: familiar names (Mix,
+  Color Ramp, Math, Noise Texture, Separate and Combine), input sockets on the
+  left, outputs on the right, wires dragged between them.
+- There is no import from Blender. Blender cannot export node trees as GLSL,
+  and its node shaders are GPL, so nothing is copied from it. Every node is
+  written for PASS.
+- The renderer already separates describing a frame (`plan`) from running it
+  (`render`), so the graph changes the description and not the render loop.
+- The graph needs its own folder. Propose it, with the reason, when the stage
+  starts.
 
 `CHANGELOG.md` shows which stages have landed.
 
@@ -49,7 +67,7 @@ ends in something the author tests by hand.
 5. **Commit.**
 6. **Report**, using the format below.
 
-After stage 3 and again at the end of stage 10, take screenshots and run the
+After stage 3 and again at the end of stage 11, take screenshots and run the
 review checklist in `pass-ui`, fixing what fails before reporting.
 
 ### End-of-stage report
