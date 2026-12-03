@@ -20,20 +20,20 @@ look inconsistent.
 
 ### Colour
 
-| Token                | Value     | Use                                    |
-| -------------------- | --------- | -------------------------------------- |
-| `--color-bg`         | `#0B0B0C` | App background, preview surround       |
-| `--color-panel`      | `#141416` | Panels, top bar, menus                 |
-| `--color-hover`      | `#1A1A1D` | Hovered row or button                  |
-| `--color-active`     | `#202023` | Pressed control, selected row          |
-| `--color-border`     | `#232326` | All hairlines, 1px                     |
-| `--color-text`       | `#EDEDED` | Primary text and icons                 |
-| `--color-text-soft`  | `#C4C4C8` | Code at rest in the editor             |
-| `--color-text-muted` | `#8A8A8E` | Secondary text, labels, inactive icons |
-| `--color-text-faint` | `#5A5A5E` | Disabled text, placeholder             |
-| `--color-selection`  | `#2C2C31` | Selected text in the editor            |
-| `--color-scrim`      | 72% of bg | Backing behind the editor in overlay   |
-| `--color-accent`     | `#6B8AFD` | The one accent                         |
+| Token                | Value     | Use                                     |
+| -------------------- | --------- | --------------------------------------- |
+| `--color-bg`         | `#0B0B0C` | App background, preview surround        |
+| `--color-panel`      | `#141416` | Panels, top bar, menus                  |
+| `--color-hover`      | `#1A1A1D` | Hovered row or button                   |
+| `--color-active`     | `#202023` | Pressed control, selected row           |
+| `--color-border`     | `#232326` | All hairlines, 1px                      |
+| `--color-text`       | `#EDEDED` | Primary text and icons                  |
+| `--color-text-soft`  | `#C4C4C8` | Code at rest in the editor              |
+| `--color-text-muted` | `#8A8A8E` | Secondary text, labels, inactive icons  |
+| `--color-text-faint` | `#5A5A5E` | Disabled text, placeholder              |
+| `--color-selection`  | `#2C2C31` | Selected text in the editor             |
+| `--color-scrim`      | 72% of bg | Editor backing in overlay, text outline |
+| `--color-accent`     | `#6B8AFD` | The one accent                          |
 
 The neutrals are steps of one grey ramp, not extra colours. PASS has a single
 dark theme by design.
@@ -156,6 +156,8 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
   the app, and it exists so a floating surface separates from the panel behind.
 - **Tooltips.** 12px text on `--color-active`, shown after a 400ms delay, with
   the shortcut in mono where one exists.
+- **Shortcut sheet.** One row per action. An action with two keys shows both
+  on its row, joined by a muted "or", and is never listed twice.
 - **Resize handles.** Invisible 4px hit areas on panel edges, on the line
   between the stack and the library, and on the top edge of the graph view; the hairline brightens to
   `--color-text-faint` on hover.
@@ -173,10 +175,15 @@ everywhere; content still scrolls.
   name in the section label style; these sit in a group, 12px clear of the
   icon buttons.
 - **Left panel**: the stack list on top, the effect library below, split by a
-  draggable divider. The panel collapses to nothing.
+  draggable divider. The panel collapses to nothing. It opens 272px wide,
+  which is what the longest effect name needs beside a blend mode and an
+  opacity; a new, longer name has to fit that row or the width moves with it.
 - **Centre**: the preview canvas, edge to edge in its area, with the FPS and
   frame-time readout in a corner in mono `--color-text-muted`, never over a
-  background plate. The readout takes no clicks, lists layer times beneath
+  background plate. Its letters carry a thin outline in `--color-scrim`
+  (`--size-outline`, drawn under the fill), which is what keeps them readable
+  over a light picture; text set on the picture anywhere else gets the same
+  outline and still no plate. The readout takes no clicks, lists layer times beneath
   the frame line when asked to, shows a dash for a figure it does not have,
   and is hidden while the editor is over the preview. The graph view docks under it on `--color-bg`, closed by
   default, with no title bar or toolbar of its own.

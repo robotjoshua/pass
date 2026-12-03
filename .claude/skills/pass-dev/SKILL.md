@@ -218,6 +218,29 @@ should be zero. Run such tests at `http://[::1]:5180`, which is a different
 origin from `http://localhost:5180`, so the author's saved stack is left
 alone.
 
+## Docs and screenshots
+
+`docs/effects.md` and the pictures in `docs/screenshots/` describe the effects
+as they are, so they move with the code:
+
+- The text under each picture in `docs/effects.md` is the `@what` and
+  `@interview` of the shader's header. When a header changes, change the page
+  to match; when an effect is added, add its picture and its entry, and update
+  the counts in the README.
+- Effect pictures are 960 by 540 WebP files named after the effect's folder,
+  drawn by PASS's own `Renderer` on the sample pictures, not cropped from the
+  interface. Load the modules through the dev server in a headless browser,
+  build a one-effect stack, draw 60 frames at fixed times and save the canvas
+  in the same task as the last draw. Fixed times make a picture repeatable.
+- Interface pictures are the app at 1440 by 900 at twice the pixel density.
+- Say under a picture how it was made whenever it is not the effect alone at
+  its defaults on the Chart sample.
+- The scripts that take the pictures are not part of the repository. A
+  `scripts/` folder would be a new folder, so propose it first if they are to
+  be kept.
+- Screenshots and tests run in a separate browser profile or origin, never in
+  the one that holds the author's saved stack.
+
 ## Checklist before reporting a stage
 
 - `npm run check` and `npm run build` pass.

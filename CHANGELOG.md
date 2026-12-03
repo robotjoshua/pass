@@ -3,7 +3,7 @@
 All notable changes to PASS are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.0.0] - 2026-12-03
 
 ### Added
 
@@ -60,7 +60,6 @@ All notable changes to PASS are recorded here. The format follows
 - The Controls, Code and Info tabs follow the selected layer. Each layer keeps
   its own code, cursor, undo history, errors and control values.
 - Two effects to stack with the Starter: Trails and RGB Split.
-- A node editor is planned as a new stage after the library.
 
 - The effect library: 17 effects in seven categories, each with a line-by-line
   commented shader, an info panel and two or three presets. New in this stage:
@@ -122,12 +121,28 @@ All notable changes to PASS are recorded here. The format follows
   optional sweep of the transition progress from 0 to 1.
 - Code export is refused, with the layer named, while a shader has an error.
 
+- Documentation: `docs/effects.md`, a gallery with a picture of every effect
+  and the idea behind it in one sentence, and `docs/architecture.md`, the map
+  of the modules and the life of a frame.
+- Screenshots of the interface and of all 23 effects in `docs/screenshots/`,
+  the effects drawn by PASS's own renderer.
+- A page description for search engines and link previews.
+
 ### Changed
 
 - The list of steps a frame draws is now worked out by a function with no GPU
   in it (`planFrame`), which the preview and every exporter share.
 
-### Changed
+- The production build is split in three: PASS's own code, the editor
+  library, which changes only when it is upgraded, and the export code, which
+  is fetched the first time the Export dialog is opened.
+- The left panel starts wider, so the longest effect name fits beside its
+  blend mode and opacity at 1280 pixels.
+- The performance readout's figures have a thin outline, which keeps them
+  readable over a light picture.
+- The shortcut sheet shows two keys for one action on a single row.
+- The README is in its final form, with pictures and links to the new
+  documents.
 
 - The finished frame is drawn into a texture and then copied to the screen,
   instead of the effect drawing to the screen directly.

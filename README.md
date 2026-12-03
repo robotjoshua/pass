@@ -3,14 +3,37 @@
 A real-time WebGL2 tool for designing, stacking, tuning and exporting
 post-processing and transition effects for the web.
 
+![PASS with a four-layer stack: a gradient, particles gathering into the word PASS, trails and film grain, with the node graph open under the preview](docs/screenshots/interface.webp)
+
 Effects chain together as a stack of render passes: the output of one becomes
 the input of the next. PASS lets you build that stack, rewire it as a node
 graph, edit each shader live, tune it with controls generated from its
 uniforms, and export the result as Three.js, plain WebGL, a web component or
 raw GLSL.
 
-> PASS is under active development. This README grows with each stage; see
-> [CHANGELOG.md](CHANGELOG.md) for what exists today.
+- **A stack and a graph.** Layers with bypass, opacity and blend modes, and
+  the same layers as nodes with wires for branching and merging.
+- **23 effects**, each one shader commented line by line: post-processing,
+  distortion, transitions, generative backgrounds, particles, feedback and
+  utility nodes. See them all in [docs/effects.md](docs/effects.md).
+- **A live editor.** Shaders recompile as you type, errors land on the right
+  line, and a failed compile never blanks the preview.
+- **Controls from code.** A comment on a uniform turns it into a slider, a
+  switch, a colour or a menu.
+- **Nothing hidden.** The Compiled view shows the exact text sent to the GPU.
+- **Exports that run as they are**: a web page, a web component, a three.js
+  module, GLSL, a PNG or a WebM.
+- **A raw WebGL2 renderer** with no rendering library, and GPU timings for
+  the frame and for each pass.
+
+## Documentation
+
+- This README explains how each part of PASS works and where its code is.
+- [docs/architecture.md](docs/architecture.md) is the map: the modules, how an
+  edit reaches the screen and what happens inside a frame.
+- [docs/effects.md](docs/effects.md) shows every effect with a picture and the
+  idea behind it in one sentence.
+- [CHANGELOG.md](CHANGELOG.md) lists what each version added.
 
 ## Requirements
 
@@ -213,6 +236,12 @@ PASS ships with 23 effects. Each is a folder in
 by line, and a `meta.json` with its category and presets. Adding a folder adds
 an effect; nothing else has to be registered.
 
+| Dissolve                                    | Halftone                                    | Noise Flow                                      |
+| ------------------------------------------- | ------------------------------------------- | ----------------------------------------------- |
+| ![Dissolve](docs/screenshots/dissolve.webp) | ![Halftone](docs/screenshots/halftone.webp) | ![Noise Flow](docs/screenshots/noise-flow.webp) |
+
+Every effect is pictured in [docs/effects.md](docs/effects.md).
+
 | Category   | Effects                                      |
 | ---------- | -------------------------------------------- |
 | Post       | Bloom, Colour Grade, Film Grain, Light Leaks |
@@ -265,6 +294,8 @@ cut. Files from before the graph (version 1) still open, wired as a chain.
 
 Export (`E`, or the button in the top bar) writes the stack as it stands. Code
 can be copied or downloaded, and every export runs as it is, with no edits.
+
+![The Export dialog, with a row for each kind of code and capture](docs/screenshots/interface-export.webp)
 
 | Export        | File                       | What it is                                                       |
 | ------------- | -------------------------- | ---------------------------------------------------------------- |
@@ -331,14 +362,17 @@ three.js module, and the frames are compared.
 The Code tab is a CodeMirror 6 editor ([src/editor/](src/editor/)). Edits are
 compiled 300ms after typing pauses.
 
+![The Code tab beside the preview, showing a shader's header comment](docs/screenshots/interface-code.webp)
+
 - **A broken shader never blanks the preview.** The renderer links the new
   program before it lets go of the old one, so a failed compile leaves the last
   good version running.
 - **Errors point at the right line.** The driver reports problems as
   `ERROR: 0:12: message`: a source number, then a line.
   [shader-errors.ts](src/editor/shader-errors.ts) reads both, and because of
-  the `#line` directives the line already refers to the author's source. The line gets a gutter marker and a
-  tint, and the errors are listed under the editor; click one to jump to it.
+  the `#line` directives the line already refers to the author's source. The
+  line gets a gutter marker and a tint, and the errors are listed under the
+  editor; click one to jump to it.
 - **The Compiled view hides nothing.** It shows the exact string the renderer
   passed to the GPU, returned by the renderer itself, with every line PASS
   added (the prelude and any included file) shaded.
@@ -417,8 +451,10 @@ rest of the app needs.
   shortcut sheet and the panel toggles.
 - **Preview**: the canvas, with the performance readout in its top-left corner
   ([perf-readout.ts](src/ui/perf-readout.ts)) and a strip beneath it for
-  messages, the progress slider and the frame size. The readout is hidden
-  while the editor is over the preview.
+  messages, the progress slider and the frame size. The readout's figures sit
+  straight on the picture with a thin outline, so they stay readable over
+  light and dark frames alike. It is hidden while the editor is over the
+  preview.
 - **Graph view** ([graph-view.ts](src/graph/graph-view.ts)): docked between
   the preview and that strip, opened with `N` or the button in the top bar,
   with a draggable top edge. It is plain DOM for the nodes and one SVG layer
@@ -440,7 +476,7 @@ Every colour, size and duration comes from
 | `Ctrl` `.`  | Toggle overlay mode         |
 | `H`         | Bypass the selected layer   |
 | `Shift` `D` | Duplicate it                |
-| `X`         | Delete it                   |
+| `X`         | Delete it (`Delete` also)   |
 | `Ctrl` `O`  | Open a saved stack          |
 | `Ctrl` `S`  | Save the stack as a file    |
 | `E`         | Export                      |
@@ -475,9 +511,23 @@ docs/              architecture notes + screenshots of each effect
 
 ## Technology
 
-- Vite and strict TypeScript
+- Vite and strict TypeScript, with no UI framework
 - Raw WebGL2 for the renderer, with no rendering library in the core
-- Three.js only as an export target
+- CodeMirror 6 for the editor, Lucide for icons, Inter and JetBrains Mono for
+  type
+- Three.js only as an export target: it is never installed or imported by PASS
+
+The production build is split so that the editor library is cached apart from
+PASS's own code, and the export code is fetched the first time the Export
+dialog is opened.
+
+## Browser support
+
+PASS needs WebGL2. It is developed and tested in Chromium browsers (Chrome
+and Edge); Firefox and Safari have not been tested. GPU timings need the
+`EXT_disjoint_timer_query_webgl2` extension, which Chrome and Edge provide.
+Without it the readout shows frame times only. WebM recording uses whichever of
+VP9 or VP8 the browser's `MediaRecorder` offers.
 
 ## License
 
