@@ -1,0 +1,19 @@
+{
+  "category": "Transition",
+  "presets": [
+    { "name": "Scroll up", "values": {} },
+    {
+      "name": "Blinds",
+      "values": { "uWipeDirection": [1, 0], "uWipeBands": 8, "uParallax": 0, "uEdgeAmount": 0 }
+    },
+    {
+      "name": "Diagonal sweep",
+      "values": {
+        "uWipeDirection": [1, -1],
+        "uEdgeSoftness": 0.15,
+        "uParallax": 0.12,
+        "uEdgeAmount": 0
+      }
+    }
+  ]
+}

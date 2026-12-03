@@ -1,0 +1,27 @@
+{
+  "category": "Generative",
+  "presets": [
+    { "name": "Deep water", "values": {} },
+    {
+      "name": "Ember",
+      "values": {
+        "uColorA": "#120806",
+        "uColorB": "#c2410c",
+        "uColorC": "#ffd9a8",
+        "uWarp": 2.6,
+        "uSpeed": 0.25
+      }
+    },
+    {
+      "name": "Fog",
+      "values": {
+        "uColorA": "#1c1f24",
+        "uColorB": "#8a9099",
+        "uColorC": "#e6e8eb",
+        "uScale": 1,
+        "uWarp": 0.8,
+        "uSpeed": 0.08
+      }
+    }
+  ]
+}

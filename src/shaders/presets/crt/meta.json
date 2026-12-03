@@ -1,0 +1,28 @@
+{
+  "category": "Stylize",
+  "presets": [
+    { "name": "Living room set", "values": {} },
+    {
+      "name": "Arcade cabinet",
+      "values": {
+        "uCurvature": 0.22,
+        "uScanlineCount": 180,
+        "uScanlineStrength": 0.6,
+        "uMaskStrength": 0.45,
+        "uMaskSize": 2,
+        "uBrightness": 1.5
+      }
+    },
+    {
+      "name": "Studio monitor",
+      "values": {
+        "uCurvature": 0.03,
+        "uScanlineCount": 480,
+        "uScanlineStrength": 0.25,
+        "uMaskStrength": 0.12,
+        "uVignette": 0.1,
+        "uFlicker": 0
+      }
+    }
+  ]
+}

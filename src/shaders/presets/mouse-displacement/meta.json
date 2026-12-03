@@ -1,0 +1,11 @@
+{
+  "category": "Distort",
+  "presets": [
+    { "name": "Magnifier", "values": { "uRadius": 0.25, "uBulge": 0.55, "uFringe": 0.2 } },
+    { "name": "Pinch", "values": { "uBulge": -0.6, "uRadius": 0.4 } },
+    {
+      "name": "Whirlpool",
+      "values": { "uBulge": 0.1, "uTwist": 2.2, "uRadius": 0.5, "uFringe": 0 }
+    }
+  ]
+}

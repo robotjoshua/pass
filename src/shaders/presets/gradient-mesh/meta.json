@@ -1,0 +1,27 @@
+{
+  "category": "Generative",
+  "presets": [
+    { "name": "Dusk", "values": {} },
+    {
+      "name": "Paper",
+      "values": {
+        "uColorA": "#f4efe6",
+        "uColorB": "#e3d5c3",
+        "uColorC": "#f7d9c4",
+        "uColorD": "#d8e2dc",
+        "uSpeed": 0.1
+      }
+    },
+    {
+      "name": "Aurora",
+      "values": {
+        "uColorA": "#04121f",
+        "uColorB": "#1f8a70",
+        "uColorC": "#7b5cff",
+        "uColorD": "#0b3d5c",
+        "uSharpness": 7,
+        "uDrift": 0.35
+      }
+    }
+  ]
+}

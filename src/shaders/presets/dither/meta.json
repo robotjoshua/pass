@@ -1,0 +1,11 @@
+{
+  "category": "Stylize",
+  "presets": [
+    { "name": "One-bit", "values": {} },
+    {
+      "name": "Newsprint blue",
+      "values": { "uPixelSize": 2, "uLevels": 3, "uInkColor": "#1f2a5c", "uPaperColor": "#f1ece0" }
+    },
+    { "name": "Sixteen colour", "values": { "uTwoColor": false, "uLevels": 3, "uPixelSize": 4 } }
+  ]
+}

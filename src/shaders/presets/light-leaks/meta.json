@@ -1,0 +1,26 @@
+{
+  "category": "Post",
+  "presets": [
+    { "name": "Warm side light", "values": {} },
+    {
+      "name": "Golden hour",
+      "values": {
+        "uLeakColor": "#ffb347",
+        "uLeakColorB": "#fff1c1",
+        "uIntensity": 0.85,
+        "uOrigin": [1, 1],
+        "uReach": 1.3
+      }
+    },
+    {
+      "name": "Cool flare",
+      "values": {
+        "uLeakColor": "#4f8cff",
+        "uLeakColorB": "#c4f1ff",
+        "uIntensity": 0.5,
+        "uOrigin": [0.5, 1],
+        "uScale": 2
+      }
+    }
+  ]
+}

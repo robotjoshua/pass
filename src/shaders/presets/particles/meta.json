@@ -1,0 +1,27 @@
+{
+  "category": "Particles",
+  "presets": [
+    { "name": "Dust", "values": {} },
+    {
+      "name": "Fireflies",
+      "values": {
+        "uColor": "#ffd27a",
+        "uColorB": "#ff7a3c",
+        "uPointSize": 6,
+        "uBrightness": 0.25,
+        "uDrift": 0.15,
+        "uSpeed": 0.6
+      }
+    },
+    {
+      "name": "Fine ink",
+      "values": {
+        "uPointSize": 2,
+        "uBrightness": 0.7,
+        "uColorB": "#ffffff",
+        "uShimmer": 0,
+        "uDrift": 0.03
+      }
+    }
+  ]
+}

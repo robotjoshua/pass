@@ -1,0 +1,11 @@
+{
+  "category": "Post",
+  "presets": [
+    { "name": "Soft highlights", "values": {} },
+    { "name": "Dreamy", "values": { "uThreshold": 0.45, "uIntensity": 1.4, "uRadius": 0.09 } },
+    {
+      "name": "Warm halation",
+      "values": { "uThreshold": 0.6, "uIntensity": 1.2, "uRadius": 0.025, "uGlowTint": "#ff7a4d" }
+    }
+  ]
+}

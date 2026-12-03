@@ -1,0 +1,20 @@
+{
+  "category": "Transition",
+  "presets": [
+    { "name": "Burning paper", "values": {} },
+    {
+      "name": "Fine static",
+      "values": { "uScale": 12, "uSweep": 0, "uEdgeWidth": 0.01, "uEdgeGlow": 0 }
+    },
+    {
+      "name": "Cold front",
+      "values": {
+        "uScale": 2,
+        "uSweep": 0.7,
+        "uEdgeWidth": 0.08,
+        "uEdgeColor": "#8fd3ff",
+        "uEdgeGlow": 0.8
+      }
+    }
+  ]
+}

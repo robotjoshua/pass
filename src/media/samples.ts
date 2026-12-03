@@ -7,4 +7,5 @@ export interface Sample {
 export const SAMPLES: readonly Sample[] = [
   { label: 'Chart', url: '/samples/chart.svg' },
   { label: 'Shapes', url: '/samples/shapes.svg' },
+  { label: 'Wordmark', url: '/samples/wordmark.svg' },
 ];

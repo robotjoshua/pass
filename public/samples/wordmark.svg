@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <!-- Sample C: the PASS wordmark, white on black. Drawn as plain strokes so
+       it looks the same on every machine, whatever fonts are installed. It
+       is kept inside the middle of the frame so it survives being cropped to
+       a square preview. The particle effect gathers into its bright areas,
+       and its hard edges show distortions and transitions clearly. -->
+  <defs>
+    <!-- Trims the slanted feet of the A flat on the baseline. -->
+    <clipPath id="cap-height">
+      <rect x="0" y="340" width="1920" height="400" />
+    </clipPath>
+  </defs>
+  <rect width="1920" height="1080" fill="#000000" />
+  <g
+    transform="translate(960 540) scale(0.62) translate(-997 -540)"
+    clip-path="url(#cap-height)"
+    fill="none"
+    stroke="#ffffff"
+    stroke-width="64"
+    stroke-linejoin="bevel"
+  >
+    <!-- P -->
+    <path d="M 372 740 V 340 M 340 372 H 532 A 100 100 0 0 1 532 572 H 372" />
+    <!-- A -->
+    <path d="M 727.6 780 L 882 350 L 1036.4 780 M 794 620 H 970" />
+    <!-- S -->
+    <path d="M 1308 372 H 1192 A 84 84 0 0 0 1192 540 H 1232 A 84 84 0 0 1 1232 708 H 1100" />
+    <!-- S -->
+    <path d="M 1604 372 H 1488 A 84 84 0 0 0 1488 540 H 1528 A 84 84 0 0 1 1528 708 H 1396" />
+  </g>
+</svg>

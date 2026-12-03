@@ -1,0 +1,29 @@
+{
+  "category": "Post",
+  "presets": [
+    {
+      "name": "Teal and orange",
+      "values": {
+        "uContrast": 1.12,
+        "uSaturation": 1.1,
+        "uShadowColor": "#0f4a5c",
+        "uHighlightColor": "#ffb37a",
+        "uSplitAmount": 0.4
+      }
+    },
+    {
+      "name": "Faded print",
+      "values": {
+        "uContrast": 0.85,
+        "uSaturation": 0.7,
+        "uTemperature": 0.15,
+        "uExposure": 0.15,
+        "uSplitAmount": 0.25
+      }
+    },
+    {
+      "name": "Black and white",
+      "values": { "uSaturation": 0, "uContrast": 1.2, "uSplitAmount": 0 }
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "category": "Distort",
+  "presets": [
+    {
+      "name": "Still pond",
+      "values": {
+        "uFollowPointer": false,
+        "uRippleFalloff": 2,
+        "uRingDensity": 28,
+        "uRingSpeed": 2
+      }
+    },
+    {
+      "name": "Raindrop",
+      "values": {
+        "uRippleStrength": 0.02,
+        "uRingDensity": 60,
+        "uRippleFalloff": 9,
+        "uHighlight": 0.15
+      }
+    },
+    {
+      "name": "Heat haze",
+      "values": {
+        "uFollowPointer": false,
+        "uCenter": [0.5, 0],
+        "uRippleStrength": 0.004,
+        "uRingDensity": 70,
+        "uRingSpeed": 7,
+        "uRippleFalloff": 0.5,
+        "uHighlight": 0
+      }
+    }
+  ]
+}

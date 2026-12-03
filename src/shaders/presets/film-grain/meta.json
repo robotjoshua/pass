@@ -1,0 +1,22 @@
+{
+  "category": "Post",
+  "presets": [
+    {
+      "name": "Fine 35mm",
+      "values": { "uGrainAmount": 0.07, "uGrainSize": 1.2, "uVignetteStrength": 0.25 }
+    },
+    {
+      "name": "Pushed 16mm",
+      "values": {
+        "uGrainAmount": 0.24,
+        "uGrainSize": 2.4,
+        "uVignetteStrength": 0.5,
+        "uFringeAmount": 0.006
+      }
+    },
+    {
+      "name": "Vignette only",
+      "values": { "uGrainAmount": 0, "uFringeAmount": 0, "uVignetteStrength": 0.6 }
+    }
+  ]
+}

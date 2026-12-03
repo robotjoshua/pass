@@ -1,0 +1,11 @@
+{
+  "category": "Transition",
+  "presets": [
+    { "name": "Melt", "values": {} },
+    { "name": "Deep swirl", "values": { "uStrength": 0.35, "uScale": 1.4, "uUnevenness": 0.45 } },
+    {
+      "name": "Shimmer",
+      "values": { "uStrength": 0.05, "uScale": 6, "uFlowSpeed": 0.4, "uUnevenness": 0.1 }
+    }
+  ]
+}
