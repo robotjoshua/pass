@@ -1,4 +1,4 @@
-import { PanelLeft, PanelRight } from 'lucide';
+import { PanelLeft, PanelRight, Workflow } from 'lucide';
 import { el, iconButton } from './dom';
 import type { Layout, RightTab } from './layout-store';
 import { PANEL_LIMITS, loadLayout, saveLayout } from './layout-store';
@@ -15,6 +15,8 @@ export interface Shell {
   readonly stage: HTMLElement;
   /** The strip under the preview. */
   readonly previewBar: HTMLElement;
+  /** The dock between the preview and that strip, which holds the graph view. */
+  readonly graph: HTMLElement;
   /** The right side of the top bar, where global actions go. */
   readonly actions: HTMLElement;
   /** The right panel's tabs. */
@@ -30,12 +32,14 @@ export interface Shell {
   addSection(id: string, title: string, sizing?: SectionSizing): Section;
   readonly toggleLeft: () => void;
   readonly toggleRight: () => void;
+  readonly toggleGraph: () => void;
 }
 
 /**
- * Build the application frame: the top bar, the two side panels and the
- * preview between them. The shell owns the layout (panel widths, which panels
- * and sections are open, the active tab) and remembers it between visits.
+ * Build the application frame: the top bar, the two side panels, and the
+ * preview between them with the graph view docked beneath it. The shell owns
+ * the layout (panel sizes, which panels and sections are open, the active
+ * tab) and remembers it between visits.
  */
 export function createShell(root: HTMLElement): Shell {
   const layout: Layout = loadLayout();
@@ -46,6 +50,8 @@ export function createShell(root: HTMLElement): Shell {
   });
   const stage = el('div', { class: 'preview__stage' }, [canvas]);
   const previewBar = el('footer', { class: 'preview__bar' });
+  const graph = el('div', { class: 'graph-dock__body' });
+  const graphDock = el('div', { class: 'graph-dock' }, [graph]);
 
   const leftBody = el('div', { class: 'panel__body' });
   const leftPanel = el('aside', { class: 'panel panel--left', attrs: { 'aria-label': 'Stack' } });
@@ -78,6 +84,12 @@ export function createShell(root: HTMLElement): Shell {
     saveLayout(layout);
   };
 
+  const toggleGraph = (): void => {
+    layout.graphOpen = !layout.graphOpen;
+    apply();
+    saveLayout(layout);
+  };
+
   const leftToggle = iconButton({
     icon: PanelLeft,
     label: 'Toggle left panel',
@@ -90,15 +102,24 @@ export function createShell(root: HTMLElement): Shell {
     shortcut: ']',
     onClick: toggleRight,
   });
-  const actions = el('div', { class: 'top-bar__actions' }, [leftToggle, rightToggle]);
+  const graphToggle = iconButton({
+    icon: Workflow,
+    label: 'Toggle graph',
+    shortcut: 'N',
+    onClick: toggleGraph,
+  });
+  const actions = el('div', { class: 'top-bar__actions' }, [leftToggle, graphToggle, rightToggle]);
 
   /** Push the layout into the DOM. A closed panel gives its column to the preview. */
   function apply(): void {
     root.style.setProperty('--left-width', layout.leftOpen ? `${layout.leftWidth}px` : '0px');
     root.style.setProperty('--right-width', layout.rightOpen ? `${layout.rightWidth}px` : '0px');
     root.style.setProperty('--library-height', `${layout.libraryHeight}px`);
+    root.style.setProperty('--graph-height', `${layout.graphHeight}px`);
     leftPanel.hidden = !layout.leftOpen;
     rightPanel.hidden = !layout.rightOpen;
+    graphDock.hidden = !layout.graphOpen;
+    graphToggle.setAttribute('aria-pressed', String(layout.graphOpen));
     leftToggle.setAttribute('aria-pressed', String(layout.leftOpen));
     rightToggle.setAttribute('aria-pressed', String(layout.rightOpen));
   }
@@ -137,11 +158,28 @@ export function createShell(root: HTMLElement): Shell {
     }),
   );
 
+  // The handle goes in after the body, so it stays on top of the graph.
+  graphDock.append(
+    createResizer({
+      grows: 'up',
+      label: 'Resize graph',
+      ...PANEL_LIMITS.graph,
+      getSize: () => layout.graphHeight,
+      onResize: (height) => {
+        layout.graphHeight = height;
+        apply();
+      },
+      onCommit: () => {
+        saveLayout(layout);
+      },
+    }),
+  );
+
   root.classList.add('app');
   root.replaceChildren(
     el('header', { class: 'top-bar' }, [el('span', { class: 'wordmark', text: 'PASS' }), actions]),
     leftPanel,
-    el('main', { class: 'preview' }, [stage, previewBar]),
+    el('main', { class: 'preview' }, [stage, graphDock, previewBar]),
     rightPanel,
   );
   apply();
@@ -150,10 +188,12 @@ export function createShell(root: HTMLElement): Shell {
     canvas,
     stage,
     previewBar,
+    graph,
     actions,
     tabs,
     toggleLeft,
     toggleRight,
+    toggleGraph,
     overlay: layout.overlay,
     setOverlay: (overlay) => {
       layout.overlay = overlay;

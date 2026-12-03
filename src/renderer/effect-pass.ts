@@ -1,3 +1,5 @@
+import { MAIN_INPUT } from '../stack/layer';
+import { SECOND_INPUT, parseSamplers } from '../stack/sockets';
 import type { FrameInputs } from './frame-inputs';
 import type { BuiltinUniform, Quality } from './prelude';
 import { assembleSource } from './prelude';
@@ -32,15 +34,27 @@ export interface PassEnvironment {
   readonly height: number;
 }
 
-/** Texture units, fixed so every effect finds its inputs in the same place. */
-const UNIT_INPUT = 0;
-const UNIT_INPUT_B = 1;
-const UNIT_FEEDBACK = 2;
+/**
+ * The built-in uniforms a pass fills in by itself. The two wired inputs are
+ * left out: they are looked up together with the shader's own samplers.
+ */
+type OwnUniform = Exclude<BuiltinUniform, 'uInput' | 'uInputB'>;
+
+/** One picture an effect reads: a sampler uniform and where it lives in the program. */
+interface InputSampler {
+  readonly name: string;
+  readonly location: WebGLUniformLocation | null;
+}
 
 /** A linked effect with the locations of its built-in uniforms looked up once. */
 interface EffectProgram {
   readonly program: WebGLProgram;
-  readonly uniforms: Readonly<Record<BuiltinUniform, WebGLUniformLocation | null>>;
+  readonly uniforms: Readonly<Record<OwnUniform, WebGLUniformLocation | null>>;
+  /**
+   * The pictures the shader reads, in the order `draw` expects them. The
+   * place of each in this list is also the texture unit it is bound to.
+   */
+  readonly inputs: readonly InputSampler[];
   /**
    * How many points a particle effect draws, or null for an ordinary effect
    * that fills the frame with one triangle.
@@ -72,7 +86,7 @@ export class EffectPass {
   /** The same values, resolved against the current program for the render loop. */
   private boundUniforms: BoundUniform[] = [];
   private feedback: FeedbackPair | null = null;
-  private usesInputB = false;
+  private names: readonly string[] = [];
 
   constructor(private readonly gl: WebGL2RenderingContext) {}
 
@@ -81,9 +95,21 @@ export class EffectPass {
     return this.effect !== null;
   }
 
-  /** Whether the shader reads the second media input. */
-  get readsInputB(): boolean {
-    return this.usesInputB;
+  /**
+   * The names of the inputs the shader reads: `uInput` and `uInputB` if it
+   * mentions them, then each sampler it declares for itself. `draw` takes one
+   * texture for each, in this order.
+   */
+  get inputNames(): readonly string[] {
+    return this.names;
+  }
+
+  /**
+   * Whether the pass keeps last frame's picture for `uFeedback`. Such a pass
+   * can be drawn only once a frame, so it has a single output.
+   */
+  get keepsFeedback(): boolean {
+    return this.feedback !== null;
   }
 
   /**
@@ -110,19 +136,27 @@ export class EffectPass {
     if (this.effect) {
       gl.deleteProgram(this.effect.program);
     }
+    const names = [
+      ...[MAIN_INPUT, SECOND_INPUT].filter((name) => mentions(source, name)),
+      ...parseSamplers(source).map((sampler) => sampler.name),
+    ];
     this.effect = {
       program: linked.program,
       uniforms: lookUpBuiltins(gl, linked.program),
+      inputs: names.map((name) => ({
+        name,
+        location: gl.getUniformLocation(linked.program, name),
+      })),
       particleCount,
     };
     this.source = source;
-    this.usesInputB = /\buInputB\b/.test(source);
+    this.names = names;
     // A new program has new uniform locations, so the old ones are stale.
     this.resolveUniforms();
 
     // Feedback textures cost memory, so a pass has them only while its shader
     // mentions `uFeedback`. Particle effects have no feedback.
-    const wantsFeedback = particleCount === null && /\buFeedback\b/.test(source);
+    const wantsFeedback = particleCount === null && mentions(source, 'uFeedback');
     if (wantsFeedback && !this.feedback) {
       this.feedback = {
         previous: new RenderTarget(gl, environment.width, environment.height),
@@ -176,19 +210,22 @@ export class EffectPass {
   }
 
   /**
-   * Run the effect and return the texture that holds its result. A feedback
-   * effect draws into its own texture, which must survive until the next
-   * frame; every other effect draws into `shared`.
+   * Run the effect and return the texture that holds its result. `inputs`
+   * holds one texture for each name in `inputNames`, in the same order, and
+   * `output` says which of the node's outputs to draw. A feedback effect
+   * draws into its own texture, which must survive until the next frame;
+   * every other effect draws into `shared`.
    */
   draw(
     shared: RenderTarget,
-    input: WebGLTexture,
-    inputB: WebGLTexture,
+    inputs: readonly WebGLTexture[],
+    output: number,
     frame: FrameInputs,
   ): WebGLTexture {
     const { gl, effect, feedback } = this;
     if (!effect) {
-      return input;
+      // The renderer leaves a pass with no program out of the frame.
+      return shared.texture;
     }
     const target = feedback ? feedback.next : shared;
 
@@ -196,24 +233,30 @@ export class EffectPass {
     gl.viewport(0, 0, target.width, target.height);
     gl.useProgram(effect.program);
 
-    gl.activeTexture(gl.TEXTURE0 + UNIT_INPUT);
-    gl.bindTexture(gl.TEXTURE_2D, input);
-    gl.uniform1i(effect.uniforms.uInput, UNIT_INPUT);
-
-    gl.activeTexture(gl.TEXTURE0 + UNIT_INPUT_B);
-    gl.bindTexture(gl.TEXTURE_2D, inputB);
-    gl.uniform1i(effect.uniforms.uInputB, UNIT_INPUT_B);
+    // Each picture gets a texture unit of its own, counted from 0, and the
+    // sampler uniform is told which unit to read.
+    let unit = 0;
+    for (const input of effect.inputs) {
+      const texture = inputs[unit];
+      if (texture) {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.uniform1i(input.location, unit);
+      }
+      unit += 1;
+    }
 
     if (feedback) {
-      gl.activeTexture(gl.TEXTURE0 + UNIT_FEEDBACK);
+      gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, feedback.previous.texture);
-      gl.uniform1i(effect.uniforms.uFeedback, UNIT_FEEDBACK);
+      gl.uniform1i(effect.uniforms.uFeedback, unit);
     }
 
     gl.uniform2f(effect.uniforms.uResolution, target.width, target.height);
     gl.uniform1f(effect.uniforms.uTime, frame.time);
     gl.uniform2f(effect.uniforms.uMouse, frame.mouseX, frame.mouseY);
     gl.uniform1f(effect.uniforms.uProgress, frame.progress);
+    gl.uniform1i(effect.uniforms.uOutput, output);
 
     for (const uniform of this.boundUniforms) {
       applyUniform(gl, uniform);
@@ -275,25 +318,30 @@ export class EffectPass {
   }
 }
 
+/** Whether a shader's text uses a name as a whole word. */
+function mentions(source: string, name: string): boolean {
+  return new RegExp(String.raw`\b${name}\b`).test(source);
+}
+
 /**
- * Find where each built-in uniform lives in a program. Looking these up once
- * at link time keeps string lookups out of the render loop. A uniform the
- * shader does not use has no location, and setting it is a harmless no-op.
+ * Find where each uniform a pass fills in by itself lives in a program.
+ * Looking these up once at link time keeps string lookups out of the render
+ * loop. A uniform the shader does not use has no location, and setting it is
+ * a harmless no-op.
  */
 function lookUpBuiltins(
   gl: WebGL2RenderingContext,
   program: WebGLProgram,
-): Record<BuiltinUniform, WebGLUniformLocation | null> {
-  const locate = (name: BuiltinUniform): WebGLUniformLocation | null =>
+): Record<OwnUniform, WebGLUniformLocation | null> {
+  const locate = (name: OwnUniform): WebGLUniformLocation | null =>
     gl.getUniformLocation(program, name);
   return {
-    uInput: locate('uInput'),
-    uInputB: locate('uInputB'),
     uFeedback: locate('uFeedback'),
     uResolution: locate('uResolution'),
     uTime: locate('uTime'),
     uMouse: locate('uMouse'),
     uProgress: locate('uProgress'),
+    uOutput: locate('uOutput'),
     uParticleCount: locate('uParticleCount'),
   };
 }

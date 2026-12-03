@@ -1,0 +1,148 @@
+/* Graph view: the stack drawn as nodes and wires, docked under the preview. */
+
+.graph-dock {
+  position: relative;
+  flex: 0 1 var(--graph-height);
+  min-height: 0;
+  background: var(--color-bg);
+  border-top: 1px solid var(--color-border);
+}
+
+.graph-dock__body,
+.graph {
+  position: absolute;
+  inset: 0;
+}
+
+.graph {
+  overflow: hidden;
+  touch-action: none;
+}
+
+.graph.is-panning {
+  cursor: grabbing;
+}
+
+/* Everything in the graph hangs off this point, which moves when the view is
+   panned. It has no size of its own. */
+
+.graph__content {
+  position: absolute;
+  top: var(--space-4);
+  left: var(--space-4);
+}
+
+/* Wires are drawn under the nodes, so a socket always sits on top of its wire. */
+
+.graph__wires {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.wire {
+  fill: none;
+  stroke: var(--color-text-faint);
+  stroke-width: var(--size-wire);
+}
+
+/* The wire being dragged. */
+
+.wire--loose {
+  stroke: var(--color-text-muted);
+}
+
+/* Node: a title, then one row for each output and each input */
+
+.node {
+  position: absolute;
+  width: var(--size-node);
+  padding-bottom: var(--space-1);
+  background: var(--color-panel);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+/* The selected node is lifted and outlined in grey. The accent stays on the
+   same layer's row in the stack, so it is not spent twice. */
+
+.node.is-selected {
+  background: var(--color-active);
+  border-color: var(--color-text-faint);
+}
+
+.node__title {
+  display: block;
+  width: 100%;
+  height: var(--size-row);
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.node.is-bypassed .node__title {
+  color: var(--color-text-faint);
+}
+
+.node__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: var(--size-control);
+  padding: 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.node__row--output {
+  justify-content: flex-end;
+}
+
+.node__row:hover,
+.node__row.is-target {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+
+/* A socket sits astride the edge of its node: hollow when empty, filled when
+   a wire is plugged in. */
+
+.node__socket {
+  position: absolute;
+  top: 50%;
+  width: var(--size-socket);
+  height: var(--size-socket);
+  background: var(--color-bg);
+  border: 1px solid var(--color-text-faint);
+  border-radius: 50%;
+  transform: translateY(-50%);
+}
+
+.node__row--input .node__socket {
+  left: calc(var(--size-socket) / -2);
+}
+
+.node__row--output .node__socket {
+  right: calc(var(--size-socket) / -2);
+}
+
+.node__socket.is-wired {
+  background: var(--color-text-muted);
+  border-color: var(--color-text-muted);
+}
+
+.node__row:hover .node__socket,
+.node__row.is-target .node__socket {
+  border-color: var(--color-text);
+}

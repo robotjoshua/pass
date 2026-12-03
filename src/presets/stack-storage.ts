@@ -1,4 +1,4 @@
-import type { Layer, LayerData } from '../stack/layer';
+import type { StackDocument } from '../stack/layer';
 import { parseStack, serializeStack } from './stack-file';
 
 const STORAGE_KEY = 'pass.stack';
@@ -10,9 +10,9 @@ const FILE_NAME = 'stack.pass.json';
 export const STACK_FILE_TYPES = '.json,application/json';
 
 /** Keep the current stack in the browser, so a reload continues where it left off. */
-export function rememberStack(layers: readonly Layer[]): void {
+export function rememberStack(stack: StackDocument): void {
   try {
-    localStorage.setItem(STORAGE_KEY, serializeStack(layers));
+    localStorage.setItem(STORAGE_KEY, serializeStack(stack));
   } catch {
     // Storage can be full or blocked. The stack still works for this visit;
     // it just will not be there after a reload.
@@ -20,7 +20,7 @@ export function rememberStack(layers: readonly Layer[]): void {
 }
 
 /** The stack from the last visit, or null if there is none that can be read. */
-export function recallStack(): LayerData[] | null {
+export function recallStack(): StackDocument | null {
   try {
     const text = localStorage.getItem(STORAGE_KEY);
     return text === null ? null : parseStack(text);
@@ -30,8 +30,8 @@ export function recallStack(): LayerData[] | null {
 }
 
 /** Save a stack as a JSON file through the browser's download. */
-export function downloadStack(layers: readonly Layer[]): void {
-  const url = URL.createObjectURL(new Blob([serializeStack(layers)], { type: 'application/json' }));
+export function downloadStack(stack: StackDocument): void {
+  const url = URL.createObjectURL(new Blob([serializeStack(stack)], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
   link.download = FILE_NAME;
@@ -40,7 +40,7 @@ export function downloadStack(layers: readonly Layer[]): void {
 }
 
 /** Read a stack from a file the user chose or dropped, or null if it is not one. */
-export async function readStackFile(file: File): Promise<LayerData[] | null> {
+export async function readStackFile(file: File): Promise<StackDocument | null> {
   return parseStack(await file.text());
 }
 

@@ -49,6 +49,9 @@
   --size-icon: 14px;
   --size-chevron: 12px;
   --size-section-min: 112px;
+  --size-node: 160px;
+  --size-socket: 8px;
+  --size-wire: 1.5px;
 
   /* Shape */
   --radius-control: 4px;

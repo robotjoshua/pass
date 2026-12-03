@@ -140,9 +140,11 @@
   min-height: 0;
 }
 
+/* The stage gives up height to the graph view, but never all of it. */
+
 .preview__stage {
   position: relative;
-  flex: 1;
+  flex: 1 0 var(--size-section-min);
   min-height: 0;
 }
 

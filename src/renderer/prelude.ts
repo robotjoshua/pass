@@ -10,6 +10,7 @@ export type BuiltinUniform =
   | 'uTime'
   | 'uMouse'
   | 'uProgress'
+  | 'uOutput'
   | 'uParticleCount';
 
 /** A shader with everything PASS adds to it, ready for the GPU. */
@@ -58,15 +59,16 @@ function createPrelude(quality: Quality, particles: boolean): string {
   const shared = `#version 300 es
 precision highp float;
 #define PASS_QUALITY ${quality === 'high' ? 1 : 0}          // 1 = high, 0 = low
-uniform sampler2D uInput;       // output of the previous pass
-uniform sampler2D uInputB;      // second media input, for transitions`;
+uniform sampler2D uInput;       // the picture wired to the node's Image input
+uniform sampler2D uInputB;      // the picture wired to its B input, for transitions`;
   const frame = `
 uniform sampler2D uFeedback;    // this pass's own output from the last frame`;
   const common = `
 uniform vec2 uResolution;       // render target size in pixels
 uniform float uTime;            // seconds since the stack started
 uniform vec2 uMouse;            // pointer position, 0-1, origin bottom-left
-uniform float uProgress;        // transition progress, 0-1`;
+uniform float uProgress;        // transition progress, 0-1
+uniform int uOutput;            // which of the node's outputs is being drawn, from 0`;
   const ending = particles
     ? `
 uniform int uParticleCount;     // how many points this pass draws

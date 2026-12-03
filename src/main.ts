@@ -6,6 +6,8 @@ import { isDefault, resolveBindings } from './controls/uniform-values';
 import { debounce } from './editor/debounce';
 import type { ShaderError } from './editor/shader-errors';
 import { parseShaderErrors } from './editor/shader-errors';
+import { buildGraph, sourceOf, targetOf } from './graph/graph-model';
+import { createGraphView } from './graph/graph-view';
 import { watchFileDrops } from './media/drop-target';
 import { loadImageFromUrl, loadMediaFromFile, loadWebcam } from './media/load-media';
 import { MediaInputs } from './media/media-inputs';
@@ -26,6 +28,7 @@ import { EFFECTS, FIRST_EFFECT_ID, findEffect } from './shaders/effects';
 import type { ShaderHeader } from './shaders/shader-header';
 import { parseShaderHeader } from './shaders/shader-header';
 import type { Layer } from './stack/layer';
+import { parseSockets } from './stack/sockets';
 import { createStack } from './stack/stack';
 import { createShell } from './ui/app-shell';
 import { createCodePanel } from './ui/code-panel';
@@ -133,6 +136,17 @@ function start(): void {
     },
   });
 
+  // Under the preview
+  const graphView = createGraphView(shell.graph, {
+    onSelect: stack.select,
+    onMove: stack.setPositions,
+    onConnect: (to, from) => {
+      const connected = stack.connect(targetOf(to), from && sourceOf(from));
+      previewBar.setStatus(connected ? '' : 'That wire would make a loop.');
+      return connected;
+    },
+  });
+
   // Right panel
   const controlsPanel = createControlsPanel(shell.tabs.panel('controls'), {
     onChange: (spec, binding) => {
@@ -195,7 +209,18 @@ function start(): void {
     });
   };
 
+  /** Draw the graph view from the stack. The sockets come from each layer's shader. */
+  const showGraph = (): void => {
+    graphView.setGraph(
+      buildGraph(stack, stack.selected?.id ?? null, (layer) => ({
+        name: compiles.get(layer.id)?.header.name ?? '',
+        sockets: parseSockets(layer.source),
+      })),
+    );
+  };
+
   const showStack = (): void => {
+    showGraph();
     stackPanel.setLayers(
       stack.layers.map(({ id, bypass, opacity, blend }) => ({
         id,
@@ -243,7 +268,7 @@ function start(): void {
   // The stack is kept in the browser as it changes, so a reload continues
   // where the last visit left off.
   const rememberSoon = debounce(() => {
-    rememberStack(stack.layers);
+    rememberStack(stack);
   }, REMEMBER_DELAY_MS);
 
   stack.subscribe((change) => {
@@ -261,7 +286,7 @@ function start(): void {
             codePanel.forgetLayer(id);
           }
         }
-        renderer.setStack(stack.layers);
+        renderer.setStack(stack.layers, stack.output);
         showStack();
         showSelected();
         break;
@@ -270,8 +295,11 @@ function start(): void {
         showSelected();
         break;
       case 'settings':
-        renderer.setStack(stack.layers);
+        renderer.setStack(stack.layers, stack.output);
         showStack();
+        break;
+      case 'layout':
+        showGraph();
         break;
       case 'values': {
         const layer = stack.layers.find((candidate) => candidate.id === change.id);
@@ -305,9 +333,9 @@ function start(): void {
 
   /** Replace the stack with one read from a file, if the file holds one. */
   const openStack = async (file: File): Promise<void> => {
-    const layers = await readStackFile(file);
-    if (layers) {
-      stack.load(layers);
+    const saved = await readStackFile(file);
+    if (saved) {
+      stack.load(saved);
       previewBar.setStatus('');
     } else {
       previewBar.setStatus(`${file.name} is not a PASS stack.`);
@@ -319,7 +347,7 @@ function start(): void {
     });
   };
   const saveStack = (): void => {
-    downloadStack(stack.layers);
+    downloadStack(stack);
   };
 
   // Shortcuts
@@ -343,6 +371,7 @@ function start(): void {
   const shortcuts: Shortcut[] = [
     { key: '[', group: 'Layout', description: 'Toggle left panel', run: shell.toggleLeft },
     { key: ']', group: 'Layout', description: 'Toggle right panel', run: shell.toggleRight },
+    { key: 'n', group: 'Layout', description: 'Toggle graph', run: shell.toggleGraph },
     {
       key: '.',
       modifier: true,

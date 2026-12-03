@@ -12,18 +12,22 @@ export interface Layout {
   overlay: boolean;
   /** The height of the library, the section at the bottom of the left panel. */
   libraryHeight: number;
+  /** Whether the graph view is shown under the preview. */
+  graphOpen: boolean;
+  graphHeight: number;
   /** Ids of the sections the user has folded away. */
   collapsed: string[];
 }
 
 /**
  * Size limits and starting sizes, in CSS pixels: the widths of the side
- * panels and the height of the library.
+ * panels and the heights of the library and the graph view.
  */
 export const PANEL_LIMITS = {
   left: { min: 200, max: 400, initial: 240 },
   right: { min: 280, max: 560, initial: 320 },
   library: { min: 112, max: 720, initial: 296 },
+  graph: { min: 160, max: 640, initial: 264 },
 } as const;
 
 const STORAGE_KEY = 'pass.layout';
@@ -38,6 +42,8 @@ function defaultLayout(): Layout {
     tab: 'controls',
     overlay: false,
     libraryHeight: PANEL_LIMITS.library.initial,
+    graphOpen: false,
+    graphHeight: PANEL_LIMITS.graph.initial,
     collapsed: [],
   };
 }
@@ -53,8 +59,18 @@ export function loadLayout(): Layout {
     return layout;
   }
 
-  const { leftWidth, rightWidth, leftOpen, rightOpen, tab, overlay, libraryHeight, collapsed } =
-    stored;
+  const {
+    leftWidth,
+    rightWidth,
+    leftOpen,
+    rightOpen,
+    tab,
+    overlay,
+    libraryHeight,
+    graphOpen,
+    graphHeight,
+    collapsed,
+  } = stored;
   if (typeof leftWidth === 'number') {
     layout.leftWidth = clamp(leftWidth, PANEL_LIMITS.left.min, PANEL_LIMITS.left.max);
   }
@@ -76,6 +92,12 @@ export function loadLayout(): Layout {
   }
   if (typeof libraryHeight === 'number') {
     layout.libraryHeight = clamp(libraryHeight, PANEL_LIMITS.library.min, PANEL_LIMITS.library.max);
+  }
+  if (typeof graphOpen === 'boolean') {
+    layout.graphOpen = graphOpen;
+  }
+  if (typeof graphHeight === 'number') {
+    layout.graphHeight = clamp(graphHeight, PANEL_LIMITS.graph.min, PANEL_LIMITS.graph.max);
   }
   if (Array.isArray(collapsed)) {
     layout.collapsed = collapsed.filter((id): id is string => typeof id === 'string');
