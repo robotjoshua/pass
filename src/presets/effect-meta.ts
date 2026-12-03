@@ -1,0 +1,51 @@
+import { isRecord } from './json-values';
+
+/** The library's categories, in the order the library lists them. */
+export const CATEGORIES = [
+  'Post',
+  'Distort',
+  'Generative',
+  'Transition',
+  'Particles',
+  'Stylize',
+  'Feedback',
+] as const;
+
+export type Category = (typeof CATEGORIES)[number];
+
+/** A named set of control values for one effect. */
+export interface Preset {
+  readonly name: string;
+  /** Only the values that differ from the shader's defaults, by uniform name. */
+  readonly values: Readonly<Record<string, unknown>>;
+}
+
+/** The part of an effect that is not GLSL: the contents of its `meta.json`. */
+export interface EffectMeta {
+  readonly category: Category;
+  readonly presets: readonly Preset[];
+}
+
+/**
+ * Check the contents of a `meta.json`. A file that is missing or malformed
+ * stops PASS from starting, with a message that names the effect, because an
+ * effect without a valid category cannot be placed in the library.
+ */
+export function parseEffectMeta(effectId: string, data: unknown): EffectMeta {
+  if (!isRecord(data)) {
+    throw new Error(`Effect "${effectId}" has no valid meta.json.`);
+  }
+  const category = CATEGORIES.find((candidate) => candidate === data.category);
+  if (!category) {
+    throw new Error(`Effect "${effectId}" has an unknown category in meta.json.`);
+  }
+
+  const presets: Preset[] = [];
+  const listed: unknown = data.presets;
+  for (const entry of Array.isArray(listed) ? (listed as unknown[]) : []) {
+    if (isRecord(entry) && typeof entry.name === 'string' && isRecord(entry.values)) {
+      presets.push({ name: entry.name, values: entry.values });
+    }
+  }
+  return { category, presets };
+}

@@ -48,6 +48,7 @@
   --size-control: 24px;
   --size-icon: 14px;
   --size-chevron: 12px;
+  --size-section-min: 112px;
 
   /* Shape */
   --radius-control: 4px;

@@ -6,6 +6,7 @@ import { EffectPass } from './effect-pass';
 import fitFragmentSource from './fit.frag?raw';
 import type { FrameInputs } from './frame-inputs';
 import fullscreenVertexSource from './fullscreen.vert?raw';
+import pointFragmentSource from './point.frag?raw';
 import type { Quality } from './prelude';
 import { RenderTarget } from './render-target';
 import { compileShader, linkProgram } from './shader-program';
@@ -55,6 +56,8 @@ interface SlotResources {
 interface GpuResources {
   readonly triangle: WebGLVertexArrayObject;
   readonly vertexShader: WebGLShader;
+  /** The fragment shader every particle effect is linked with. */
+  readonly pointShader: WebGLShader;
   readonly fit: FitProgram;
   readonly blend: BlendProgram;
   readonly black: WebGLTexture;
@@ -91,6 +94,8 @@ interface Step {
 export class Renderer {
   /** The blend pass's fragment shader, exactly as it is sent to the GPU. */
   static readonly blendSource: string = blendFragmentSource;
+  /** The fragment shader that draws each particle, exactly as it is sent to the GPU. */
+  static readonly pointSource: string = pointFragmentSource;
 
   private gpu: GpuResources;
   private readonly inputs: Record<InputSlot, MediaInput | null> = { a: null, b: null };
@@ -286,6 +291,7 @@ export class Renderer {
     gl.deleteProgram(gpu.fit.program);
     gl.deleteProgram(gpu.blend.program);
     gl.deleteShader(gpu.vertexShader);
+    gl.deleteShader(gpu.pointShader);
     gl.deleteVertexArray(gpu.triangle);
   }
 
@@ -301,6 +307,7 @@ export class Renderer {
   private environment(): PassEnvironment {
     return {
       vertexShader: this.gpu.vertexShader,
+      pointShader: this.gpu.pointShader,
       quality: this.quality,
       width: this.canvas.width,
       height: this.canvas.height,
@@ -445,11 +452,15 @@ function createGpuResources(
   if (!vertex.ok) {
     throw new Error(`The full-screen vertex shader failed to compile: ${vertex.log}`);
   }
-  const fit = linkProgram(gl, vertex.shader, fitFragmentSource);
+  const point = compileShader(gl, gl.FRAGMENT_SHADER, pointFragmentSource);
+  if (!point.ok) {
+    throw new Error(`The point shader failed to compile: ${point.log}`);
+  }
+  const fit = linkProgram(gl, gl.FRAGMENT_SHADER, fitFragmentSource, vertex.shader);
   if (!fit.ok) {
     throw new Error(`The fit shader failed to compile: ${fit.log}`);
   }
-  const blend = linkProgram(gl, vertex.shader, blendFragmentSource);
+  const blend = linkProgram(gl, gl.FRAGMENT_SHADER, blendFragmentSource, vertex.shader);
   if (!blend.ok) {
     throw new Error(`The blend shader failed to compile: ${blend.log}`);
   }
@@ -459,6 +470,7 @@ function createGpuResources(
     // array has no buffers attached. WebGL2 still needs one bound to draw.
     triangle: gl.createVertexArray(),
     vertexShader: vertex.shader,
+    pointShader: point.shader,
     fit: {
       program: fit.program,
       media: gl.getUniformLocation(fit.program, 'uMedia'),

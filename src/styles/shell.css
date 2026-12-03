@@ -63,8 +63,8 @@
 .panel--left .panel__body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-2) 0 var(--space-4);
+  padding-top: var(--space-2);
+  overflow: hidden;
 }
 
 /* Drag handle on the inner edge of a panel. The hit area is 4px wide; only a
@@ -89,14 +89,35 @@
   transition: background var(--duration-fast) var(--ease-out);
 }
 
-.panel--left .resizer,
-.panel--left .resizer::after {
+.panel--left > .resizer,
+.panel--left > .resizer::after {
   right: -1px;
 }
 
-.panel--right .resizer,
-.panel--right .resizer::after {
+.panel--right > .resizer,
+.panel--right > .resizer::after {
   left: -1px;
+}
+
+/* The same handle turned on its side, on the top edge of a section. */
+
+.resizer--row {
+  top: -1px;
+  right: 0;
+  bottom: auto;
+  left: 0;
+  width: auto;
+  height: var(--space-1);
+  cursor: row-resize;
+}
+
+.resizer--row::after {
+  top: 0;
+  right: 0;
+  bottom: auto;
+  left: 0;
+  width: auto;
+  height: 1px;
 }
 
 .resizer:hover::after,

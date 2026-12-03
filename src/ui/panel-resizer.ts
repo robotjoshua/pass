@@ -1,51 +1,61 @@
 import { el } from './dom';
 
 export interface ResizerOptions {
-  /** Which side of the app the panel sits on; it decides the drag direction. */
-  readonly side: 'left' | 'right';
+  /**
+   * The way the handle is dragged to make its panel larger. The left panel
+   * grows to the right, the right panel to the left, and a section at the
+   * bottom of a panel grows upward.
+   */
+  readonly grows: 'right' | 'left' | 'up';
+  /** Names what the handle resizes, for screen readers. */
+  readonly label: string;
   readonly min: number;
   readonly max: number;
   readonly initial: number;
-  readonly getWidth: () => number;
-  /** Called continuously while the width changes. */
-  readonly onResize: (width: number) => void;
-  /** Called once when the user finishes, so the new width can be saved. */
+  readonly getSize: () => number;
+  /** Called continuously while the size changes. */
+  readonly onResize: (size: number) => void;
+  /** Called once when the user finishes, so the new size can be saved. */
   readonly onCommit: () => void;
 }
 
-/** Width change for one press of an arrow key. */
+/** Size change for one press of an arrow key. */
 const KEY_STEP = 8;
 
 /**
- * A drag handle for the inner edge of a side panel. Drag to resize,
- * double-click to restore the default width, or use the arrow keys.
+ * A drag handle for the edge of a panel or section. Drag to resize,
+ * double-click to restore the default size, or use the arrow keys.
  */
 export function createResizer(options: ResizerOptions): HTMLElement {
+  const vertical = options.grows === 'up';
   const handle = el('div', {
-    class: 'resizer',
+    class: vertical ? 'resizer resizer--row' : 'resizer',
     attrs: {
       role: 'separator',
       tabindex: '0',
-      'aria-orientation': 'vertical',
-      'aria-label': `Resize ${options.side} panel`,
+      // A separator's orientation is that of its line, which is across the drag.
+      'aria-orientation': vertical ? 'horizontal' : 'vertical',
+      'aria-label': options.label,
     },
   });
 
-  // Dragging right widens the left panel and narrows the right one.
-  const direction = options.side === 'left' ? 1 : -1;
-  // Whole pixels only, so the panel edge always lands on the pixel grid.
-  const clamp = (width: number): number =>
-    Math.round(Math.min(options.max, Math.max(options.min, width)));
+  // Screen positions count rightward and downward, so growing to the left or
+  // upward means the size rises as the position falls.
+  const direction = options.grows === 'right' ? 1 : -1;
+  const position = (event: PointerEvent): number => (vertical ? event.clientY : event.clientX);
+  // Whole pixels only, so the edge always lands on the pixel grid.
+  const clamp = (size: number): number =>
+    Math.round(Math.min(options.max, Math.max(options.min, size)));
 
-  let startX = 0;
-  let startWidth = 0;
+  let startPosition = 0;
+  let startSize = 0;
 
   handle.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) {
       return;
     }
-    startX = event.clientX;
-    startWidth = options.getWidth();
+    startPosition = position(event);
+    startSize = options.getSize();
     handle.setPointerCapture(event.pointerId);
     handle.classList.add('is-dragging');
   });
@@ -54,7 +64,7 @@ export function createResizer(options: ResizerOptions): HTMLElement {
     if (!handle.hasPointerCapture(event.pointerId)) {
       return;
     }
-    options.onResize(clamp(startWidth + (event.clientX - startX) * direction));
+    options.onResize(clamp(startSize + (position(event) - startPosition) * direction));
   });
 
   const finish = (event: PointerEvent): void => {
@@ -73,12 +83,17 @@ export function createResizer(options: ResizerOptions): HTMLElement {
     options.onCommit();
   });
 
+  const [shrinkKey, growKey] = vertical
+    ? ['ArrowDown', 'ArrowUp']
+    : options.grows === 'right'
+      ? ['ArrowLeft', 'ArrowRight']
+      : ['ArrowRight', 'ArrowLeft'];
   handle.addEventListener('keydown', (event) => {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
+    if (event.key !== shrinkKey && event.key !== growKey) {
       return;
     }
-    const step = (event.key === 'ArrowRight' ? KEY_STEP : -KEY_STEP) * direction;
-    options.onResize(clamp(options.getWidth() + step));
+    const step = event.key === growKey ? KEY_STEP : -KEY_STEP;
+    options.onResize(clamp(options.getSize() + step));
     options.onCommit();
     event.preventDefault();
   });

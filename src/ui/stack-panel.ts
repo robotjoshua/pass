@@ -1,9 +1,8 @@
-import { Eye, EyeOff, GripVertical, Plus } from 'lucide';
+import { Eye, EyeOff, GripVertical } from 'lucide';
 import { createScrubber } from '../controls/scrubber';
-import type { Effect } from '../shaders/effects';
 import type { BlendMode } from '../stack/layer';
 import { BLEND_MODES } from '../stack/layer';
-import { el, icon, iconButton } from './dom';
+import { el, emptyState, icon, iconButton } from './dom';
 import { openMenu } from './menu';
 
 /** What one row of the stack list shows. */
@@ -16,9 +15,6 @@ export interface StackRow {
 }
 
 export interface StackPanelOptions {
-  /** The effects offered by the "Add effect" row. */
-  readonly effects: readonly Effect[];
-  readonly onAdd: (effect: Effect) => void;
   readonly onSelect: (id: string) => void;
   readonly onBypass: (id: string, bypass: boolean) => void;
   readonly onOpacity: (id: string, opacity: number) => void;
@@ -57,27 +53,9 @@ export function createStackPanel(container: HTMLElement, options: StackPanelOpti
     attrs: { role: 'listbox', 'aria-label': 'Effect stack' },
   });
 
-  const addRow = el(
-    'button',
-    {
-      class: 'row row--add',
-      attrs: { type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
-    },
-    [icon(Plus, 'small'), el('span', { text: 'Add effect' })],
-  );
-  addRow.addEventListener('click', () => {
-    openMenu(
-      addRow,
-      options.effects.map((effect) => ({
-        label: effect.name,
-        onSelect: () => {
-          options.onAdd(effect);
-        },
-      })),
-    );
-  });
+  const empty = emptyState('Add an effect from the library.');
 
-  container.append(list, addRow);
+  container.append(list, empty);
 
   function createRow(initial: StackRow): RowView {
     const { id } = initial;
@@ -239,6 +217,7 @@ export function createStackPanel(container: HTMLElement, options: StackPanelOpti
 
       // The page is only touched when rows were added, removed or reordered.
       // Rebuilding it on every change would interrupt a drag in progress.
+      empty.hidden = rows.length > 0;
       const next = rows.map((row) => row.id);
       if (next.length !== order.length || next.some((id, index) => id !== order[index])) {
         order = next;

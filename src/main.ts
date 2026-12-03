@@ -1,4 +1,4 @@
-import { Keyboard } from 'lucide';
+import { FolderOpen, Keyboard, Save } from 'lucide';
 import { createControlsPanel } from './controls/controls-panel';
 import { parseUniforms } from './controls/uniform-parser';
 import type { UniformSpec } from './controls/uniform-spec';
@@ -11,11 +11,18 @@ import { loadImageFromUrl, loadMediaFromFile, loadWebcam } from './media/load-me
 import { MediaInputs } from './media/media-inputs';
 import { watchPointer } from './media/pointer';
 import { SAMPLES } from './media/samples';
+import {
+  STACK_FILE_TYPES,
+  downloadStack,
+  isStackFile,
+  readStackFile,
+  recallStack,
+  rememberStack,
+} from './presets/stack-storage';
 import type { FrameInputs } from './renderer/frame-inputs';
-import { countPreludeLines } from './renderer/prelude';
 import { startRenderLoop } from './renderer/render-loop';
 import { Renderer } from './renderer/renderer';
-import { EFFECTS, STARTER } from './shaders/effects';
+import { EFFECTS, FIRST_EFFECT_ID, findEffect } from './shaders/effects';
 import type { ShaderHeader } from './shaders/shader-header';
 import { parseShaderHeader } from './shaders/shader-header';
 import type { Layer } from './stack/layer';
@@ -23,23 +30,30 @@ import { createStack } from './stack/stack';
 import { createShell } from './ui/app-shell';
 import { createCodePanel } from './ui/code-panel';
 import { emptyState, iconButton } from './ui/dom';
+import { chooseFile } from './ui/file-picker';
 import { renderInfoPanel } from './ui/info-panel';
 import { createInputPanel } from './ui/input-panel';
 import type { RightTab } from './ui/layout-store';
+import { createLibraryPanel } from './ui/library-panel';
 import { createPreviewBar } from './ui/preview-bar';
 import { createShortcutSheet } from './ui/shortcut-sheet';
 import type { Shortcut } from './ui/shortcuts';
-import { installShortcuts } from './ui/shortcuts';
+import { formatModifier, installShortcuts } from './ui/shortcuts';
 import { createStackPanel } from './ui/stack-panel';
 import { installTooltips } from './ui/tooltip';
 
 /** How long typing must pause before the shader is recompiled. */
 const COMPILE_DELAY_MS = 300;
 
+/** How long the stack must be left alone before it is saved in the browser. */
+const REMEMBER_DELAY_MS = 500;
+
 /** What the last compile of a layer produced. */
 interface LayerCompile {
   /** The exact text sent to the GPU. */
   readonly compiled: string;
+  /** The lines of that text PASS added, counted from 1. */
+  readonly addedLines: readonly number[];
   readonly errors: readonly ShaderError[];
   /** The controls and description of the last version that compiled. */
   readonly specs: readonly UniformSpec[];
@@ -103,11 +117,7 @@ function start(): void {
       void inputs.load(slot, loadWebcam());
     },
   });
-  const stackPanel = createStackPanel(shell.addSection('stack', 'Stack').body, {
-    effects: EFFECTS,
-    onAdd: (effect) => {
-      stack.add(effect.source);
-    },
+  const stackPanel = createStackPanel(shell.addSection('stack', 'Stack', 'fill').body, {
     onSelect: stack.select,
     onBypass: stack.setBypass,
     onOpacity: stack.setOpacity,
@@ -116,23 +126,38 @@ function start(): void {
     onDuplicate: stack.duplicate,
     onRemove: stack.remove,
   });
-  shell.addSection('library', 'Library').body.append(emptyState('No effects yet.'));
+  createLibraryPanel(shell.addSection('library', 'Library', 'sized').body, {
+    effects: EFFECTS,
+    onAdd: (effect) => {
+      stack.add(effect.id, effect.source);
+    },
+  });
 
   // Right panel
-  const controlsPanel = createControlsPanel(shell.tabs.panel('controls'), (spec, binding) => {
-    const layer = stack.selected;
-    if (!layer) {
-      return;
-    }
-    // Only values moved away from their defaults are stored. Everything else
-    // follows the `default=` written in the shader.
-    stack.setValue(layer.id, spec.name, isDefault(spec, binding) ? null : binding);
-    renderer.setUniform(layer.id, binding);
+  const controlsPanel = createControlsPanel(shell.tabs.panel('controls'), {
+    onChange: (spec, binding) => {
+      const layer = stack.selected;
+      if (!layer) {
+        return;
+      }
+      // Only values moved away from their defaults are stored. Everything
+      // else follows the `default=` written in the shader.
+      stack.setValue(layer.id, spec.name, isDefault(spec, binding) ? null : binding);
+      renderer.setUniform(layer.id, binding);
+      rememberSoon();
+    },
+    onPreset: (values) => {
+      const layer = stack.selected;
+      if (layer) {
+        stack.setValues(layer.id, values);
+      }
+    },
   });
   const codePanel = createCodePanel({
     container: shell.tabs.panel('code'),
     stage: shell.stage,
     blendSource: Renderer.blendSource,
+    pointSource: Renderer.pointSource,
     overlay: shell.overlay,
     onChange: (source) => {
       const layer = stack.selected;
@@ -163,6 +188,7 @@ function start(): void {
     }
     compiles.set(layer.id, {
       compiled: result.compiled,
+      addedLines: result.addedLines,
       errors: result.ok ? [] : parseShaderErrors(result.log),
       specs,
       header,
@@ -192,9 +218,14 @@ function start(): void {
       shell.tabs.panel('info').replaceChildren(emptyState('Add an effect to the stack.'));
       return;
     }
-    codePanel.setCompiled(compile.compiled, countPreludeLines('high'));
+    codePanel.setCompiled(compile.compiled, compile.addedLines);
     codePanel.setErrors(compile.errors);
-    controlsPanel.render(layer.id, compile.specs, resolveBindings(compile.specs, layer.values));
+    controlsPanel.render(
+      layer.id,
+      compile.specs,
+      resolveBindings(compile.specs, layer.values),
+      findEffect(layer.effectId)?.presets ?? [],
+    );
     renderInfoPanel(shell.tabs.panel('info'), compile.header);
   };
 
@@ -209,7 +240,14 @@ function start(): void {
     showSelected();
   }, COMPILE_DELAY_MS);
 
+  // The stack is kept in the browser as it changes, so a reload continues
+  // where the last visit left off.
+  const rememberSoon = debounce(() => {
+    rememberStack(stack.layers);
+  }, REMEMBER_DELAY_MS);
+
   stack.subscribe((change) => {
+    rememberSoon();
     switch (change.kind) {
       case 'layers':
         for (const layer of stack.layers) {
@@ -235,13 +273,54 @@ function start(): void {
         renderer.setStack(stack.layers);
         showStack();
         break;
+      case 'values': {
+        const layer = stack.layers.find((candidate) => candidate.id === change.id);
+        const specs = compiles.get(change.id)?.specs;
+        if (layer && specs) {
+          renderer.setUniforms(layer.id, resolveBindings(specs, layer.values));
+        }
+        if (change.id === stack.selected?.id) {
+          // Emptying the tab first makes it build its controls again, this
+          // time from the new values.
+          controlsPanel.clear();
+          showSelected();
+        }
+        break;
+      }
       case 'source':
         edited.add(change.id);
         compileEdited();
         break;
     }
   });
-  stack.add(STARTER.source);
+
+  // Start from the last visit's stack, or from one effect on a first visit.
+  const recalled = recallStack();
+  const firstEffect = findEffect(FIRST_EFFECT_ID);
+  if (recalled) {
+    stack.load(recalled);
+  } else if (firstEffect) {
+    stack.add(firstEffect.id, firstEffect.source);
+  }
+
+  /** Replace the stack with one read from a file, if the file holds one. */
+  const openStack = async (file: File): Promise<void> => {
+    const layers = await readStackFile(file);
+    if (layers) {
+      stack.load(layers);
+      previewBar.setStatus('');
+    } else {
+      previewBar.setStatus(`${file.name} is not a PASS stack.`);
+    }
+  };
+  const chooseStack = (): void => {
+    chooseFile(STACK_FILE_TYPES, (file) => {
+      void openStack(file);
+    });
+  };
+  const saveStack = (): void => {
+    downloadStack(stack.layers);
+  };
 
   // Shortcuts
   const showTab =
@@ -293,12 +372,22 @@ function start(): void {
     },
     { key: 'x', group: 'Selected layer', description: 'Delete', run: removeSelected },
     { key: 'Delete', group: 'Selected layer', description: 'Delete', run: removeSelected },
+    { key: 'o', modifier: true, group: 'Stack', description: 'Open stack', run: chooseStack },
+    { key: 's', modifier: true, group: 'Stack', description: 'Save stack', run: saveStack },
   ];
   const sheet = createShortcutSheet(shortcuts);
   // Added after the sheet exists, because this shortcut opens the sheet itself.
   shortcuts.push({ key: '?', group: 'Help', description: 'Keyboard shortcuts', run: sheet.open });
   installShortcuts(shortcuts);
+  const modifier = formatModifier();
   shell.actions.prepend(
+    iconButton({
+      icon: FolderOpen,
+      label: 'Open stack',
+      shortcut: `${modifier}+O`,
+      onClick: chooseStack,
+    }),
+    iconButton({ icon: Save, label: 'Save stack', shortcut: `${modifier}+S`, onClick: saveStack }),
     iconButton({ icon: Keyboard, label: 'Keyboard shortcuts', shortcut: '?', onClick: sheet.open }),
   );
 
@@ -327,8 +416,13 @@ function start(): void {
     frame.mouseY = y;
   });
 
+  // A dropped stack file is opened; any other file becomes input A.
   watchFileDrops(shell.stage, (file) => {
-    void inputs.load('a', loadMediaFromFile(file));
+    if (isStackFile(file)) {
+      void openStack(file);
+    } else {
+      void inputs.load('a', loadMediaFromFile(file));
+    }
   });
 
   startRenderLoop((seconds) => {

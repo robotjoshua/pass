@@ -1,7 +1,9 @@
+import type { Preset } from '../presets/effect-meta';
 import type { UniformBinding } from '../renderer/uniforms';
 import { el, emptyState } from '../ui/dom';
 import { createSection } from '../ui/section';
 import { createColorSwatch } from './color-swatch';
+import { createPresetMenu } from './preset-menu';
 import { createSlider } from './slider';
 import { createStepper } from './stepper';
 import { createToggle } from './toggle';
@@ -9,16 +11,29 @@ import type { UniformSpec } from './uniform-spec';
 
 export interface ControlsPanel {
   /**
-   * Show one control per uniform of a layer, starting from the given values.
-   * Calling it again for the same layer with the same uniforms changes
-   * nothing, so controls keep their focus while the shader is being edited.
+   * Show one control per uniform of a layer, starting from the given values,
+   * under a menu of the effect's presets. Calling it again for the same layer
+   * with the same uniforms changes nothing, so controls keep their focus
+   * while the shader is being edited.
    */
-  render(layerId: string, specs: readonly UniformSpec[], bindings: readonly UniformBinding[]): void;
+  render(
+    layerId: string,
+    specs: readonly UniformSpec[],
+    bindings: readonly UniformBinding[],
+    presets: readonly Preset[],
+  ): void;
   /** Show that there is no layer to control. */
   clear(): void;
 }
 
 type ChangeHandler = (spec: UniformSpec, binding: UniformBinding) => void;
+
+export interface ControlsPanelOptions {
+  /** A control was moved. */
+  readonly onChange: ChangeHandler;
+  /** A preset was chosen: these values replace everything the user had set. */
+  readonly onPreset: (values: ReadonlyMap<string, UniformBinding>) => void;
+}
 
 /**
  * The Controls tab: a control for each of the effect's own uniforms, built
@@ -26,7 +41,7 @@ type ChangeHandler = (spec: UniformSpec, binding: UniformBinding) => void;
  */
 export function createControlsPanel(
   container: HTMLElement,
-  onChange: ChangeHandler,
+  options: ControlsPanelOptions,
 ): ControlsPanel {
   // Remembered by group name, so a folded group stays folded when the
   // controls are rebuilt after an edit.
@@ -38,7 +53,7 @@ export function createControlsPanel(
       shown = '';
       container.replaceChildren(emptyState('Add an effect to the stack.'));
     },
-    render: (layerId, specs, bindings) => {
+    render: (layerId, specs, bindings, presets) => {
       const visible = specs.filter((spec) => !spec.hidden);
       const next = layerId + JSON.stringify(visible);
       if (next === shown) {
@@ -52,6 +67,15 @@ export function createControlsPanel(
       }
 
       const values = new Map(bindings.map((binding) => [binding.name, binding]));
+      const presetMenu = createPresetMenu({ specs, presets, onPick: options.onPreset });
+      presetMenu.setValues(bindings);
+      // Every change is noted here first, so the preset menu can say whether
+      // the controls still match a preset.
+      const onChange: ChangeHandler = (spec, binding) => {
+        values.set(spec.name, binding);
+        presetMenu.setValues(specs.flatMap((each) => values.get(each.name) ?? []));
+        options.onChange(spec, binding);
+      };
       // Groups appear in the order the shader first mentions them. Uniforms
       // without a group share the unnamed one.
       const groups = new Map<string, HTMLElement[]>();
@@ -62,10 +86,9 @@ export function createControlsPanel(
       }
 
       container.replaceChildren(
-        el(
-          'div',
-          { class: 'controls' },
-          [...groups].map(([group, controls]) => {
+        el('div', { class: 'controls' }, [
+          el('div', { class: 'controls__group' }, [presetMenu.element]),
+          ...[...groups].map(([group, controls]) => {
             if (group === '') {
               return el('div', { class: 'controls__group' }, controls);
             }
@@ -84,7 +107,7 @@ export function createControlsPanel(
             section.body.append(...controls);
             return section.element;
           }),
-        ),
+        ]),
       );
     },
   };

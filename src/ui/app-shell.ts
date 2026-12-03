@@ -3,7 +3,7 @@ import { el, iconButton } from './dom';
 import type { Layout, RightTab } from './layout-store';
 import { PANEL_LIMITS, loadLayout, saveLayout } from './layout-store';
 import { createResizer } from './panel-resizer';
-import type { Section } from './section';
+import type { Section, SectionSizing } from './section';
 import { createSection } from './section';
 import type { Tabs } from './tabs';
 import { createTabs } from './tabs';
@@ -23,8 +23,11 @@ export interface Shell {
   readonly overlay: boolean;
   /** Remember whether the editor is over the preview. */
   readonly setOverlay: (overlay: boolean) => void;
-  /** Add a collapsible section to the left panel. */
-  addSection(id: string, title: string): Section;
+  /**
+   * Add a collapsible section to the left panel. A `sized` section gets a
+   * handle on its top edge for dragging it taller or shorter.
+   */
+  addSection(id: string, title: string, sizing?: SectionSizing): Section;
   readonly toggleLeft: () => void;
   readonly toggleRight: () => void;
 }
@@ -93,6 +96,7 @@ export function createShell(root: HTMLElement): Shell {
   function apply(): void {
     root.style.setProperty('--left-width', layout.leftOpen ? `${layout.leftWidth}px` : '0px');
     root.style.setProperty('--right-width', layout.rightOpen ? `${layout.rightWidth}px` : '0px');
+    root.style.setProperty('--library-height', `${layout.libraryHeight}px`);
     leftPanel.hidden = !layout.leftOpen;
     rightPanel.hidden = !layout.rightOpen;
     leftToggle.setAttribute('aria-pressed', String(layout.leftOpen));
@@ -102,9 +106,10 @@ export function createShell(root: HTMLElement): Shell {
   leftPanel.append(
     leftBody,
     createResizer({
-      side: 'left',
+      grows: 'right',
+      label: 'Resize left panel',
       ...PANEL_LIMITS.left,
-      getWidth: () => layout.leftWidth,
+      getSize: () => layout.leftWidth,
       onResize: (width) => {
         layout.leftWidth = width;
         apply();
@@ -118,9 +123,10 @@ export function createShell(root: HTMLElement): Shell {
     tabs.list,
     ...tabs.panels,
     createResizer({
-      side: 'right',
+      grows: 'left',
+      label: 'Resize right panel',
       ...PANEL_LIMITS.right,
-      getWidth: () => layout.rightWidth,
+      getSize: () => layout.rightWidth,
       onResize: (width) => {
         layout.rightWidth = width;
         apply();
@@ -153,7 +159,7 @@ export function createShell(root: HTMLElement): Shell {
       layout.overlay = overlay;
       saveLayout(layout);
     },
-    addSection: (id, title) => {
+    addSection: (id, title, sizing = 'content') => {
       const section = createSection({
         title,
         collapsed: layout.collapsed.includes(id),
@@ -165,6 +171,24 @@ export function createShell(root: HTMLElement): Shell {
           saveLayout(layout);
         },
       });
+      section.element.classList.add(`section--${sizing}`);
+      if (sizing === 'sized') {
+        section.element.prepend(
+          createResizer({
+            grows: 'up',
+            label: `Resize ${title.toLowerCase()}`,
+            ...PANEL_LIMITS.library,
+            getSize: () => layout.libraryHeight,
+            onResize: (height) => {
+              layout.libraryHeight = height;
+              apply();
+            },
+            onCommit: () => {
+              saveLayout(layout);
+            },
+          }),
+        );
+      }
       leftBody.append(section.element);
       return section;
     },

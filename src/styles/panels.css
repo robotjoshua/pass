@@ -24,6 +24,55 @@
   transform: rotate(-90deg);
 }
 
+/* Left panel sections: the input on top, then the stack, then the library */
+
+.panel--left .section {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-height: 0;
+  padding-bottom: var(--space-2);
+}
+
+.panel--left .section__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* The stack takes the height the other sections leave. */
+.panel--left .section--fill {
+  flex: 1 1 0;
+  min-height: var(--size-section-min);
+}
+
+/* The library has a height of its own, set by dragging its top edge, and a
+   hairline because it is a separate region of the panel. It gives way before
+   the stack is squeezed below its minimum. */
+.panel--left .section--sized {
+  position: relative;
+  flex: 0 1 var(--library-height);
+  min-height: var(--size-section-min);
+  padding: var(--space-2) 0 0;
+  border-top: 1px solid var(--color-border);
+}
+
+/* A folded section is only its header, wherever it sits. */
+.section:has(> .section__body[hidden]) {
+  flex: none;
+  min-height: 0;
+}
+
+/* With the stack folded away, the library takes the height instead. */
+.section--fill:has(> .section__body[hidden]) ~ .section--sized:not(:has(> .section__body[hidden])) {
+  flex: 1 1 0;
+}
+
+/* A folded library has no height to drag. */
+.section:has(> .section__body[hidden]) > .resizer {
+  display: none;
+}
+
 /* Row in a list */
 
 .row {
@@ -144,12 +193,33 @@
   pointer-events: none;
 }
 
-.row--add {
-  color: var(--color-text-muted);
+/* Library: effect rows under category headings */
+
+.library {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
 }
 
-.row--add:hover {
-  color: var(--color-text);
+/* A category heading sits on the same left edge as the rows beneath it. */
+.library__category {
+  display: flex;
+  align-items: center;
+  height: var(--size-control);
+  padding: 0 var(--space-3) 0 var(--space-6);
+  color: var(--color-text-faint);
+}
+
+/* The plus sign says what a click will do, and shows only on the row in use. */
+.library__add {
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.row:hover .library__add,
+.row:focus-visible .library__add {
+  opacity: 1;
 }
 
 /* One-line message for a section or tab with nothing in it */

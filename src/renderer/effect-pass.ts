@@ -1,6 +1,6 @@
 import type { FrameInputs } from './frame-inputs';
 import type { BuiltinUniform, Quality } from './prelude';
-import { assembleFragmentSource } from './prelude';
+import { assembleSource } from './prelude';
 import { RenderTarget } from './render-target';
 import { linkProgram } from './shader-program';
 import type { BoundUniform, UniformBinding } from './uniforms';
@@ -8,16 +8,24 @@ import { applyUniform, storeValue } from './uniforms';
 
 /**
  * The outcome of compiling an effect. `compiled` is the exact text that was
- * sent to the GPU, prelude included, whether or not it compiled.
+ * sent to the GPU, whether or not it compiled, and `addedLines` are the lines
+ * of it that PASS added, counted from 1.
  */
 export type ShaderResult =
-  | { readonly ok: true; readonly compiled: string }
-  | { readonly ok: false; readonly compiled: string; readonly log: string };
+  | { readonly ok: true; readonly compiled: string; readonly addedLines: readonly number[] }
+  | {
+      readonly ok: false;
+      readonly compiled: string;
+      readonly addedLines: readonly number[];
+      readonly log: string;
+    };
 
 /** What every pass shares with the others and needs in order to compile. */
 export interface PassEnvironment {
-  /** The full-screen triangle's vertex shader, linked into every program. */
+  /** The full-screen triangle's vertex shader, linked into every ordinary effect. */
   readonly vertexShader: WebGLShader;
+  /** The soft-dot fragment shader, linked into every particle effect. */
+  readonly pointShader: WebGLShader;
   readonly quality: Quality;
   /** The frame size in real pixels. */
   readonly width: number;
@@ -33,6 +41,11 @@ const UNIT_FEEDBACK = 2;
 interface EffectProgram {
   readonly program: WebGLProgram;
   readonly uniforms: Readonly<Record<BuiltinUniform, WebGLUniformLocation | null>>;
+  /**
+   * How many points a particle effect draws, or null for an ordinary effect
+   * that fills the frame with one triangle.
+   */
+  readonly particleCount: number | null;
 }
 
 /**
@@ -79,24 +92,37 @@ export class EffectPass {
    */
   compile(source: string, environment: PassEnvironment): ShaderResult {
     const { gl } = this;
-    const compiled = assembleFragmentSource(source, environment.quality);
-    const linked = linkProgram(gl, environment.vertexShader, compiled);
+    const {
+      text: compiled,
+      addedLines,
+      particleCount,
+    } = assembleSource(source, environment.quality);
+    // An ordinary effect is a fragment shader on PASS's full-screen triangle.
+    // A particle effect is a vertex shader feeding PASS's soft-dot shader.
+    const linked =
+      particleCount === null
+        ? linkProgram(gl, gl.FRAGMENT_SHADER, compiled, environment.vertexShader)
+        : linkProgram(gl, gl.VERTEX_SHADER, compiled, environment.pointShader);
     if (!linked.ok) {
-      return { ok: false, compiled, log: linked.log };
+      return { ok: false, compiled, addedLines, log: linked.log };
     }
 
     if (this.effect) {
       gl.deleteProgram(this.effect.program);
     }
-    this.effect = { program: linked.program, uniforms: lookUpBuiltins(gl, linked.program) };
+    this.effect = {
+      program: linked.program,
+      uniforms: lookUpBuiltins(gl, linked.program),
+      particleCount,
+    };
     this.source = source;
     this.usesInputB = /\buInputB\b/.test(source);
     // A new program has new uniform locations, so the old ones are stale.
     this.resolveUniforms();
 
     // Feedback textures cost memory, so a pass has them only while its shader
-    // mentions `uFeedback`.
-    const wantsFeedback = /\buFeedback\b/.test(source);
+    // mentions `uFeedback`. Particle effects have no feedback.
+    const wantsFeedback = particleCount === null && /\buFeedback\b/.test(source);
     if (wantsFeedback && !this.feedback) {
       this.feedback = {
         previous: new RenderTarget(gl, environment.width, environment.height),
@@ -107,7 +133,7 @@ export class EffectPass {
       this.feedback.next.dispose();
       this.feedback = null;
     }
-    return { ok: true, compiled };
+    return { ok: true, compiled, addedLines };
   }
 
   /**
@@ -193,7 +219,21 @@ export class EffectPass {
       applyUniform(gl, uniform);
     }
 
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (effect.particleCount === null) {
+      // One triangle that covers the frame, so the shader runs for every pixel.
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    } else {
+      // Particles start from black and add their light to it, so where two
+      // overlap they get brighter. The layer's blend mode decides how the
+      // result sits over the picture beneath.
+      gl.uniform1i(effect.uniforms.uParticleCount, effect.particleCount);
+      gl.clearColor(0, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      gl.drawArrays(gl.POINTS, 0, effect.particleCount);
+      gl.disable(gl.BLEND);
+    }
 
     if (feedback) {
       // What was just drawn is "last frame" for the next one.
@@ -254,5 +294,6 @@ function lookUpBuiltins(
     uTime: locate('uTime'),
     uMouse: locate('uMouse'),
     uProgress: locate('uProgress'),
+    uParticleCount: locate('uParticleCount'),
   };
 }

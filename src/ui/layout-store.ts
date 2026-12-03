@@ -10,14 +10,20 @@ export interface Layout {
   tab: RightTab;
   /** Whether the editor sits over the preview. */
   overlay: boolean;
+  /** The height of the library, the section at the bottom of the left panel. */
+  libraryHeight: number;
   /** Ids of the sections the user has folded away. */
   collapsed: string[];
 }
 
-/** Width limits and starting widths of the side panels, in CSS pixels. */
+/**
+ * Size limits and starting sizes, in CSS pixels: the widths of the side
+ * panels and the height of the library.
+ */
 export const PANEL_LIMITS = {
   left: { min: 200, max: 400, initial: 240 },
   right: { min: 280, max: 560, initial: 320 },
+  library: { min: 112, max: 720, initial: 296 },
 } as const;
 
 const STORAGE_KEY = 'pass.layout';
@@ -31,6 +37,7 @@ function defaultLayout(): Layout {
     rightOpen: true,
     tab: 'controls',
     overlay: false,
+    libraryHeight: PANEL_LIMITS.library.initial,
     collapsed: [],
   };
 }
@@ -46,7 +53,8 @@ export function loadLayout(): Layout {
     return layout;
   }
 
-  const { leftWidth, rightWidth, leftOpen, rightOpen, tab, overlay, collapsed } = stored;
+  const { leftWidth, rightWidth, leftOpen, rightOpen, tab, overlay, libraryHeight, collapsed } =
+    stored;
   if (typeof leftWidth === 'number') {
     layout.leftWidth = clamp(leftWidth, PANEL_LIMITS.left.min, PANEL_LIMITS.left.max);
   }
@@ -65,6 +73,9 @@ export function loadLayout(): Layout {
   }
   if (typeof overlay === 'boolean') {
     layout.overlay = overlay;
+  }
+  if (typeof libraryHeight === 'number') {
+    layout.libraryHeight = clamp(libraryHeight, PANEL_LIMITS.library.min, PANEL_LIMITS.library.max);
   }
   if (Array.isArray(collapsed)) {
     layout.collapsed = collapsed.filter((id): id is string => typeof id === 'string');

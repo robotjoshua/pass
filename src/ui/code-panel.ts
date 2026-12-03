@@ -13,6 +13,8 @@ export interface CodePanelOptions {
   readonly stage: HTMLElement;
   /** The blend pass's shader, exactly as PASS sends it to the GPU. */
   readonly blendSource: string;
+  /** The shader that draws each particle, exactly as PASS sends it to the GPU. */
+  readonly pointSource: string;
   /** Whether the editor starts over the preview. */
   readonly overlay: boolean;
   /** The source of the layer being shown was edited. */
@@ -28,20 +30,20 @@ export interface CodePanel {
   showLayer(layer: { readonly id: string; readonly source: string } | null): void;
   /** Drop what is remembered about a layer that has been deleted. */
   forgetLayer(id: string): void;
-  /** Show the exact text sent to the GPU; the first lines are PASS's prelude. */
-  setCompiled(compiled: string, injectedLines: number): void;
+  /** Show the exact text sent to the GPU, and which of its lines PASS added. */
+  setCompiled(compiled: string, addedLines: readonly number[]): void;
   /** Show compile errors, or clear them with an empty list. */
   setErrors(errors: readonly ShaderError[]): void;
   /** Move the editor between the Code tab and the preview. */
   readonly toggleOverlay: () => void;
 }
 
-type CodeView = 'source' | 'compiled' | 'blend';
+type CodeView = 'source' | 'compiled' | 'blend' | 'point';
 
 /**
  * The Code tab: the selected layer's editable source, the read-only Compiled
- * view, the blend pass, and the list of compile errors. In overlay mode the
- * editor and its errors sit over the preview instead.
+ * view, PASS's own blend and point shaders, and the list of compile errors.
+ * In overlay mode the editor and its errors sit over the preview instead.
  */
 export function createCodePanel(options: CodePanelOptions): CodePanel {
   let overlay = options.overlay;
@@ -64,17 +66,24 @@ export function createCodePanel(options: CodePanelOptions): CodePanel {
     compiled.element,
   ]);
 
-  // The blend pass is PASS's own shader from first line to last, so every
-  // line is shaded as added by PASS.
-  const blend = createCompiledView();
-  blend.setCompiled(options.blendSource, options.blendSource.split('\n').length);
-  const blendPane = el('div', { class: 'code__workspace' }, [
-    el('p', {
-      class: 'code__note',
-      text: 'This pass lays a layer over the picture beneath it. It runs after the effect when opacity is below 100% or the blend mode is not Normal.',
-    }),
-    blend.element,
-  ]);
+  /** A read-only pane for one of PASS's own shaders, with a line on when it runs. */
+  const internalPane = (source: string, note: string): HTMLElement => {
+    const shader = createCompiledView();
+    // Nothing in it is the author's, so no line is singled out as added.
+    shader.setCompiled(source, []);
+    return el('div', { class: 'code__workspace' }, [
+      el('p', { class: 'code__note', text: note }),
+      shader.element,
+    ]);
+  };
+  const blendPane = internalPane(
+    options.blendSource,
+    'PASS runs this after an effect when the layer has an opacity below 100% or a blend mode other than Normal.',
+  );
+  const pointPane = internalPane(
+    options.pointSource,
+    'PASS runs this for every particle. A particle effect is a vertex shader that places the points.',
+  );
 
   const emptyNote = emptyState('Add an effect to the stack.');
   const overlayNote = emptyState('The editor is over the preview.');
@@ -100,6 +109,7 @@ export function createCodePanel(options: CodePanelOptions): CodePanel {
             { id: 'source', label: 'Source' },
             { id: 'compiled', label: 'Compiled' },
             { id: 'blend', label: 'Blend' },
+            { id: 'point', label: 'Point' },
           ],
           value: view,
           onChange: (next) => {
@@ -124,6 +134,8 @@ export function createCodePanel(options: CodePanelOptions): CodePanel {
 
     if (view === 'blend') {
       body.replaceChildren(blendPane);
+    } else if (view === 'point') {
+      body.replaceChildren(pointPane);
     } else if (!hasLayer) {
       body.replaceChildren(emptyNote);
     } else if (view === 'compiled') {
@@ -155,8 +167,8 @@ export function createCodePanel(options: CodePanelOptions): CodePanel {
     forgetLayer: (id) => {
       editor.close(id);
     },
-    setCompiled: (text, injectedLines) => {
-      compiled.setCompiled(text, injectedLines);
+    setCompiled: (text, addedLines) => {
+      compiled.setCompiled(text, addedLines);
     },
     setErrors: (errors) => {
       editor.setErrors(errors);

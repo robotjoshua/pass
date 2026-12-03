@@ -6,29 +6,29 @@ import { glslAppearance } from './editor-theme';
 export interface CompiledView {
   readonly element: HTMLElement;
   /**
-   * Show the text that was sent to the GPU. The first `injectedLines` lines
-   * are shaded to show they were added by PASS.
+   * Show the text that was sent to the GPU. `addedLines`, counted from 1, are
+   * shaded to show they were added by PASS.
    */
-  setCompiled(compiled: string, injectedLines: number): void;
+  setCompiled(compiled: string, addedLines: readonly number[]): void;
 }
 
 const injectedLine = Decoration.line({ class: 'cm-injected-line' });
 
-/** Shade the first `count` lines of the document. */
-function shadeInjectedLines(count: number): Extension {
-  return EditorView.decorations.compute([], (state) => {
-    const lines = Math.min(count, state.doc.lines);
-    return Decoration.set(
-      Array.from({ length: lines }, (_, index) =>
-        injectedLine.range(state.doc.line(index + 1).from),
-      ),
-    );
-  });
+/** Shade the given lines of the document. */
+function shadeInjectedLines(lines: readonly number[]): Extension {
+  return EditorView.decorations.compute([], (state) =>
+    Decoration.set(
+      lines
+        .filter((line) => line >= 1 && line <= state.doc.lines)
+        .map((line) => injectedLine.range(state.doc.line(line).from)),
+      true,
+    ),
+  );
 }
 
 /**
- * A read-only view of exactly what PASS sends to the GPU: the prelude followed
- * by the author's source, with nothing else added or changed.
+ * A read-only view of exactly what PASS sends to the GPU: the prelude, the
+ * author's source and any included helpers, with nothing else added or changed.
  */
 export function createCompiledView(): CompiledView {
   const element = document.createElement('div');
@@ -37,7 +37,7 @@ export function createCompiledView(): CompiledView {
 
   return {
     element,
-    setCompiled: (compiled, injectedLines) => {
+    setCompiled: (compiled, addedLines) => {
       view.setState(
         EditorState.create({
           doc: compiled,
@@ -48,7 +48,7 @@ export function createCompiledView(): CompiledView {
             EditorView.editable.of(false),
             glslAppearance(),
             EditorView.contentAttributes.of({ 'aria-label': 'Compiled shader' }),
-            shadeInjectedLines(injectedLines),
+            shadeInjectedLines(addedLines),
           ],
         }),
       );

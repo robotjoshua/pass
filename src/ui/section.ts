@@ -7,6 +7,13 @@ export interface SectionOptions {
   readonly onToggle: (collapsed: boolean) => void;
 }
 
+/**
+ * How tall a section is. `content` is as tall as what it holds. `fill` takes
+ * the height its neighbours leave and scrolls inside it. `sized` has a height
+ * of its own, which the user sets, and scrolls inside it too.
+ */
+export type SectionSizing = 'content' | 'fill' | 'sized';
+
 export interface Section {
   readonly element: HTMLElement;
   /** Where the section's content goes. */

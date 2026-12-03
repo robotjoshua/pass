@@ -1,5 +1,6 @@
+import type { Category, Preset } from '../presets/effect-meta';
+import { parseEffectMeta } from '../presets/effect-meta';
 import { parseShaderHeader } from './shader-header';
-import starterSource from './starter.frag?raw';
 
 /** An effect that can be added to the stack. */
 export interface Effect {
@@ -7,28 +8,45 @@ export interface Effect {
   readonly id: string;
   /** The display name, from the `@name` tag in the shader's header. */
   readonly name: string;
+  /** Where the library lists it. */
+  readonly category: Category;
   readonly source: string;
+  /** Named sets of control values that ship with the effect. */
+  readonly presets: readonly Preset[];
 }
 
-// Every effect folder holds a `shader.frag`. Vite finds them at build time and
-// inlines each file's text, so adding an effect is adding a folder.
-const sources = import.meta.glob<string>('./presets/*/shader.frag', {
+// Every effect folder holds one shader and a `meta.json`. The shader is a
+// `shader.frag` for an ordinary effect or a `shader.vert` for a particle
+// effect. Vite finds them at build time and inlines their contents, so adding
+// an effect is adding a folder.
+const sources = import.meta.glob<string>('./presets/*/shader.{frag,vert}', {
   query: '?raw',
   import: 'default',
   eager: true,
 });
+const metas = import.meta.glob<unknown>('./presets/*/meta.json', {
+  import: 'default',
+  eager: true,
+});
 
-function describeEffect(id: string, source: string): Effect {
-  return { id, name: parseShaderHeader(source).name, source };
+/** Every effect PASS ships with, by name. */
+export const EFFECTS: readonly Effect[] = Object.entries(sources)
+  .map(([path, source]): Effect => {
+    const folder = path.slice(0, path.lastIndexOf('/'));
+    const id = folder.slice(folder.lastIndexOf('/') + 1);
+    return {
+      id,
+      name: parseShaderHeader(source).name,
+      source,
+      ...parseEffectMeta(id, metas[`${folder}/meta.json`]),
+    };
+  })
+  .sort((a, b) => a.name.localeCompare(b.name));
+
+/** Look an effect up by its id. A saved stack may name one that no longer ships. */
+export function findEffect(id: string | null): Effect | undefined {
+  return EFFECTS.find((effect) => effect.id === id);
 }
 
-/** The shader a new stack starts with. */
-export const STARTER: Effect = describeEffect('starter', starterSource);
-
-/** Every effect PASS ships with, in the order menus list them. */
-export const EFFECTS: readonly Effect[] = [
-  STARTER,
-  ...Object.entries(sources)
-    .map(([path, source]) => describeEffect(path.split('/').at(-2) ?? path, source))
-    .sort((a, b) => a.name.localeCompare(b.name)),
-];
+/** The id of the effect a new stack starts with. */
+export const FIRST_EFFECT_ID = 'ripple';

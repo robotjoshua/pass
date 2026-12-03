@@ -1,5 +1,5 @@
 import type { UniformBinding } from '../renderer/uniforms';
-import type { BlendMode, Layer } from './layer';
+import type { BlendMode, Layer, LayerData } from './layer';
 
 /** What changed in the stack, so listeners can do the least work needed. */
 export type StackChange =
@@ -8,6 +8,8 @@ export type StackChange =
   | { readonly kind: 'selection' }
   /** A layer's bypass, opacity or blend mode changed. */
   | { readonly kind: 'settings'; readonly id: string }
+  /** All of a layer's uniform values were replaced at once, as by a preset. */
+  | { readonly kind: 'values'; readonly id: string }
   | { readonly kind: 'source'; readonly id: string };
 
 /**
@@ -25,8 +27,10 @@ export interface Stack {
   readonly selected: Layer | null;
   /** Be told about every change. */
   readonly subscribe: (listener: (change: StackChange) => void) => void;
+  /** Replace the whole stack, as when a saved one is opened. */
+  readonly load: (layers: readonly LayerData[]) => void;
   /** Add a layer after the selected one, and select it. */
-  readonly add: (source: string) => void;
+  readonly add: (effectId: string | null, source: string) => void;
   /** Copy a layer, with its settings and values, directly after itself. */
   readonly duplicate: (id: string) => void;
   readonly remove: (id: string) => void;
@@ -42,20 +46,23 @@ export interface Stack {
   readonly setBlend: (id: string, blend: BlendMode) => void;
   /**
    * Remember a uniform value the user set, or pass null to return it to the
-   * shader's default. Values raise no change: the control that sets one
-   * already knows.
+   * shader's default. A single value raises no change: the control that sets
+   * it already knows.
    */
   readonly setValue: (id: string, name: string, binding: UniformBinding | null) => void;
+  /** Replace every value the user has set on a layer. */
+  readonly setValues: (id: string, values: ReadonlyMap<string, UniformBinding>) => void;
 }
 
 /** A layer as the stack holds it. The outside world sees it read-only. */
 interface StoredLayer {
   readonly id: string;
+  readonly effectId: string | null;
   source: string;
   bypass: boolean;
   opacity: number;
   blend: BlendMode;
-  readonly values: Map<string, UniformBinding>;
+  values: Map<string, UniformBinding>;
 }
 
 export function createStack(): Stack {
@@ -72,13 +79,14 @@ export function createStack(): Stack {
 
   const find = (id: string): StoredLayer | undefined => layers.find((layer) => layer.id === id);
 
-  const insert = (index: number, layer: Omit<StoredLayer, 'id'>): void => {
+  /** Put a new layer into the list with an id of its own, and return that id. */
+  const insert = (index: number, layer: LayerData): string => {
     created += 1;
     const id = `layer-${created}`;
-    // The id goes last so a copied layer cannot bring its original's id along.
-    layers.splice(index, 0, { ...layer, id });
-    selectedId = id;
-    emit({ kind: 'layers' });
+    // The values are copied so the layer never shares a map with its source,
+    // and the id goes last so a copied layer cannot bring its original's along.
+    layers.splice(index, 0, { ...layer, values: new Map(layer.values), id });
+    return id;
   };
 
   /** Change one layer's settings and report it, if the layer exists. */
@@ -100,21 +108,34 @@ export function createStack(): Stack {
     subscribe: (listener) => {
       listeners.push(listener);
     },
-    add: (source) => {
+    load: (loaded) => {
+      layers.length = 0;
+      selectedId = null;
+      loaded.forEach((layer, index) => {
+        const id = insert(index, layer);
+        // A freshly opened stack shows its first layer.
+        selectedId ??= id;
+      });
+      emit({ kind: 'layers' });
+    },
+    add: (effectId, source) => {
       const after = layers.findIndex((layer) => layer.id === selectedId);
-      insert(after === -1 ? layers.length : after + 1, {
+      selectedId = insert(after === -1 ? layers.length : after + 1, {
+        effectId,
         source,
         bypass: false,
         opacity: 1,
         blend: 'normal',
         values: new Map(),
       });
+      emit({ kind: 'layers' });
     },
     duplicate: (id) => {
       const index = layers.findIndex((layer) => layer.id === id);
       const original = layers[index];
       if (original) {
-        insert(index + 1, { ...original, values: new Map(original.values) });
+        selectedId = insert(index + 1, original);
+        emit({ kind: 'layers' });
       }
     },
     remove: (id) => {
@@ -176,6 +197,13 @@ export function createStack(): Stack {
         values?.set(name, binding);
       } else {
         values?.delete(name);
+      }
+    },
+    setValues: (id, values) => {
+      const layer = find(id);
+      if (layer) {
+        layer.values = new Map(values);
+        emit({ kind: 'values', id });
       }
     },
   };

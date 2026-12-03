@@ -3,6 +3,7 @@ import { watchFileDrops } from '../media/drop-target';
 import type { InputSlot, MediaInput } from '../media/media-input';
 import type { Sample } from '../media/samples';
 import { el, icon } from './dom';
+import { chooseFile } from './file-picker';
 import type { MenuItem } from './menu';
 import { openMenu } from './menu';
 
@@ -65,7 +66,7 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
         {
           label: 'Choose file…',
           onSelect: () => {
-            chooseFile((file) => {
+            chooseFile('image/*,video/*', (file) => {
               options.onPickFile(slot, file);
             });
           },
@@ -100,16 +101,4 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
       );
     },
   };
-}
-
-/** Open the system file picker for one image or video. */
-function chooseFile(onFile: (file: File) => void): void {
-  const picker = el('input', { attrs: { type: 'file', accept: 'image/*,video/*' } });
-  picker.addEventListener('change', () => {
-    const file = picker.files?.[0];
-    if (file) {
-      onFile(file);
-    }
-  });
-  picker.click();
 }

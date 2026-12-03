@@ -12,6 +12,8 @@
  *            offsetting whole rows by a hash of the row and the time.
  */
 
+#include "noise.glsl"
+
 // How far red and blue are pulled from green, as a fraction of the frame.
 uniform float uSplitAmount; // @ui label="Amount" group="Split" min=0 max=0.05 step=0.001 default=0.006
 
@@ -32,13 +34,6 @@ uniform float uTearRate; // @ui label="Rate" group="Tear" min=1 max=30 step=1 de
 
 // How many bands are torn at once: 0 is none and 1 is all of them.
 uniform float uTearChance; // @ui label="Chance" group="Tear" min=0 max=1 step=0.01 default=0.15
-
-// Turn two numbers into one that looks random, between 0 and 1. The sine of a
-// large number changes wildly with tiny changes to its input, and fract()
-// keeps only the digits after the decimal point, which hides the pattern.
-float hash(vec2 seed) {
-  return fract(sin(dot(seed, vec2(127.1, 311.7))) * 43758.5453);
-}
 
 void main() {
   // Which band this pixel is in, counting up from the bottom of the frame.

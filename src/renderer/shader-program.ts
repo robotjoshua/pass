@@ -32,29 +32,32 @@ export function compileShader(
 }
 
 /**
- * Compile a fragment shader and link it with an already compiled vertex
- * shader. Every pass shares the same vertex shader, so only the fragment
- * stage is compiled each time an effect changes.
+ * Compile one shader stage from source and link it with an already compiled
+ * partner for the other stage. A program needs a vertex and a fragment
+ * shader, but an effect only ever writes one of them: ordinary effects share
+ * PASS's full-screen vertex shader, and particle effects share PASS's point
+ * fragment shader. So only the effect's own stage is compiled when it changes.
  */
 export function linkProgram(
   gl: WebGL2RenderingContext,
-  vertexShader: WebGLShader,
-  fragmentSource: string,
+  type: GLenum,
+  source: string,
+  partner: WebGLShader,
 ): ProgramLinkResult {
-  const fragment = compileShader(gl, gl.FRAGMENT_SHADER, fragmentSource);
-  if (!fragment.ok) {
-    return fragment;
+  const compiled = compileShader(gl, type, source);
+  if (!compiled.ok) {
+    return compiled;
   }
 
   const program = gl.createProgram();
-  gl.attachShader(program, vertexShader);
-  gl.attachShader(program, fragment.shader);
+  gl.attachShader(program, compiled.shader);
+  gl.attachShader(program, partner);
   gl.linkProgram(program);
 
   // Once linked, the program keeps its own copy of the compiled code, so the
-  // fragment shader object can be released straight away.
-  gl.detachShader(program, fragment.shader);
-  gl.deleteShader(fragment.shader);
+  // shader object that was just compiled can be released straight away.
+  gl.detachShader(program, compiled.shader);
+  gl.deleteShader(compiled.shader);
 
   if (gl.getProgramParameter(program, gl.LINK_STATUS) !== true) {
     const log = gl.getProgramInfoLog(program) ?? 'Unknown link error.';

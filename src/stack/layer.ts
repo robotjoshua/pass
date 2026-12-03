@@ -16,6 +16,11 @@ export const BLEND_MODES: readonly { readonly id: BlendMode; readonly label: str
 export interface Layer {
   /** Stable for the life of the layer; never shown to the user. */
   readonly id: string;
+  /**
+   * The library effect the layer was made from, which is where its presets
+   * come from, or null if it did not come from the library.
+   */
+  readonly effectId: string | null;
   /** The shader as it stands in the editor, which may not compile. */
   readonly source: string;
   /** A bypassed layer is skipped, as if it were not in the stack. */
@@ -29,3 +34,6 @@ export interface Layer {
    */
   readonly values: ReadonlyMap<string, UniformBinding>;
 }
+
+/** Everything that describes a layer apart from the id the stack gives it. */
+export type LayerData = Omit<Layer, 'id'>;
