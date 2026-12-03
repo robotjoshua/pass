@@ -28,8 +28,11 @@ look inconsistent.
 | `--color-active`     | `#202023` | Pressed control, selected row          |
 | `--color-border`     | `#232326` | All hairlines, 1px                     |
 | `--color-text`       | `#EDEDED` | Primary text and icons                 |
+| `--color-text-soft`  | `#C4C4C8` | Code at rest in the editor             |
 | `--color-text-muted` | `#8A8A8E` | Secondary text, labels, inactive icons |
 | `--color-text-faint` | `#5A5A5E` | Disabled text, placeholder             |
+| `--color-selection`  | `#2C2C31` | Selected text in the editor            |
+| `--color-scrim`      | 72% of bg | Backing behind the editor in overlay   |
 | `--color-accent`     | `#6B8AFD` | The one accent                         |
 
 The neutrals are steps of one grey ramp, not extra colours. PASS has a single
