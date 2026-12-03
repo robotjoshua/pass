@@ -1,51 +1,40 @@
 import type { InputSlot, MediaInput } from '../media/media-input';
+import type { BlendMode, Layer } from '../stack/layer';
+import blendFragmentSource from './blend.frag?raw';
+import type { PassEnvironment, ShaderResult } from './effect-pass';
+import { EffectPass } from './effect-pass';
 import fitFragmentSource from './fit.frag?raw';
+import type { FrameInputs } from './frame-inputs';
 import fullscreenVertexSource from './fullscreen.vert?raw';
-import type { BuiltinUniform, Quality } from './prelude';
-import { assembleFragmentSource } from './prelude';
+import type { Quality } from './prelude';
 import { RenderTarget } from './render-target';
 import { compileShader, linkProgram } from './shader-program';
 import { createBlackTexture, createTexture, hasPixels, uploadMedia } from './texture';
-import type { BoundUniform, UniformBinding } from './uniforms';
-import { applyUniform, storeValue } from './uniforms';
+import type { UniformBinding } from './uniforms';
 
-/** Values that change from frame to frame and are passed to every effect. */
-export interface FrameInputs {
-  /** Seconds since the render loop started. */
-  time: number;
-  /** Pointer position, 0–1 from the left edge. */
-  mouseX: number;
-  /** Pointer position, 0–1 from the bottom edge. */
-  mouseY: number;
-  /** Transition progress, 0–1. */
-  progress: number;
-}
+/** The number each blend mode goes by in `blend.frag`. */
+const BLEND_MODE_INDEX: Readonly<Record<BlendMode, number>> = {
+  normal: 0,
+  add: 1,
+  multiply: 2,
+  screen: 3,
+  overlay: 4,
+};
 
-/**
- * The outcome of compiling an effect. `compiled` is the exact text that was
- * sent to the GPU, prelude included, whether or not it compiled.
- */
-export type ShaderResult =
-  | { readonly ok: true; readonly compiled: string }
-  | { readonly ok: false; readonly compiled: string; readonly log: string };
-
-/** Texture units, fixed so every effect finds its inputs in the same place. */
-const UNIT_INPUT = 0;
-const UNIT_INPUT_B = 1;
-
-/** A compiled effect with the locations of its built-in uniforms looked up once. */
-interface EffectProgram {
-  readonly program: WebGLProgram;
-  readonly uniforms: Readonly<Record<BuiltinUniform, WebGLUniformLocation | null>>;
-  /** Whether the shader reads the second input, so PASS can skip preparing it. */
-  readonly usesInputB: boolean;
-}
-
-/** The internal program that crops media to the frame. */
+/** The internal program that crops media to the frame and copies to the screen. */
 interface FitProgram {
   readonly program: WebGLProgram;
   readonly media: WebGLUniformLocation | null;
   readonly scale: WebGLUniformLocation | null;
+}
+
+/** The internal program that lays a layer over the picture beneath it. */
+interface BlendProgram {
+  readonly program: WebGLProgram;
+  readonly base: WebGLUniformLocation | null;
+  readonly layer: WebGLUniformLocation | null;
+  readonly opacity: WebGLUniformLocation | null;
+  readonly mode: WebGLUniformLocation | null;
 }
 
 /** GPU state for one media input. */
@@ -67,30 +56,54 @@ interface GpuResources {
   readonly triangle: WebGLVertexArrayObject;
   readonly vertexShader: WebGLShader;
   readonly fit: FitProgram;
+  readonly blend: BlendProgram;
   readonly black: WebGLTexture;
   readonly slots: Readonly<Record<InputSlot, SlotResources>>;
-  effect: EffectProgram | null;
+  /**
+   * The ping-pong pair. Each pass reads the picture so far from one of these
+   * and draws into the other, then they swap, so a chain of any length needs
+   * only two textures.
+   */
+  readonly chainA: RenderTarget;
+  readonly chainB: RenderTarget;
+  /** Holds an effect's raw output while the blend pass mixes it over the chain. */
+  readonly scratch: RenderTarget;
+}
+
+/** One layer's part in a frame, worked out ahead of time. */
+interface Step {
+  readonly pass: EffectPass;
+  /** Whether the blend pass must run after the effect. */
+  readonly blended: boolean;
+  readonly opacity: number;
+  readonly mode: number;
 }
 
 /**
- * Draws one effect over the media inputs.
+ * Draws the effect stack over the media inputs.
  *
- * Each frame is two draws. First an internal "fit" pass crops each media
- * input to the frame and stores it in a texture. Then the effect pass reads
- * those textures and draws to the screen. Later stages extend the second step
- * into a chain of passes.
+ * A frame has three parts. First an internal "fit" pass crops each media
+ * input to the frame. Then every layer runs in order: its effect reads the
+ * picture so far and draws a new one, and if the layer has an opacity or a
+ * blend mode, a blend pass mixes that over what was there before. Last, the
+ * finished picture is copied to the screen.
  */
 export class Renderer {
+  /** The blend pass's fragment shader, exactly as it is sent to the GPU. */
+  static readonly blendSource: string = blendFragmentSource;
+
   private gpu: GpuResources;
   private readonly inputs: Record<InputSlot, MediaInput | null> = { a: null, b: null };
   private readonly listeners = new AbortController();
   private readonly quality: Quality = 'high';
-  /** The last shader that compiled, kept so it can be rebuilt after a context loss. */
-  private effectSource: string | null = null;
-  /** The values of the effect's own uniforms, as last set by the controls. */
-  private bindings: UniformBinding[] = [];
-  /** The same values, resolved against the current program for the render loop. */
-  private boundUniforms: BoundUniform[] = [];
+  /** One pass per layer, by layer id. */
+  private readonly passes = new Map<string, EffectPass>();
+  /** The stack as last given to `setStack`. */
+  private layers: readonly Layer[] = [];
+  /** The passes a frame runs, in order. Rebuilt whenever the stack changes. */
+  private steps: Step[] = [];
+  /** Whether any pass in `steps` reads the second media input. */
+  private readsInputB = false;
   private contextLost = false;
 
   /** Create a renderer for a canvas, or return null if WebGL2 is unavailable. */
@@ -154,43 +167,39 @@ export class Renderer {
   }
 
   /**
-   * Compile an effect shader and switch to it. If it fails, the previous
-   * effect keeps running and the compiler's log is returned.
+   * Follow the stack: which layers exist, their order, and each one's bypass,
+   * opacity and blend mode. Passes for layers that have gone are released.
    */
-  setShader(source: string): ShaderResult {
-    const result = this.buildEffect(source);
-    if (!result.ok) {
-      return result;
+  setStack(layers: readonly Layer[]): void {
+    this.layers = layers;
+    for (const [id, pass] of this.passes) {
+      if (!layers.some((layer) => layer.id === id)) {
+        pass.dispose();
+        this.passes.delete(id);
+      }
     }
-    if (this.gpu.effect) {
-      this.gl.deleteProgram(this.gpu.effect.program);
-    }
-    this.gpu.effect = result.effect;
-    this.effectSource = source;
-    // A new program has new uniform locations, so the old ones are stale.
-    this.resolveUniforms();
-    return { ok: true, compiled: result.compiled };
-  }
-
-  /** Replace the values of all of the effect's own uniforms. */
-  setUniforms(bindings: readonly UniformBinding[]): void {
-    this.bindings = [...bindings];
-    this.resolveUniforms();
+    this.plan();
   }
 
   /**
-   * Change the value of one uniform, for example while a slider is dragged.
-   * A uniform that was not set before, or was set with another type, is added.
+   * Compile a layer's shader and switch that layer to it. If it fails, the
+   * layer keeps running its previous shader and the compiler's log is returned.
    */
-  setUniform(binding: UniformBinding): void {
-    const index = this.bindings.findIndex((existing) => existing.name === binding.name);
-    const bound = this.boundUniforms[index];
-    if (bound?.type !== binding.type) {
-      this.setUniforms([...this.bindings.filter((b) => b.name !== binding.name), binding]);
-      return;
-    }
-    this.bindings[index] = binding;
-    storeValue(bound, binding);
+  compileLayer(id: string, source: string): ShaderResult {
+    const result = this.passFor(id).compile(source, this.environment());
+    // A layer that has just compiled for the first time joins the frame.
+    this.plan();
+    return result;
+  }
+
+  /** Replace the values of all of a layer's own uniforms. */
+  setUniforms(id: string, bindings: readonly UniformBinding[]): void {
+    this.passFor(id).setUniforms(bindings);
+  }
+
+  /** Change the value of one of a layer's uniforms. */
+  setUniform(id: string, binding: UniformBinding): void {
+    this.passFor(id).setUniform(binding);
   }
 
   /** Set the size of the frame in real pixels. */
@@ -200,66 +209,127 @@ export class Renderer {
     }
     this.canvas.width = width;
     this.canvas.height = height;
-    for (const slot of Object.values(this.gpu.slots)) {
+
+    const { gpu } = this;
+    for (const slot of Object.values(gpu.slots)) {
       slot.fitted.resize(width, height);
       slot.stale = true;
+    }
+    gpu.chainA.resize(width, height);
+    gpu.chainB.resize(width, height);
+    gpu.scratch.resize(width, height);
+    for (const pass of this.passes.values()) {
+      pass.resize(width, height);
     }
   }
 
   /** Draw one frame. */
   render(frame: FrameInputs): void {
-    const { gl, gpu, canvas } = this;
-    const { effect } = gpu;
-    if (this.contextLost || !effect) {
+    const { gl, gpu } = this;
+    if (this.contextLost) {
       return;
     }
 
     gl.bindVertexArray(gpu.triangle);
 
-    // Step 1: bring each input the effect reads up to date.
+    // Part 1: bring each input the stack reads up to date.
     const inputA = this.prepareInput('a') ?? gpu.black;
-    const inputB = (effect.usesInputB ? this.prepareInput('b') : null) ?? inputA;
+    const inputB = (this.readsInputB ? this.prepareInput('b') : null) ?? inputA;
 
-    // Step 2: run the effect, drawing to the screen.
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.useProgram(effect.program);
+    // Part 2: run the layers. `current` is the picture so far and `free` is
+    // the chain texture that is safe to draw into, because nothing is reading
+    // it.
+    let current = inputA;
+    let free = gpu.chainA;
+    let other = gpu.chainB;
 
-    gl.activeTexture(gl.TEXTURE0 + UNIT_INPUT);
-    gl.bindTexture(gl.TEXTURE_2D, inputA);
-    gl.uniform1i(effect.uniforms.uInput, UNIT_INPUT);
+    for (const step of this.steps) {
+      const output = step.pass.draw(step.blended ? gpu.scratch : free, current, inputB, frame);
+      if (step.blended) {
+        this.drawBlend(free, current, output, step);
+        current = free.texture;
+      } else {
+        current = output;
+      }
 
-    gl.activeTexture(gl.TEXTURE0 + UNIT_INPUT_B);
-    gl.bindTexture(gl.TEXTURE_2D, inputB);
-    gl.uniform1i(effect.uniforms.uInputB, UNIT_INPUT_B);
-
-    gl.uniform2f(effect.uniforms.uResolution, canvas.width, canvas.height);
-    gl.uniform1f(effect.uniforms.uTime, frame.time);
-    gl.uniform2f(effect.uniforms.uMouse, frame.mouseX, frame.mouseY);
-    gl.uniform1f(effect.uniforms.uProgress, frame.progress);
-
-    for (const uniform of this.boundUniforms) {
-      applyUniform(gl, uniform);
+      // If this layer left its picture in `free`, the next layer must read it
+      // from there and draw into the other one: the ping-pong swap. A feedback
+      // effect draws into its own texture instead, and then nothing swaps.
+      if (current === free.texture) {
+        const taken = free;
+        free = other;
+        other = taken;
+      }
     }
 
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // Part 3: copy the finished picture to the screen.
+    this.present(current);
   }
 
   /** Release every GPU resource and stop listening for context events. */
   dispose(): void {
     this.listeners.abort();
     const { gl, gpu } = this;
-    if (gpu.effect) {
-      gl.deleteProgram(gpu.effect.program);
+    for (const pass of this.passes.values()) {
+      pass.dispose();
     }
+    this.passes.clear();
+    this.steps = [];
     for (const slot of Object.values(gpu.slots)) {
       gl.deleteTexture(slot.texture);
       slot.fitted.dispose();
     }
+    gpu.chainA.dispose();
+    gpu.chainB.dispose();
+    gpu.scratch.dispose();
     gl.deleteTexture(gpu.black);
     gl.deleteProgram(gpu.fit.program);
+    gl.deleteProgram(gpu.blend.program);
     gl.deleteShader(gpu.vertexShader);
     gl.deleteVertexArray(gpu.triangle);
+  }
+
+  private passFor(id: string): EffectPass {
+    let pass = this.passes.get(id);
+    if (!pass) {
+      pass = new EffectPass(this.gl);
+      this.passes.set(id, pass);
+    }
+    return pass;
+  }
+
+  private environment(): PassEnvironment {
+    return {
+      vertexShader: this.gpu.vertexShader,
+      quality: this.quality,
+      width: this.canvas.width,
+      height: this.canvas.height,
+    };
+  }
+
+  /**
+   * Work out what a frame has to do, so the render loop only has to do it.
+   * Bypassed layers and layers that have never compiled are left out.
+   */
+  private plan(): void {
+    this.steps = [];
+    this.readsInputB = false;
+    for (const layer of this.layers) {
+      const pass = this.passes.get(layer.id);
+      if (layer.bypass || !pass?.ready) {
+        continue;
+      }
+      this.steps.push({
+        pass,
+        // At full opacity in Normal mode the effect's output is already the
+        // result, so the blend pass would only copy it. Skipping it saves a
+        // full-screen draw per layer.
+        blended: layer.opacity < 1 || layer.blend !== 'normal',
+        opacity: layer.opacity,
+        mode: BLEND_MODE_INDEX[layer.blend],
+      });
+      this.readsInputB ||= pass.readsInputB;
+    }
   }
 
   /**
@@ -309,59 +379,59 @@ export class Renderer {
     return resources.ready ? resources.fitted.texture : null;
   }
 
-  private buildEffect(
-    source: string,
-  ):
-    | { readonly ok: true; readonly compiled: string; readonly effect: EffectProgram }
-    | { readonly ok: false; readonly compiled: string; readonly log: string } {
-    const { gl, gpu } = this;
-    const compiled = assembleFragmentSource(source, this.quality);
-    const linked = linkProgram(gl, gpu.vertexShader, compiled);
-    if (!linked.ok) {
-      return { ok: false, compiled, log: linked.log };
-    }
+  /** Mix a layer's output over the picture beneath it, into `target`. */
+  private drawBlend(
+    target: RenderTarget,
+    base: WebGLTexture,
+    layer: WebGLTexture,
+    step: Step,
+  ): void {
+    const { gl } = this;
+    const { blend } = this.gpu;
 
-    const { program } = linked;
-    return {
-      ok: true,
-      compiled,
-      effect: {
-        program,
-        uniforms: lookUpBuiltins(gl, program),
-        usesInputB: /\buInputB\b/.test(source),
-      },
-    };
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+    gl.viewport(0, 0, target.width, target.height);
+    gl.useProgram(blend.program);
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, base);
+    gl.uniform1i(blend.base, 0);
+
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, layer);
+    gl.uniform1i(blend.layer, 1);
+
+    gl.uniform1f(blend.opacity, step.opacity);
+    gl.uniform1i(blend.mode, step.mode);
+
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  /**
-   * Find where each of the effect's own uniforms lives in the current program.
-   * Asking the GPU for a location is slow, so it happens here, when the program
-   * or the set of uniforms changes, and never while drawing a frame.
-   */
-  private resolveUniforms(): void {
-    const { gl } = this;
-    const program = this.gpu.effect?.program;
-    this.boundUniforms = this.bindings.map((binding) => {
-      const bound: BoundUniform = {
-        type: binding.type,
-        location: program ? gl.getUniformLocation(program, binding.name) : null,
-        x: 0,
-        y: 0,
-        z: 0,
-      };
-      storeValue(bound, binding);
-      return bound;
-    });
+  /** Copy a texture to the screen. */
+  private present(texture: WebGLTexture): void {
+    const { gl, canvas } = this;
+    const { fit } = this.gpu;
+
+    // Binding no framebuffer sends the draw to the canvas.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    // The fit program with nothing cropped is a plain copy.
+    gl.useProgram(fit.program);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.uniform1i(fit.media, 0);
+    gl.uniform2f(fit.scale, 1, 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
   /** Rebuild everything on the GPU after the browser restores a lost context. */
   private restore(): void {
     this.gpu = createGpuResources(this.gl, this.canvas.width, this.canvas.height);
-    if (this.effectSource !== null) {
-      const result = this.buildEffect(this.effectSource);
-      this.gpu.effect = result.ok ? result.effect : null;
+    const environment = this.environment();
+    for (const pass of this.passes.values()) {
+      pass.rebuild(environment);
     }
-    this.resolveUniforms();
+    this.plan();
     this.contextLost = false;
   }
 }
@@ -379,6 +449,10 @@ function createGpuResources(
   if (!fit.ok) {
     throw new Error(`The fit shader failed to compile: ${fit.log}`);
   }
+  const blend = linkProgram(gl, vertex.shader, blendFragmentSource);
+  if (!blend.ok) {
+    throw new Error(`The blend shader failed to compile: ${blend.log}`);
+  }
 
   return {
     // The triangle's corners come from the vertex number, so this vertex
@@ -390,12 +464,21 @@ function createGpuResources(
       media: gl.getUniformLocation(fit.program, 'uMedia'),
       scale: gl.getUniformLocation(fit.program, 'uScale'),
     },
+    blend: {
+      program: blend.program,
+      base: gl.getUniformLocation(blend.program, 'uBase'),
+      layer: gl.getUniformLocation(blend.program, 'uLayer'),
+      opacity: gl.getUniformLocation(blend.program, 'uOpacity'),
+      mode: gl.getUniformLocation(blend.program, 'uMode'),
+    },
     black: createBlackTexture(gl),
     slots: {
       a: createSlotResources(gl, width, height),
       b: createSlotResources(gl, width, height),
     },
-    effect: null,
+    chainA: new RenderTarget(gl, width, height),
+    chainB: new RenderTarget(gl, width, height),
+    scratch: new RenderTarget(gl, width, height),
   };
 }
 
@@ -410,27 +493,5 @@ function createSlotResources(
     uploaded: false,
     stale: true,
     ready: false,
-  };
-}
-
-/**
- * Find where each built-in uniform lives in a program. Looking these up once
- * at link time keeps string lookups out of the render loop. A uniform the
- * shader does not use has no location, and setting it is a harmless no-op.
- */
-function lookUpBuiltins(
-  gl: WebGL2RenderingContext,
-  program: WebGLProgram,
-): Record<BuiltinUniform, WebGLUniformLocation | null> {
-  const locate = (name: BuiltinUniform): WebGLUniformLocation | null =>
-    gl.getUniformLocation(program, name);
-  return {
-    uInput: locate('uInput'),
-    uInputB: locate('uInputB'),
-    uFeedback: locate('uFeedback'),
-    uResolution: locate('uResolution'),
-    uTime: locate('uTime'),
-    uMouse: locate('uMouse'),
-    uProgress: locate('uProgress'),
   };
 }

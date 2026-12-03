@@ -1,30 +1,250 @@
-import { el } from './dom';
+import { Eye, EyeOff, GripVertical, Plus } from 'lucide';
+import { createScrubber } from '../controls/scrubber';
+import type { Effect } from '../shaders/effects';
+import type { BlendMode } from '../stack/layer';
+import { BLEND_MODES } from '../stack/layer';
+import { el, icon, iconButton } from './dom';
+import { openMenu } from './menu';
 
-export interface StackPanel {
-  /** Show the layers of the stack, top first, and mark the selected one. */
-  setLayers(names: readonly string[], selectedIndex: number): void;
+/** What one row of the stack list shows. */
+export interface StackRow {
+  readonly id: string;
+  readonly name: string;
+  readonly bypass: boolean;
+  readonly opacity: number;
+  readonly blend: BlendMode;
 }
 
-/** The list of effect layers. Each layer is one render pass. */
-export function createStackPanel(container: HTMLElement): StackPanel {
-  const list = el('div', { attrs: { role: 'listbox', 'aria-label': 'Effect stack' } });
-  container.append(list);
+export interface StackPanelOptions {
+  /** The effects offered by the "Add effect" row. */
+  readonly effects: readonly Effect[];
+  readonly onAdd: (effect: Effect) => void;
+  readonly onSelect: (id: string) => void;
+  readonly onBypass: (id: string, bypass: boolean) => void;
+  readonly onOpacity: (id: string, opacity: number) => void;
+  readonly onBlend: (id: string, blend: BlendMode) => void;
+  /** Move a layer to a gap: 0 is above the first row, the row count is below the last. */
+  readonly onMove: (id: string, gap: number) => void;
+  readonly onDuplicate: (id: string) => void;
+  readonly onRemove: (id: string) => void;
+}
+
+export interface StackPanel {
+  /** Show the layers in the order they run, and mark the selected one. */
+  setLayers(rows: readonly StackRow[], selectedId: string | null): void;
+}
+
+/** The parts of a row that change after it is built. */
+interface RowView {
+  readonly element: HTMLElement;
+  update(row: StackRow, selected: boolean): void;
+}
+
+/**
+ * The list of effect layers, first to run at the top. Each row has a drag
+ * handle, a bypass switch, the effect's name, its blend mode and its opacity.
+ */
+export function createStackPanel(container: HTMLElement, options: StackPanelOptions): StackPanel {
+  const views = new Map<string, RowView>();
+  /** The ids of the rows in the order they are on the page. */
+  let order: string[] = [];
+
+  // Shows where a dragged row will land.
+  const indicator = el('div', { class: 'stack__indicator' });
+  indicator.hidden = true;
+  const list = el('div', {
+    class: 'stack',
+    attrs: { role: 'listbox', 'aria-label': 'Effect stack' },
+  });
+
+  const addRow = el(
+    'button',
+    {
+      class: 'row row--add',
+      attrs: { type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
+    },
+    [icon(Plus, 'small'), el('span', { text: 'Add effect' })],
+  );
+  addRow.addEventListener('click', () => {
+    openMenu(
+      addRow,
+      options.effects.map((effect) => ({
+        label: effect.name,
+        onSelect: () => {
+          options.onAdd(effect);
+        },
+      })),
+    );
+  });
+
+  container.append(list, addRow);
+
+  function createRow(initial: StackRow): RowView {
+    const { id } = initial;
+    let current = initial;
+
+    const handle = el('span', { class: 'row__handle' }, [icon(GripVertical, 'small')]);
+    const bypass = iconButton({
+      icon: Eye,
+      label: 'Bypass layer',
+      shortcut: 'H',
+      onClick: () => {
+        options.onBypass(id, !current.bypass);
+      },
+    });
+    const name = el('span', { class: 'row__name' });
+    const blend = el('button', {
+      class: 'row__blend',
+      attrs: { type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
+    });
+    blend.addEventListener('click', () => {
+      openMenu(
+        blend,
+        BLEND_MODES.map((mode) => ({
+          label: mode.label,
+          checked: mode.id === current.blend,
+          onSelect: () => {
+            options.onBlend(id, mode.id);
+          },
+        })),
+      );
+    });
+    const opacity = createScrubber({
+      label: 'Opacity',
+      min: 0,
+      max: 1,
+      step: 0.01,
+      value: initial.opacity,
+      defaultValue: 1,
+      format: (value) => `${Math.round(value * 100)}%`,
+      onInput: (value) => {
+        options.onOpacity(id, value);
+      },
+    });
+
+    const element = el(
+      'div',
+      { class: 'row row--layer', attrs: { role: 'option', tabindex: '0' } },
+      [handle, bypass, name, blend, opacity],
+    );
+
+    // Pressing anywhere on a row selects it, including on its controls, so the
+    // right panel always shows the layer being worked on.
+    element.addEventListener('pointerdown', () => {
+      options.onSelect(id);
+    });
+    element.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && event.target === element) {
+        options.onSelect(id);
+      }
+    });
+    element.addEventListener('contextmenu', (event) => {
+      event.preventDefault();
+      openMenu(element, [
+        {
+          label: 'Duplicate',
+          onSelect: () => {
+            options.onDuplicate(id);
+          },
+        },
+        {
+          label: 'Delete',
+          onSelect: () => {
+            options.onRemove(id);
+          },
+        },
+      ]);
+    });
+
+    watchReorder(handle, element, id);
+
+    return {
+      element,
+      update: (row, selected) => {
+        // Swapping the icon only when the state flips keeps the button's
+        // tooltip and focus undisturbed.
+        if (row.bypass !== current.bypass || bypass.childElementCount === 0) {
+          bypass.replaceChildren(icon(row.bypass ? EyeOff : Eye));
+        }
+        current = row;
+        element.classList.toggle('is-selected', selected);
+        element.classList.toggle('is-bypassed', row.bypass);
+        element.setAttribute('aria-selected', String(selected));
+        bypass.setAttribute('aria-pressed', String(row.bypass));
+        name.textContent = row.name;
+        blend.textContent = BLEND_MODES.find((mode) => mode.id === row.blend)?.label ?? '';
+        blend.setAttribute('aria-label', `Blend mode: ${blend.textContent}`);
+      },
+    };
+  }
+
+  /** Let a row be dragged by its handle to a new place in the list. */
+  function watchReorder(handle: HTMLElement, row: HTMLElement, id: string): void {
+    let gap: number | null = null;
+
+    handle.addEventListener('pointerdown', (event) => {
+      if (event.button === 0) {
+        handle.setPointerCapture(event.pointerId);
+      }
+    });
+
+    handle.addEventListener('pointermove', (event) => {
+      if (!handle.hasPointerCapture(event.pointerId)) {
+        return;
+      }
+      // Rows share one height, so the pointer's distance down the list says
+      // which gap between rows it is nearest to.
+      const rowHeight = row.offsetHeight;
+      const offset = event.clientY - list.getBoundingClientRect().top;
+      gap = Math.min(order.length, Math.max(0, Math.round(offset / rowHeight)));
+      row.classList.add('is-dragging');
+      indicator.hidden = false;
+      indicator.style.transform = `translateY(${gap * rowHeight}px)`;
+    });
+
+    const finish = (event: PointerEvent, commit: boolean): void => {
+      if (handle.hasPointerCapture(event.pointerId)) {
+        handle.releasePointerCapture(event.pointerId);
+      }
+      row.classList.remove('is-dragging');
+      indicator.hidden = true;
+      if (commit && gap !== null) {
+        options.onMove(id, gap);
+      }
+      gap = null;
+    };
+    handle.addEventListener('pointerup', (event) => {
+      finish(event, true);
+    });
+    handle.addEventListener('pointercancel', (event) => {
+      finish(event, false);
+    });
+  }
 
   return {
-    setLayers: (names, selectedIndex) => {
-      list.replaceChildren(
-        ...names.map((name, index) => {
-          const selected = index === selectedIndex;
-          return el(
-            'div',
-            {
-              class: selected ? 'row is-selected' : 'row',
-              attrs: { role: 'option', 'aria-selected': String(selected) },
-            },
-            [el('span', { class: 'row__name', text: name })],
-          );
-        }),
-      );
+    setLayers: (rows, selectedId) => {
+      for (const row of rows) {
+        let view = views.get(row.id);
+        if (!view) {
+          view = createRow(row);
+          views.set(row.id, view);
+        }
+        view.update(row, row.id === selectedId);
+      }
+      for (const id of views.keys()) {
+        if (!rows.some((row) => row.id === id)) {
+          views.delete(id);
+        }
+      }
+
+      // The page is only touched when rows were added, removed or reordered.
+      // Rebuilding it on every change would interrupt a drag in progress.
+      const next = rows.map((row) => row.id);
+      if (next.length !== order.length || next.some((id, index) => id !== order[index])) {
+        order = next;
+        const elements = rows.flatMap((row) => views.get(row.id)?.element ?? []);
+        list.replaceChildren(...elements, indicator);
+      }
     },
   };
 }

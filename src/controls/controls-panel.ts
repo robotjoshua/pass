@@ -9,11 +9,13 @@ import type { UniformSpec } from './uniform-spec';
 
 export interface ControlsPanel {
   /**
-   * Show one control per uniform, starting from the given values. Calling it
-   * again with the same uniforms changes nothing, so controls keep their
-   * focus while the shader is being edited.
+   * Show one control per uniform of a layer, starting from the given values.
+   * Calling it again for the same layer with the same uniforms changes
+   * nothing, so controls keep their focus while the shader is being edited.
    */
-  render(specs: readonly UniformSpec[], bindings: readonly UniformBinding[]): void;
+  render(layerId: string, specs: readonly UniformSpec[], bindings: readonly UniformBinding[]): void;
+  /** Show that there is no layer to control. */
+  clear(): void;
 }
 
 type ChangeHandler = (spec: UniformSpec, binding: UniformBinding) => void;
@@ -32,9 +34,13 @@ export function createControlsPanel(
   let shown = '';
 
   return {
-    render: (specs, bindings) => {
+    clear: () => {
+      shown = '';
+      container.replaceChildren(emptyState('Add an effect to the stack.'));
+    },
+    render: (layerId, specs, bindings) => {
       const visible = specs.filter((spec) => !spec.hidden);
-      const next = JSON.stringify(visible);
+      const next = layerId + JSON.stringify(visible);
       if (next === shown) {
         return;
       }

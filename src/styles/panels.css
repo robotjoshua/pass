@@ -74,6 +74,84 @@
   color: var(--color-text-muted);
 }
 
+/* Stack list */
+
+.stack {
+  position: relative;
+}
+
+/* A layer row: handle, bypass, name, blend mode, opacity. The handle and the
+   bypass button fill the gutter, so the name lines up with the rows above. */
+.row--layer {
+  gap: 0;
+  padding: 0 var(--space-2) 0 var(--space-1);
+}
+
+.row--layer.is-dragging {
+  background: var(--color-hover);
+}
+
+.row--layer.is-bypassed .row__name {
+  color: var(--color-text-faint);
+}
+
+.row__handle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--space-4);
+  height: 100%;
+  color: var(--color-text-faint);
+  cursor: grab;
+  opacity: 0;
+  touch-action: none;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.row--layer:hover .row__handle,
+.row--layer.is-dragging .row__handle {
+  opacity: 1;
+}
+
+.row__blend {
+  flex: none;
+  height: var(--size-control);
+  margin-left: var(--space-1);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-control);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.row__blend:hover,
+.row__blend[aria-expanded='true'] {
+  color: var(--color-text);
+}
+
+.row--layer .scrubber {
+  margin-left: var(--space-1);
+}
+
+/* Marks the gap a dragged row will drop into. */
+.stack__indicator {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: var(--color-text);
+  pointer-events: none;
+}
+
+.row--add {
+  color: var(--color-text-muted);
+}
+
+.row--add:hover {
+  color: var(--color-text);
+}
+
 /* One-line message for a section or tab with nothing in it */
 
 .empty {

@@ -11,14 +11,23 @@ export interface CodePanelOptions {
   readonly container: HTMLElement;
   /** The preview stage, where the editor goes in overlay mode. */
   readonly stage: HTMLElement;
-  readonly source: string;
+  /** The blend pass's shader, exactly as PASS sends it to the GPU. */
+  readonly blendSource: string;
   /** Whether the editor starts over the preview. */
   readonly overlay: boolean;
+  /** The source of the layer being shown was edited. */
   readonly onChange: (source: string) => void;
   readonly onOverlayChange: (overlay: boolean) => void;
 }
 
 export interface CodePanel {
+  /**
+   * Show a layer's code, or pass null when the stack is empty. Each layer
+   * keeps its own cursor and undo history while another is shown.
+   */
+  showLayer(layer: { readonly id: string; readonly source: string } | null): void;
+  /** Drop what is remembered about a layer that has been deleted. */
+  forgetLayer(id: string): void;
   /** Show the exact text sent to the GPU; the first lines are PASS's prelude. */
   setCompiled(compiled: string, injectedLines: number): void;
   /** Show compile errors, or clear them with an empty list. */
@@ -27,20 +36,21 @@ export interface CodePanel {
   readonly toggleOverlay: () => void;
 }
 
-type CodeView = 'source' | 'compiled';
+type CodeView = 'source' | 'compiled' | 'blend';
 
 /**
- * The Code tab: the editable source, the read-only Compiled view, and the
- * list of compile errors. In overlay mode the editor and its errors sit over
- * the preview instead.
+ * The Code tab: the selected layer's editable source, the read-only Compiled
+ * view, the blend pass, and the list of compile errors. In overlay mode the
+ * editor and its errors sit over the preview instead.
  */
 export function createCodePanel(options: CodePanelOptions): CodePanel {
   let overlay = options.overlay;
   let view: CodeView = 'source';
+  let hasLayer = false;
 
   // The editor and its error list travel together between the tab and the
   // preview, so errors are always next to the code they refer to.
-  const editor = createSourceEditor(options.source, options.onChange);
+  const editor = createSourceEditor(options.onChange);
   const errorList = el('div', { class: 'error-list', attrs: { role: 'status' } });
   errorList.hidden = true;
   const workspace = el('div', { class: 'code__workspace' }, [editor.element, errorList]);
@@ -54,6 +64,19 @@ export function createCodePanel(options: CodePanelOptions): CodePanel {
     compiled.element,
   ]);
 
+  // The blend pass is PASS's own shader from first line to last, so every
+  // line is shaded as added by PASS.
+  const blend = createCompiledView();
+  blend.setCompiled(options.blendSource, options.blendSource.split('\n').length);
+  const blendPane = el('div', { class: 'code__workspace' }, [
+    el('p', {
+      class: 'code__note',
+      text: 'This pass lays a layer over the picture beneath it. It runs after the effect when opacity is below 100% or the blend mode is not Normal.',
+    }),
+    blend.element,
+  ]);
+
+  const emptyNote = emptyState('Add an effect to the stack.');
   const overlayNote = emptyState('The editor is over the preview.');
   const overlayHost = el('div', { class: 'preview__overlay' });
   options.stage.append(overlayHost);
@@ -76,6 +99,7 @@ export function createCodePanel(options: CodePanelOptions): CodePanel {
           items: [
             { id: 'source', label: 'Source' },
             { id: 'compiled', label: 'Compiled' },
+            { id: 'blend', label: 'Blend' },
           ],
           value: view,
           onChange: (next) => {
@@ -89,14 +113,20 @@ export function createCodePanel(options: CodePanelOptions): CodePanel {
     ]),
   );
 
-  /** Put each piece where the current view and overlay state say it belongs. */
+  /** Put each piece where the current view, layer and overlay state say it belongs. */
   function arrange(): void {
-    overlayHost.hidden = !overlay;
+    const floating = overlay && hasLayer;
+    overlayHost.hidden = !floating;
     overlayButton.setAttribute('aria-pressed', String(overlay));
-    if (overlay) {
+    if (floating) {
       overlayHost.replaceChildren(workspace);
     }
-    if (view === 'compiled') {
+
+    if (view === 'blend') {
+      body.replaceChildren(blendPane);
+    } else if (!hasLayer) {
+      body.replaceChildren(emptyNote);
+    } else if (view === 'compiled') {
       body.replaceChildren(compiledPane);
     } else {
       body.replaceChildren(overlay ? overlayNote : workspace);
@@ -113,6 +143,18 @@ export function createCodePanel(options: CodePanelOptions): CodePanel {
   arrange();
 
   return {
+    showLayer: (layer) => {
+      if (layer) {
+        editor.open(layer.id, layer.source);
+      }
+      if (hasLayer !== (layer !== null)) {
+        hasLayer = layer !== null;
+        arrange();
+      }
+    },
+    forgetLayer: (id) => {
+      editor.close(id);
+    },
     setCompiled: (text, injectedLines) => {
       compiled.setCompiled(text, injectedLines);
     },
