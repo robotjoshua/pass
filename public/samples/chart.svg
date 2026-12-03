@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <!-- Sample A: a neutral test chart. Flat tones, fine lines and a tonal ramp
+       make it easy to see exactly what an effect does to an image. -->
+  <defs>
+    <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
+      <path d="M60 0H0V60" fill="none" stroke="#3a3a3e" stroke-width="1" />
+    </pattern>
+    <linearGradient id="ramp" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#000000" />
+      <stop offset="1" stop-color="#ffffff" />
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="#1c1c1f" />
+  <rect width="1920" height="1080" fill="url(#grid)" />
+
+  <!-- Centre target -->
+  <circle cx="960" cy="480" r="300" fill="#1c1c1f" stroke="#ededed" stroke-width="2" />
+  <circle cx="960" cy="480" r="200" fill="none" stroke="#8a8a8e" stroke-width="2" />
+  <circle cx="960" cy="480" r="100" fill="none" stroke="#8a8a8e" stroke-width="2" />
+  <path d="M600 480H1320M960 120V840" stroke="#ededed" stroke-width="2" />
+
+  <!-- Colour patches -->
+  <g>
+    <rect x="720" y="360" width="120" height="120" fill="#d9483b" />
+    <rect x="840" y="360" width="120" height="120" fill="#e8a33d" />
+    <rect x="960" y="360" width="120" height="120" fill="#e6d44a" />
+    <rect x="1080" y="360" width="120" height="120" fill="#4fae62" />
+    <rect x="720" y="480" width="120" height="120" fill="#3fa7b8" />
+    <rect x="840" y="480" width="120" height="120" fill="#3f6fd8" />
+    <rect x="960" y="480" width="120" height="120" fill="#8a55c8" />
+    <rect x="1080" y="480" width="120" height="120" fill="#cf4f93" />
+  </g>
+
+  <!-- Fine line pairs, for judging blur and aliasing -->
+  <g stroke="#ededed">
+    <path d="M180 240V720M188 240V720M196 240V720M204 240V720M212 240V720M220 240V720" stroke-width="2" />
+    <path d="M260 240V720M272 240V720M284 240V720M296 240V720M308 240V720" stroke-width="4" />
+    <path d="M1620 240H1740M1620 252H1740M1620 264H1740M1620 276H1740M1620 288H1740M1620 300H1740" stroke-width="4" />
+    <path d="M1620 360H1740M1620 368H1740M1620 376H1740M1620 384H1740M1620 392H1740M1620 400H1740" stroke-width="2" />
+  </g>
+
+  <!-- Tonal ramp and steps -->
+  <rect x="180" y="900" width="1560" height="60" fill="url(#ramp)" />
+  <g>
+    <rect x="180" y="960" width="195" height="40" fill="#000000" />
+    <rect x="375" y="960" width="195" height="40" fill="#242424" />
+    <rect x="570" y="960" width="195" height="40" fill="#494949" />
+    <rect x="765" y="960" width="195" height="40" fill="#6d6d6d" />
+    <rect x="960" y="960" width="195" height="40" fill="#929292" />
+    <rect x="1155" y="960" width="195" height="40" fill="#b6b6b6" />
+    <rect x="1350" y="960" width="195" height="40" fill="#dbdbdb" />
+    <rect x="1545" y="960" width="195" height="40" fill="#ffffff" />
+  </g>
+
+  <!-- Corner marks -->
+  <g fill="none" stroke="#ededed" stroke-width="2">
+    <path d="M60 120V60H120M1800 60H1860V120M1860 960V1020H1800M120 1020H60V960" />
+  </g>
+</svg>

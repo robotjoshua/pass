@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <!-- Sample B: a still life of soft-lit shapes. Smooth tonal changes and
+       bright highlights suit grading, bloom and transition effects. -->
+  <defs>
+    <linearGradient id="wall" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#e9dccb" />
+      <stop offset="1" stop-color="#c9b29a" />
+    </linearGradient>
+    <linearGradient id="floor" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#9a7f68" />
+      <stop offset="1" stop-color="#5c4a3d" />
+    </linearGradient>
+    <radialGradient id="sun" cx="0.35" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#fff4d6" />
+      <stop offset="0.5" stop-color="#f2a65a" />
+      <stop offset="1" stop-color="#b9532f" />
+    </radialGradient>
+    <radialGradient id="sphere" cx="0.35" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#cfe3ea" />
+      <stop offset="0.55" stop-color="#4d7f94" />
+      <stop offset="1" stop-color="#1f3a47" />
+    </radialGradient>
+    <linearGradient id="column" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#f3ede4" />
+      <stop offset="0.6" stop-color="#cdbfae" />
+      <stop offset="1" stop-color="#8f7f70" />
+    </linearGradient>
+    <linearGradient id="arch" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#6f8f6a" />
+      <stop offset="1" stop-color="#34503a" />
+    </linearGradient>
+    <radialGradient id="shadow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#2a1f19" stop-opacity="0.55" />
+      <stop offset="1" stop-color="#2a1f19" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <rect width="1920" height="720" fill="url(#wall)" />
+  <rect y="720" width="1920" height="360" fill="url(#floor)" />
+
+  <!-- Arch -->
+  <path d="M1180 760V420a220 220 0 0 1 440 0V760H1500V420a100 100 0 0 0 -200 0V760Z" fill="url(#arch)" />
+
+  <!-- Large disc on the wall -->
+  <circle cx="620" cy="360" r="230" fill="url(#sun)" />
+
+  <!-- Column -->
+  <ellipse cx="960" cy="800" rx="240" ry="36" fill="url(#shadow)" />
+  <rect x="860" y="300" width="160" height="500" fill="url(#column)" />
+  <ellipse cx="940" cy="300" rx="80" ry="18" fill="#f8f3ec" />
+
+  <!-- Sphere -->
+  <ellipse cx="470" cy="900" rx="240" ry="34" fill="url(#shadow)" />
+  <circle cx="440" cy="780" r="130" fill="url(#sphere)" />
+
+  <!-- Small bright sphere -->
+  <ellipse cx="1420" cy="930" rx="130" ry="20" fill="url(#shadow)" />
+  <circle cx="1400" cy="870" r="64" fill="#fbf6ea" />
+  <circle cx="1378" cy="848" r="18" fill="#ffffff" />
+</svg>
