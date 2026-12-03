@@ -501,3 +501,94 @@
   justify-content: space-between;
   height: var(--size-row);
 }
+
+/* Text button: the bordered, secondary action of a dialog. */
+
+.button {
+  flex: none;
+  height: var(--size-control);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.button:hover {
+  background: var(--color-hover);
+}
+
+.button:active {
+  background: var(--color-active);
+}
+
+.button:disabled {
+  color: var(--color-text-faint);
+  pointer-events: none;
+}
+
+/* Export dialog */
+
+.export-summary {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.export-problem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: var(--weight-medium);
+}
+
+.export-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.export-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.export-row__text {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space-1) / 2);
+  min-width: 0;
+}
+
+.export-row__description {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.export-row__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.export-row__elapsed {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.export-video {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.export-settings {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}

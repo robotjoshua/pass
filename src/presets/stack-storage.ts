@@ -1,3 +1,4 @@
+import { downloadBlob } from '../export/download';
 import type { StackDocument } from '../stack/layer';
 import { parseStack, serializeStack } from './stack-file';
 
@@ -31,12 +32,7 @@ export function recallStack(): StackDocument | null {
 
 /** Save a stack as a JSON file through the browser's download. */
 export function downloadStack(stack: StackDocument): void {
-  const url = URL.createObjectURL(new Blob([serializeStack(stack)], { type: 'application/json' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = FILE_NAME;
-  link.click();
-  URL.revokeObjectURL(url);
+  downloadBlob(new Blob([serializeStack(stack)], { type: 'application/json' }), FILE_NAME);
 }
 
 /** Read a stack from a file the user chose or dropped, or null if it is not one. */

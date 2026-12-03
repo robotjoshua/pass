@@ -1,4 +1,4 @@
-import { FolderOpen, Keyboard, Save } from 'lucide';
+import { FileOutput, FolderOpen, Keyboard, Save } from 'lucide';
 import { createControlsPanel } from './controls/controls-panel';
 import { parseUniforms } from './controls/uniform-parser';
 import type { UniformSpec } from './controls/uniform-spec';
@@ -6,6 +6,8 @@ import { isDefault, resolveBindings } from './controls/uniform-values';
 import { debounce } from './editor/debounce';
 import type { ShaderError } from './editor/shader-errors';
 import { parseShaderErrors } from './editor/shader-errors';
+import { captureFrame, recordCanvas, recordingType } from './export/capture';
+import { exportCode } from './export/export-code';
 import { buildGraph, sourceOf, targetOf } from './graph/graph-model';
 import { createGraphView } from './graph/graph-view';
 import { watchFileDrops } from './media/drop-target';
@@ -37,6 +39,7 @@ import { createStack } from './stack/stack';
 import { createShell } from './ui/app-shell';
 import { createCodePanel } from './ui/code-panel';
 import { emptyState, iconButton } from './ui/dom';
+import { createExportDialog } from './ui/export-dialog';
 import { chooseFile } from './ui/file-picker';
 import { renderInfoPanel } from './ui/info-panel';
 import { createInputPanel } from './ui/input-panel';
@@ -271,7 +274,11 @@ function start(): void {
     renderInfoPanel(shell.tabs.panel('info'), compile.header);
   };
 
-  const compileEdited = debounce(() => {
+  /** Compile every layer whose source has been edited since its last compile. */
+  const compilePending = (): void => {
+    if (edited.size === 0) {
+      return;
+    }
     for (const layer of stack.layers) {
       if (edited.has(layer.id)) {
         compileLayer(layer);
@@ -280,7 +287,8 @@ function start(): void {
     edited.clear();
     showStack();
     showSelected();
-  }, COMPILE_DELAY_MS);
+  };
+  const compileEdited = debounce(compilePending, COMPILE_DELAY_MS);
 
   // The stack is kept in the browser as it changes, so a reload continues
   // where the last visit left off.
@@ -365,6 +373,60 @@ function start(): void {
   };
   const saveStack = (): void => {
     downloadStack(stack);
+  };
+
+  // Export
+  const exportDialog = createExportDialog({
+    status: () => {
+      const broken = stack.layers.find((layer) => (compiles.get(layer.id)?.errors.length ?? 0) > 0);
+      const passes = renderer.measure().passes.length;
+      const size = `${shell.canvas.width} × ${shell.canvas.height}`;
+      const selected = stack.selected;
+      return {
+        summary: `${passes} ${passes === 1 ? 'pass' : 'passes'} · ${perf.quality === 'high' ? 'High' : 'Low'} quality · ${size}`,
+        // Exported code holds each shader as it is written now, so a shader
+        // that does not compile would give an export that does not run.
+        problem: broken
+          ? `${compiles.get(broken.id)?.header.name ?? 'A layer'} has a shader error. Fix it to export code.`
+          : null,
+        layerName: selected ? (compiles.get(selected.id)?.header.name ?? '') : null,
+        size,
+        canRecord: recordingType() !== null,
+      };
+    },
+    code: (format) =>
+      exportCode(format, {
+        stack,
+        layer: stack.selected,
+        quality: perf.quality,
+        progress: frame.progress,
+        media: { a: inputs.get('a'), b: inputs.get('b') },
+      }),
+    frame: () =>
+      captureFrame(shell.canvas, () => {
+        renderer.render(frame);
+      }),
+    record: ({ seconds, sweep, signal, onProgress }) => {
+      const progress = frame.progress;
+      return recordCanvas(shell.canvas, {
+        seconds,
+        signal,
+        onProgress: (fraction) => {
+          if (sweep) {
+            frame.progress = fraction;
+          }
+          onProgress(fraction);
+        },
+      }).finally(() => {
+        frame.progress = progress;
+      });
+    },
+  });
+  const openExport = (): void => {
+    // The export is written from the code as it reads now, so an edit still
+    // waiting to be compiled is compiled first.
+    compilePending();
+    exportDialog.open();
   };
 
   // Performance
@@ -493,6 +555,7 @@ function start(): void {
     { key: 'Delete', group: 'Selected layer', description: 'Delete', run: removeSelected },
     { key: 'o', modifier: true, group: 'Stack', description: 'Open stack', run: chooseStack },
     { key: 's', modifier: true, group: 'Stack', description: 'Save stack', run: saveStack },
+    { key: 'e', group: 'Stack', description: 'Export', run: openExport },
   ];
   const sheet = createShortcutSheet(shortcuts);
   // Added after the sheet exists, because this shortcut opens the sheet itself.
@@ -513,6 +576,7 @@ function start(): void {
       onClick: chooseStack,
     }),
     iconButton({ icon: Save, label: 'Save stack', shortcut: `${modifier}+S`, onClick: saveStack }),
+    iconButton({ icon: FileOutput, label: 'Export', shortcut: 'E', onClick: openExport }),
     iconButton({ icon: Keyboard, label: 'Keyboard shortcuts', shortcut: '?', onClick: sheet.open }),
   );
 
