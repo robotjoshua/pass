@@ -74,6 +74,38 @@ precision, the quality define and the built-in uniforms:
 The prelude ends with `#line 1`, so compiler error line numbers match the
 author's source. If a shader fails to compile, the previous one keeps running.
 
+## The interface
+
+The interface is plain TypeScript and CSS with no UI framework. Each piece in
+`src/ui/` is a small function that builds DOM and returns the few handles the
+rest of the app needs.
+
+- **Shell** ([app-shell.ts](src/ui/app-shell.ts)): a CSS grid with the top bar,
+  two side panels and the preview. It owns the layout (panel widths, open
+  panels and sections, the active tab) and saves it to `localStorage`, so the
+  arrangement is remembered between visits. Stored data is validated on load.
+- **Left panel**: the media inputs A and B, the effect stack and the library.
+- **Right panel**: Controls, Code and Info for the selected layer. The Info tab
+  is read from the header comment of the shader itself
+  ([shader-header.ts](src/shaders/shader-header.ts)).
+- **Preview**: the canvas, with a strip beneath it for messages, the progress
+  slider and the frame size.
+
+Every colour, size and duration comes from
+[tokens.css](src/styles/tokens.css). The rules behind them are in the
+`pass-ui` skill.
+
+### Keyboard shortcuts
+
+| Key         | Action                      |
+| ----------- | --------------------------- |
+| `[`         | Toggle left panel           |
+| `]`         | Toggle right panel          |
+| `1` `2` `3` | Show Controls, Code or Info |
+| `?`         | Show the shortcut sheet     |
+
+Sliders: drag to set, hold Shift for fine adjustment, double-click to reset.
+
 ## Project structure
 
 ```

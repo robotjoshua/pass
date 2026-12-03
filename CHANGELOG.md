@@ -21,3 +21,17 @@ All notable changes to PASS are recorded here. The format follows
   an internal pass that crops media to the frame.
 - A fully commented starter shader and two sample images.
 - Project skills: `pass-dev`, `pass-ui` and `pass-glsl`.
+- Interface shell: top bar, collapsible and resizable side panels, the preview
+  with its progress slider, and Controls, Code and Info tabs. The layout is
+  remembered between visits.
+- Design tokens for colour, type, spacing, sizes and motion, with Inter and
+  JetBrains Mono.
+- Shared components: icon button, slider, menu, tooltip, tabs, collapsible
+  section and a keyboard shortcut sheet.
+- Media input rows for A and B with a menu for samples, files and the webcam.
+- Info tab populated from the shader's header comment.
+
+### Changed
+
+- The temporary stage 2 controls (drop halves, scroll for progress, `C` for the
+  webcam) are replaced by the interface.
