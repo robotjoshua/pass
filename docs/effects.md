@@ -1,0 +1,360 @@
+# The effects of PASS
+
+PASS ships with 23 effects. Each one is a single shader, commented line by
+line, in its own folder under [src/shaders/presets/](../src/shaders/presets/).
+The description and the interview line under each picture are read from the
+header comment at the top of that shader, which is also what the app's Info
+tab shows.
+
+Every picture here was drawn by PASS's own renderer at 960 by 540 pixels, on
+the sample pictures that come with it. Unless a note says otherwise, it is the
+effect alone, with its default settings, on the Chart sample.
+
+## Post
+
+Finishing touches laid over a picture.
+
+### Bloom
+
+![Bloom](screenshots/bloom.webp)
+
+Makes the brightest parts of the picture glow, spilling soft light into their
+surroundings, as a real lens does with strong highlights.
+
+> Bloom is a bright-pass filter followed by a blur, added back over the image.
+> Here both happen in one pass by sampling a spiral of taps and thresholding
+> each one.
+
+Source: [bloom/shader.frag](../src/shaders/presets/bloom/shader.frag).
+Shown: the Dreamy preset.
+
+### Colour Grade
+
+![Colour Grade](screenshots/color-grade.webp)
+
+Adjusts exposure, contrast, saturation and white balance, and tints the
+shadows and highlights separately, to give footage a look.
+
+> A colour grade is a chain of per-pixel maths with no texture lookups beyond
+> the first: multiply for exposure, pivot around grey for contrast, lerp to
+> luminance for saturation.
+
+Source: [color-grade/shader.frag](../src/shaders/presets/color-grade/shader.frag).
+Shown: the Teal and orange preset, on the Shapes sample.
+
+### Film Grain
+
+![Film Grain](screenshots/film-grain.webp)
+
+Adds fine animated grain, darkened corners and a slight colour fringe toward
+the edges, so clean digital footage reads as shot on film.
+
+> Film grain is per-pixel noise re-seeded every frame, layered with a radial
+> vignette and a small per-channel offset for chromatic aberration.
+
+Source: [film-grain/shader.frag](../src/shaders/presets/film-grain/shader.frag).
+Shown: the Pushed 16mm preset, on the Shapes sample.
+
+### Light Leaks
+
+![Light Leaks](screenshots/light-leaks.webp)
+
+Washes soft, slowly drifting patches of warm light in from one side of the
+frame, like light getting into a film camera.
+
+> A light leak is animated fractal noise, masked toward one edge and
+> screen-blended over the image in a warm colour.
+
+Source: [light-leaks/shader.frag](../src/shaders/presets/light-leaks/shader.frag).
+Shown: default settings, on the Shapes sample.
+
+## Distort
+
+Effects that move where each pixel reads the picture from.
+
+### Mouse Displacement
+
+![Mouse Displacement](screenshots/mouse-displacement.webp)
+
+Bends the picture around the pointer like a lens held over it: the area under
+the pointer swells, pinches or twists, with a slight colour fringe where the
+bend is strongest.
+
+> Mouse displacement is a UV offset with a falloff: I move where each pixel
+> samples toward the pointer, scaled by a smooth function of its distance, so
+> the effect stays local.
+
+Source: [mouse-displacement/shader.frag](../src/shaders/presets/mouse-displacement/shader.frag).
+
+### RGB Split
+
+![RGB Split](screenshots/rgb-split.webp)
+
+Pulls the red and blue channels apart and tears random bands of the picture
+sideways, like a video signal breaking up.
+
+> An RGB split samples the texture once per colour channel at slightly
+> different positions, and the glitch comes from offsetting whole rows by a
+> hash of the row and the time.
+
+Source: [rgb-split/shader.frag](../src/shaders/presets/rgb-split/shader.frag).
+
+### Ripple
+
+![Ripple](screenshots/ripple.webp)
+
+Sends soft rings out across the picture from the pointer or from a fixed
+point, bending it like the surface of water.
+
+> A ripple is a UV displacement: I offset where each pixel samples the texture
+> by a sine of its distance from a point, animated with time.
+
+Source: [ripple/shader.frag](../src/shaders/presets/ripple/shader.frag).
+
+## Generative
+
+Effects that draw their own picture and ignore the layer beneath.
+
+### Gradient Mesh
+
+![Gradient Mesh](screenshots/gradient-mesh.webp)
+
+Fills the frame with a soft blend of four colours that drift slowly, the kind
+of background used behind a hero heading. It makes its own picture and ignores
+the layer beneath.
+
+> A gradient mesh is a distance-weighted average of a few moving colour
+> points, finished with dithering so the smooth gradients do not show bands.
+
+Source: [gradient-mesh/shader.frag](../src/shaders/presets/gradient-mesh/shader.frag).
+
+### Noise Flow
+
+![Noise Flow](screenshots/noise-flow.webp)
+
+Draws a slow, flowing field of colour, like ink moving through water. It makes
+its own picture and ignores the layer beneath.
+
+> The flow comes from domain warping: I feed noise into the coordinates of
+> another noise lookup, so the pattern bends along itself, and animate the
+> inner noise with time.
+
+Source: [noise-flow/shader.frag](../src/shaders/presets/noise-flow/shader.frag).
+
+## Transition
+
+Effects that go from input A to input B as progress moves from 0 to 1.
+
+### Dissolve
+
+![Dissolve](screenshots/dissolve.webp)
+
+Eats the picture away in ragged patches to reveal the second input, with a
+glowing line along the edge of the patches, like paper burning.
+
+> A dissolve compares a noise texture against a threshold that rises with
+> progress; pixels just crossing the threshold form the edge, which I light
+> up.
+
+Source: [dissolve/shader.frag](../src/shaders/presets/dissolve/shader.frag).
+Shown: progress at 0.5, from the Chart sample to the Shapes sample.
+
+### Liquid
+
+![Liquid](screenshots/liquid.webp)
+
+Melts the picture into the second input: the first swims and stretches as it
+fades, and the second settles into place out of the same movement.
+
+> A liquid transition displaces both images with the same noise in opposite
+> directions and cross-fades them, so one distorts away exactly as the other
+> resolves.
+
+Source: [liquid/shader.frag](../src/shaders/presets/liquid/shader.frag).
+Shown: progress at 0.5, from the Chart sample to the Shapes sample.
+
+### Reveal
+
+![Reveal](screenshots/reveal.webp)
+
+Wipes from the picture to the second input along a chosen direction, with both
+pictures drifting slightly as it passes. Made to be driven by scroll position,
+so a section uncovers itself as it enters view.
+
+> A reveal is a threshold on a directional gradient: I project each pixel onto
+> the wipe direction and compare it with progress, then offset both images at
+> a slower rate for parallax.
+
+Source: [reveal/shader.frag](../src/shaders/presets/reveal/shader.frag).
+Shown: progress at 0.5, from the Chart sample to the Shapes sample.
+
+## Particles
+
+A vertex shader that places points, where every other effect shades pixels.
+
+### Particles
+
+![Particles](screenshots/particles.webp)
+
+Draws thousands of drifting points of light that gather to spell out the
+bright parts of the second input, so a logo or a word forms out of dust as
+progress rises.
+
+> The particles are stateless: every frame the vertex shader recomputes each
+> point's position from its index alone, using hashes for randomness and
+> rejection sampling of a texture to find a spot inside the logo.
+
+Source: [particles/shader.vert](../src/shaders/presets/particles/shader.vert).
+Shown: the Wordmark sample as input B, progress at 0.85.
+
+## Feedback
+
+An effect that reads its own output from the frame before.
+
+### Trails
+
+![Trails](screenshots/trails.webp)
+
+Leaves a fading trail behind anything that moves, so motion smears into
+streaks and echoes instead of vanishing from one frame to the next.
+
+> Trails are a feedback loop: I blend each new frame with a slightly faded
+> copy of the pass's own previous output, so old frames decay instead of
+> disappearing.
+
+Source: [trails/shader.frag](../src/shaders/presets/trails/shader.frag).
+Shown: Particles feeding Trails while progress rises from 0.15 to 0.9.
+
+## Stylize
+
+Effects that redraw the picture in the manner of an older medium.
+
+### CRT
+
+![CRT](screenshots/crt.webp)
+
+Makes the picture look as if it is shown on an old glass television: a
+slightly bulging screen, dark lines between the rows, fine red, green and blue
+stripes, and dim corners.
+
+> A CRT effect is a barrel distortion of the UVs, then a sine for scanlines
+> and a three-pixel repeating colour mask, all multiplied over the image.
+
+Source: [crt/shader.frag](../src/shaders/presets/crt/shader.frag).
+
+### Dither
+
+![Dither](screenshots/dither.webp)
+
+Reduces the picture to a few shades and fakes the missing ones with a regular
+pattern of dots, the look of early computer graphics and one-colour print.
+
+> Ordered dithering adds a threshold from a repeating Bayer matrix to each
+> pixel before quantising, which trades colour depth for a spatial pattern the
+> eye averages back out.
+
+Source: [dither/shader.frag](../src/shaders/presets/dither/shader.frag).
+Shown: default settings, on the Shapes sample.
+
+### Halftone
+
+![Halftone](screenshots/halftone.webp)
+
+Redraws the picture as a grid of ink dots that are larger where it is dark and
+smaller where it is light, the way newspapers print photographs with a single
+ink.
+
+> Halftone maps brightness to dot size: I rotate the pixel grid, sample the
+> image once per cell, and threshold the distance to the cell centre against a
+> radius derived from luminance.
+
+Source: [halftone/shader.frag](../src/shaders/presets/halftone/shader.frag).
+Shown: default settings, on the Shapes sample.
+
+## Utility
+
+Small nodes made for wiring in the graph view.
+
+### Colour Ramp
+
+![Colour Ramp](screenshots/color-ramp.webp)
+
+Recolours a picture by brightness: dark areas take one colour, bright areas
+another, and a third sits between them. It turns any grey picture, such as
+noise or a mask, into a coloured one.
+
+> A colour ramp is a lookup: luminance becomes a position along a gradient,
+> and the gradient's colour at that position replaces the pixel.
+
+Source: [color-ramp/shader.frag](../src/shaders/presets/color-ramp/shader.frag).
+
+### Combine Colour
+
+![Combine Colour](screenshots/combine-color.webp)
+
+Builds one picture from three: the first supplies the red channel, the second
+the green and the third the blue. It is the partner of Separate Colour.
+
+> Combining colour is three texture reads and one write: each input
+> contributes a single channel of the output pixel.
+
+Source: [combine-color/shader.frag](../src/shaders/presets/combine-color/shader.frag).
+Shown: Separate Colour feeding Combine Colour, with red and blue swapped.
+
+### Math
+
+![Math](screenshots/math.webp)
+
+Does arithmetic on a picture, channel by channel: add to it, multiply it,
+raise it to a power and so on. The other number is a slider, or a second
+picture when one is wired in.
+
+> A math node treats a picture as numbers: the same arithmetic runs on every
+> channel of every pixel, with the second operand coming from a uniform or
+> another texture.
+
+Source: [math/shader.frag](../src/shaders/presets/math/shader.frag).
+Shown: the Deeper midtones preset, on the Shapes sample.
+
+### Mix
+
+![Mix](screenshots/mix.webp)
+
+Combines two pictures into one: a plain crossfade, or one of the standard
+blend formulas. A third picture can act as a mask that says where the second
+picture shows.
+
+> A mix node is one lerp: combine the two inputs with a blend formula, then
+> fade from the first input to that result by a factor that comes from a
+> slider or from a mask texture.
+
+Source: [mix/shader.frag](../src/shaders/presets/mix/shader.frag).
+Shown: the Chart sample mixed with the Shapes sample.
+
+### Noise Texture
+
+![Noise Texture](screenshots/noise-texture.webp)
+
+Makes a grey, cloud-like pattern that drifts slowly. It makes its own picture,
+and is most useful wired into another node: as a mask for Mix, or through
+Colour Ramp for colour.
+
+> A noise texture is fractal noise read at a position that has itself been
+> offset by noise, a trick called domain warping, which turns even blobs into
+> flowing shapes.
+
+Source: [noise-texture/shader.frag](../src/shaders/presets/noise-texture/shader.frag).
+
+### Separate Colour
+
+![Separate Colour](screenshots/separate-color.webp)
+
+Splits a picture into its red, green and blue channels. Each one comes out as
+a grey picture on an output of its own, ready to be changed separately and put
+back together with Combine Colour.
+
+> Separating colour is reading one component of the pixel and writing it to
+> all three channels; the node runs once per wired output with a uniform that
+> says which component.
+
+Source: [separate-color/shader.frag](../src/shaders/presets/separate-color/shader.frag).
