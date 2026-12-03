@@ -185,6 +185,12 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   pointer-events: none;
+
+  /* The figures sit straight on the picture, with no plate behind them. A
+     thin, translucent outline in the background colour, drawn under the
+     letters, keeps them readable where the picture is as light as they are. */
+  -webkit-text-stroke: var(--size-outline) var(--color-scrim);
+  paint-order: stroke fill;
 }
 
 .readout__line {

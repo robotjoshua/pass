@@ -52,6 +52,7 @@
   --size-node: 160px;
   --size-socket: 8px;
   --size-wire: 1.5px;
+  --size-outline: 2px;
 
   /* Shape */
   --radius-control: 4px;
