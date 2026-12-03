@@ -7,6 +7,7 @@ import { EffectPass } from './effect-pass';
 import fitFragmentSource from './fit.frag?raw';
 import type { FrameInputs } from './frame-inputs';
 import fullscreenVertexSource from './fullscreen.vert?raw';
+import { GpuTimer } from './gpu-timer';
 import pointFragmentSource from './point.frag?raw';
 import type { Quality } from './prelude';
 import { RenderTarget } from './render-target';
@@ -73,7 +74,46 @@ interface GpuResources {
   readonly pool: RenderTarget[];
   /** Holds an effect's raw output while the blend pass mixes it over its input. */
   readonly scratch: RenderTarget;
+  /** Times passes on the GPU, or null where the browser cannot. */
+  readonly timer: GpuTimer | null;
 }
+
+/** What one layer costs to draw. */
+export interface PassCost {
+  readonly layerId: string;
+  /**
+   * The GPU time the layer takes each frame in milliseconds, its blend
+   * included, or null if it has not been measured. Layers are measured only
+   * while pass timing is on.
+   */
+  readonly milliseconds: number | null;
+}
+
+/** What a frame costs to draw. */
+export interface FrameCost {
+  /** Whether this browser can time the GPU. Without that, nothing has a time. */
+  readonly timed: boolean;
+  /**
+   * The GPU time of everything the frame draws in milliseconds, up to and
+   * including the copy to the screen, or null if it has not been measured.
+   */
+  readonly milliseconds: number | null;
+  /**
+   * How many times the frame is filled: once for each effect that runs, once
+   * more for each blend, and once to copy the result to the screen.
+   */
+  readonly draws: number;
+  /** The layers the frame draws, in the order they run. */
+  readonly passes: readonly PassCost[];
+}
+
+/**
+ * How many of the latest measurements of each GPU time are kept. The figure
+ * reported is their median, the middle one. Other programs share the GPU, and
+ * now and then one of them lands inside a measurement and makes it far too
+ * long. A median ignores those; an average would be dragged up by each one.
+ */
+const SAMPLES = 5;
 
 /**
  * Where a step reads a picture from: a place in the frame's list of pictures.
@@ -88,6 +128,8 @@ const FIRST_STEP: PictureRef = 3;
 
 /** One draw of one node in a frame, worked out ahead of time. */
 interface Step {
+  /** The layer the step draws. */
+  readonly layerId: string;
   readonly pass: EffectPass;
   /** Where each of the pass's inputs comes from, in the order the pass lists them. */
   readonly inputs: readonly PictureRef[];
@@ -117,6 +159,15 @@ interface FramePlan {
   readonly output: PictureRef;
   /** Whether anything in the frame reads each media input. */
   readonly reads: Readonly<Record<InputSlot, boolean>>;
+  /**
+   * GPU times in milliseconds. Each thing that is timed has a row of
+   * `SAMPLES` measurements: one row for each step, in the order the steps
+   * run, and then one for the frame as a whole. A place that has not been
+   * filled yet holds NaN.
+   */
+  readonly samples: Float32Array;
+  /** Where in each row the next measurement goes. */
+  readonly cursors: Uint8Array;
 }
 
 const EMPTY_PLAN: FramePlan = {
@@ -124,7 +175,14 @@ const EMPTY_PLAN: FramePlan = {
   pictures: [],
   output: BLACK,
   reads: { a: false, b: false },
+  samples: new Float32Array(SAMPLES).fill(Number.NaN),
+  cursors: new Uint8Array(1),
 };
+
+/** Names a step across plans, so its measured time survives a change to the stack. */
+function stepKey(step: Step): string {
+  return `${step.layerId}:${step.output}`;
+}
 
 /**
  * Draws the effect stack over the media inputs.
@@ -146,7 +204,7 @@ export class Renderer {
   private gpu: GpuResources;
   private readonly inputs: Record<InputSlot, MediaInput | null> = { a: null, b: null };
   private readonly listeners = new AbortController();
-  private readonly quality: Quality = 'high';
+  private quality: Quality = 'high';
   /** One pass per layer, by layer id. */
   private readonly passes = new Map<string, EffectPass>();
   /** The stack as last given to `setStack`. */
@@ -155,6 +213,10 @@ export class Renderer {
   private output: Source | null = null;
   /** What a frame draws. Rebuilt whenever the stack changes. */
   private frame: FramePlan = EMPTY_PLAN;
+  /** Whether each step is timed by itself, as well as the frame as a whole. */
+  private passTiming = false;
+  /** Which row of the plan's `samples` was measured last. They take turns. */
+  private timedLast = 0;
   private contextLost = false;
 
   /** Create a renderer for a canvas, or return null if WebGL2 is unavailable. */
@@ -255,6 +317,74 @@ export class Renderer {
     this.passFor(id).setUniform(binding);
   }
 
+  /**
+   * Choose between the full version of every effect and a cheaper one.
+   * Quality is a compile-time switch, a `#define` in the prelude that shaders
+   * branch on, so each layer is compiled again from the last source that
+   * worked. Nothing is decided per pixel while drawing.
+   */
+  setQuality(quality: Quality): void {
+    if (quality === this.quality) {
+      return;
+    }
+    this.quality = quality;
+    const environment = this.environment();
+    for (const pass of this.passes.values()) {
+      pass.recompile(environment);
+    }
+    this.plan();
+  }
+
+  /**
+   * Turn the timing of single layers on or off. The frame as a whole is
+   * always timed, and that costs nothing worth mentioning. Timing one layer
+   * means making the GPU finish everything before it, and then the layer
+   * itself, before it moves on. That stops it overlapping work the way it
+   * normally would, so it is done only while someone is looking at the
+   * figures.
+   */
+  setPassTiming(enabled: boolean): void {
+    this.passTiming = enabled;
+  }
+
+  /**
+   * Report what the frame costs. This builds a new list, so call it a few
+   * times a second for a readout and never once per frame.
+   */
+  measure(): FrameCost {
+    const { steps, samples } = this.frame;
+    /** The middle one of a row's measurements, or null if it has none yet. */
+    const known = (row: number): number | null => {
+      const taken = [...samples.subarray(row * SAMPLES, (row + 1) * SAMPLES)]
+        .filter((sample) => !Number.isNaN(sample))
+        .sort((a, b) => a - b);
+      return taken[Math.floor(taken.length / 2)] ?? null;
+    };
+    const passes: PassCost[] = [];
+    let draws = 1;
+    steps.forEach((step, index) => {
+      draws += step.blended ? 2 : 1;
+      const milliseconds = known(index);
+      // A node with several outputs runs once for each one in use. Its steps
+      // are added up, so every layer has one figure.
+      const at = passes.findIndex((cost) => cost.layerId === step.layerId);
+      const listed = passes[at];
+      if (!listed) {
+        passes.push({ layerId: step.layerId, milliseconds });
+      } else if (listed.milliseconds !== null && milliseconds !== null) {
+        passes[at] = { ...listed, milliseconds: listed.milliseconds + milliseconds };
+      } else {
+        passes[at] = { ...listed, milliseconds: null };
+      }
+    });
+    return {
+      timed: this.gpu.timer !== null,
+      milliseconds: known(steps.length),
+      draws,
+      passes,
+    };
+  }
+
   /** Set the size of the frame in real pixels. */
   resize(width: number, height: number): void {
     if (width === this.canvas.width && height === this.canvas.height) {
@@ -283,7 +413,28 @@ export class Renderer {
     if (this.contextLost) {
       return;
     }
-    const { steps, pictures, output, reads } = this.frame;
+    const { steps, pictures, output, reads, samples, cursors } = this.frame;
+    const { timer } = gpu;
+
+    // The GPU timer measures one stretch of drawing at a time and answers a
+    // few frames later. So each frame times one thing, and only once the last
+    // answer is in: the whole frame or, with pass timing on, the frame and
+    // each step in turn. `timed` is that thing's row in `samples`, where the
+    // steps come first and the whole frame last, and `sampleAt` is the place
+    // in that row the measurement will be written.
+    timer?.collect();
+    let timed = -1;
+    let sampleAt = 0;
+    if (timer?.free === true) {
+      timed = this.passTiming ? (this.timedLast + 1) % (steps.length + 1) : steps.length;
+      this.timedLast = timed;
+      const cursor = cursors[timed] ?? 0;
+      sampleAt = timed * SAMPLES + cursor;
+      cursors[timed] = (cursor + 1) % SAMPLES;
+    }
+    if (timer && timed === steps.length) {
+      timer.begin(samples, sampleAt);
+    }
 
     gl.bindVertexArray(gpu.triangle);
 
@@ -304,6 +455,15 @@ export class Renderer {
       for (let input = 0; input < step.inputs.length; input += 1) {
         step.textures[input] = pictures[step.inputs[input] ?? BLACK] ?? gpu.black;
       }
+      if (timer && index === timed) {
+        // The GPU works through its queue some way behind the calls that fill
+        // it, and overlaps one draw with the next. Timed as it stands, a
+        // step's cost spills into the steps after it. Waiting for the queue
+        // to empty before the step and again after it pins the cost to the
+        // step that caused it.
+        gl.finish();
+        timer.begin(samples, sampleAt);
+      }
       // A blended step draws its effect to one side first, so the blend pass
       // can read it together with the picture it goes over.
       const target = gpu.pool[step.target] ?? gpu.scratch;
@@ -319,10 +479,17 @@ export class Renderer {
       } else {
         pictures[FIRST_STEP + index] = drawn;
       }
+      if (timer && index === timed) {
+        gl.finish();
+        timer.end();
+      }
     }
 
     // Part 3: copy the finished picture to the screen.
     this.present(pictures[output] ?? gpu.black);
+    if (timer && timed === steps.length) {
+      timer.end();
+    }
   }
 
   /** Release every GPU resource and stop listening for context events. */
@@ -342,6 +509,7 @@ export class Renderer {
       target.dispose();
     }
     gpu.scratch.dispose();
+    gpu.timer?.dispose();
     gl.deleteTexture(gpu.black);
     gl.deleteProgram(gpu.fit.program);
     gl.deleteProgram(gpu.blend.program);
@@ -419,6 +587,7 @@ export class Renderer {
       const base = blended ? follow(layer.inputs.get(MAIN_INPUT)) : BLACK;
       const ref = FIRST_STEP + steps.length;
       steps.push({
+        layerId: layer.id,
         pass,
         inputs,
         textures: [],
@@ -475,7 +644,36 @@ export class Renderer {
       spare.dispose();
     }
 
-    this.frame = { steps: planned, pictures: [], output, reads };
+    // A step that was in the last plan keeps the time measured for it, so a
+    // readout does not go blank each time a layer's opacity or wiring changes.
+    // The time of the whole frame is kept too, and corrects itself.
+    const previous = this.frame;
+    const samples = new Float32Array((planned.length + 1) * SAMPLES).fill(Number.NaN);
+    /** Copy a row of measurements from the last plan, if it had that row. */
+    const keep = (row: number, before: number): void => {
+      if (before >= 0) {
+        samples.set(
+          previous.samples.subarray(before * SAMPLES, (before + 1) * SAMPLES),
+          row * SAMPLES,
+        );
+      }
+    };
+    planned.forEach((step, index) => {
+      keep(
+        index,
+        previous.steps.findIndex((old) => stepKey(old) === stepKey(step)),
+      );
+    });
+    keep(planned.length, previous.steps.length);
+
+    this.frame = {
+      steps: planned,
+      pictures: [],
+      output,
+      reads,
+      samples,
+      cursors: new Uint8Array(planned.length + 1),
+    };
   }
 
   /**
@@ -629,6 +827,7 @@ function createGpuResources(
     },
     pool: [],
     scratch: new RenderTarget(gl, width, height),
+    timer: GpuTimer.create(gl),
   };
 }
 

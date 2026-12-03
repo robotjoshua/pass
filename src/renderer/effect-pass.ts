@@ -177,6 +177,14 @@ export class EffectPass {
   rebuild(environment: PassEnvironment): void {
     this.effect = null;
     this.feedback = null;
+    this.recompile(environment);
+  }
+
+  /**
+   * Compile the last source that worked again, because something it is
+   * compiled against has changed, such as the quality level.
+   */
+  recompile(environment: PassEnvironment): void {
     if (this.source !== null) {
       this.compile(this.source, environment);
     }
