@@ -6,6 +6,8 @@ import { assembleFragmentSource } from './prelude';
 import { RenderTarget } from './render-target';
 import { compileShader, linkProgram } from './shader-program';
 import { createBlackTexture, createTexture, hasPixels, uploadMedia } from './texture';
+import type { BoundUniform, UniformBinding } from './uniforms';
+import { applyUniform, storeValue } from './uniforms';
 
 /** Values that change from frame to frame and are passed to every effect. */
 export interface FrameInputs {
@@ -85,6 +87,10 @@ export class Renderer {
   private readonly quality: Quality = 'high';
   /** The last shader that compiled, kept so it can be rebuilt after a context loss. */
   private effectSource: string | null = null;
+  /** The values of the effect's own uniforms, as last set by the controls. */
+  private bindings: UniformBinding[] = [];
+  /** The same values, resolved against the current program for the render loop. */
+  private boundUniforms: BoundUniform[] = [];
   private contextLost = false;
 
   /** Create a renderer for a canvas, or return null if WebGL2 is unavailable. */
@@ -161,7 +167,30 @@ export class Renderer {
     }
     this.gpu.effect = result.effect;
     this.effectSource = source;
+    // A new program has new uniform locations, so the old ones are stale.
+    this.resolveUniforms();
     return { ok: true, compiled: result.compiled };
+  }
+
+  /** Replace the values of all of the effect's own uniforms. */
+  setUniforms(bindings: readonly UniformBinding[]): void {
+    this.bindings = [...bindings];
+    this.resolveUniforms();
+  }
+
+  /**
+   * Change the value of one uniform, for example while a slider is dragged.
+   * A uniform that was not set before, or was set with another type, is added.
+   */
+  setUniform(binding: UniformBinding): void {
+    const index = this.bindings.findIndex((existing) => existing.name === binding.name);
+    const bound = this.boundUniforms[index];
+    if (bound?.type !== binding.type) {
+      this.setUniforms([...this.bindings.filter((b) => b.name !== binding.name), binding]);
+      return;
+    }
+    this.bindings[index] = binding;
+    storeValue(bound, binding);
   }
 
   /** Set the size of the frame in real pixels. */
@@ -208,6 +237,10 @@ export class Renderer {
     gl.uniform1f(effect.uniforms.uTime, frame.time);
     gl.uniform2f(effect.uniforms.uMouse, frame.mouseX, frame.mouseY);
     gl.uniform1f(effect.uniforms.uProgress, frame.progress);
+
+    for (const uniform of this.boundUniforms) {
+      applyUniform(gl, uniform);
+    }
 
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
@@ -300,6 +333,27 @@ export class Renderer {
     };
   }
 
+  /**
+   * Find where each of the effect's own uniforms lives in the current program.
+   * Asking the GPU for a location is slow, so it happens here, when the program
+   * or the set of uniforms changes, and never while drawing a frame.
+   */
+  private resolveUniforms(): void {
+    const { gl } = this;
+    const program = this.gpu.effect?.program;
+    this.boundUniforms = this.bindings.map((binding) => {
+      const bound: BoundUniform = {
+        type: binding.type,
+        location: program ? gl.getUniformLocation(program, binding.name) : null,
+        x: 0,
+        y: 0,
+        z: 0,
+      };
+      storeValue(bound, binding);
+      return bound;
+    });
+  }
+
   /** Rebuild everything on the GPU after the browser restores a lost context. */
   private restore(): void {
     this.gpu = createGpuResources(this.gl, this.canvas.width, this.canvas.height);
@@ -307,6 +361,7 @@ export class Renderer {
       const result = this.buildEffect(this.effectSource);
       this.gpu.effect = result.ok ? result.effect : null;
     }
+    this.resolveUniforms();
     this.contextLost = false;
   }
 }
