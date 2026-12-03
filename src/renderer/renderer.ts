@@ -1,4 +1,4 @@
-import type { MediaInput } from '../media/media-input';
+import type { InputSlot, MediaInput } from '../media/media-input';
 import fitFragmentSource from './fit.frag?raw';
 import fullscreenVertexSource from './fullscreen.vert?raw';
 import type { BuiltinUniform, Quality } from './prelude';
@@ -6,9 +6,6 @@ import { assembleFragmentSource } from './prelude';
 import { RenderTarget } from './render-target';
 import { compileShader, linkProgram } from './shader-program';
 import { createBlackTexture, createTexture, hasPixels, uploadMedia } from './texture';
-
-/** The two media inputs: A is the main picture, B is the transition target. */
-export type InputSlot = 'a' | 'b';
 
 /** Values that change from frame to frame and are passed to every effect. */
 export interface FrameInputs {

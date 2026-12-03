@@ -1,3 +1,6 @@
+/** The two media inputs: A is the main picture, B is the transition target. */
+export type InputSlot = 'a' | 'b';
+
 /**
  * A picture source the renderer can read: a still image, a video file or the
  * webcam. The renderer only needs to know how to get pixels out of it and

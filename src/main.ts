@@ -1,119 +1,137 @@
-import './styles/base.css';
+import { Keyboard } from 'lucide';
 import { watchFileDrops } from './media/drop-target';
 import { loadImageFromUrl, loadMediaFromFile, loadWebcam } from './media/load-media';
-import type { MediaInput } from './media/media-input';
+import { MediaInputs } from './media/media-inputs';
 import { watchPointer } from './media/pointer';
+import { SAMPLES } from './media/samples';
 import { startRenderLoop } from './renderer/render-loop';
-import type { FrameInputs, InputSlot } from './renderer/renderer';
+import type { FrameInputs } from './renderer/renderer';
 import { Renderer } from './renderer/renderer';
+import { parseShaderHeader } from './shaders/shader-header';
 import starterSource from './shaders/starter.frag?raw';
+import { createShell } from './ui/app-shell';
+import { renderCodePanel } from './ui/code-panel';
+import { emptyState, iconButton } from './ui/dom';
+import { renderInfoPanel } from './ui/info-panel';
+import { createInputPanel } from './ui/input-panel';
+import type { RightTab } from './ui/layout-store';
+import { createPreviewBar } from './ui/preview-bar';
+import { createShortcutSheet } from './ui/shortcut-sheet';
+import type { Shortcut } from './ui/shortcuts';
+import { installShortcuts } from './ui/shortcuts';
+import { createStackPanel } from './ui/stack-panel';
+import { installTooltips } from './ui/tooltip';
 
 /**
- * Application entry point.
- *
- * Until the interface shell exists, the preview is driven directly: drop a
- * file on the left half for input A or the right half for input B, scroll to
- * change progress, and press C to switch input A to the webcam and back.
+ * Application entry point: builds the interface, starts the renderer and
+ * connects the two.
  */
-
-const SAMPLE_A = { url: '/samples/chart.svg', label: 'Chart' };
-const SAMPLE_B = { url: '/samples/shapes.svg', label: 'Shapes' };
-
-/** How much one notch of the mouse wheel changes progress. */
-const PROGRESS_PER_WHEEL_PIXEL = 0.001;
-
-function requireElement<T extends Element>(selector: string, type: new () => T): T {
-  const element = document.querySelector(selector);
-  if (!(element instanceof type)) {
-    throw new Error(`Missing required element: ${selector}`);
-  }
-  return element;
-}
-
 function start(): void {
-  const canvas = requireElement('#preview', HTMLCanvasElement);
-  const status = requireElement('#status', HTMLParagraphElement);
-
-  const renderer = Renderer.create(canvas);
-  if (!renderer) {
-    status.textContent = 'WebGL2 is not available in this browser.';
-    return;
+  const root = document.querySelector('#app');
+  if (!(root instanceof HTMLElement)) {
+    throw new Error('Missing required element: #app');
   }
 
-  const shader = renderer.setShader(starterSource);
-  if (!shader.ok) {
-    status.textContent = shader.log;
-    return;
-  }
+  const shell = createShell(root);
+  installTooltips();
 
   // One object reused every frame, so the render loop allocates nothing.
   const frame: FrameInputs = { time: 0, mouseX: 0.5, mouseY: 0.5, progress: 0 };
-  const inputs: Record<InputSlot, MediaInput | null> = { a: null, b: null };
+  const previewBar = createPreviewBar(shell.previewBar, (progress) => {
+    frame.progress = progress;
+  });
 
-  const showStatus = (): void => {
-    status.textContent = [
-      `A ${inputs.a?.label ?? 'none'}`,
-      `B ${inputs.b?.label ?? 'none'}`,
-      `Progress ${frame.progress.toFixed(2)}`,
-      `${canvas.width} × ${canvas.height}`,
-    ].join(' · ');
-  };
+  const renderer = Renderer.create(shell.canvas);
+  if (!renderer) {
+    previewBar.setStatus('WebGL2 is not available in this browser.');
+    return;
+  }
 
-  const loadInto = async (slot: InputSlot, pending: Promise<MediaInput>): Promise<void> => {
-    try {
-      const input = await pending;
-      inputs[slot]?.dispose();
-      inputs[slot] = input;
+  // Effect
+  const shader = renderer.setShader(starterSource);
+  if (!shader.ok) {
+    previewBar.setStatus(shader.log);
+  }
+  const header = parseShaderHeader(starterSource);
+
+  // Left panel
+  const inputs = new MediaInputs(
+    (slot, input) => {
       renderer.setInput(slot, input);
-      showStatus();
-    } catch (error) {
-      status.textContent =
-        error instanceof Error ? error.message : 'The media could not be loaded.';
-    }
-  };
+      inputPanel.setInput(slot, input);
+      previewBar.setStatus('');
+    },
+    (message) => {
+      previewBar.setStatus(message);
+    },
+  );
+  const inputPanel = createInputPanel(shell.addSection('input', 'Input').body, {
+    samples: SAMPLES,
+    onPickSample: (slot, sample) => {
+      void inputs.load(slot, loadImageFromUrl(sample.url, sample.label));
+    },
+    onPickFile: (slot, file) => {
+      void inputs.load(slot, loadMediaFromFile(file));
+    },
+    onPickWebcam: (slot) => {
+      void inputs.load(slot, loadWebcam());
+    },
+  });
+  createStackPanel(shell.addSection('stack', 'Stack').body).setLayers([header.name], 0);
+  shell.addSection('library', 'Library').body.append(emptyState('No effects yet.'));
 
-  void loadInto('a', loadImageFromUrl(SAMPLE_A.url, SAMPLE_A.label));
-  void loadInto('b', loadImageFromUrl(SAMPLE_B.url, SAMPLE_B.label));
+  // Right panel
+  shell.tabs.panel('controls').append(emptyState('This effect has no controls.'));
+  renderCodePanel(shell.tabs.panel('code'), starterSource);
+  renderInfoPanel(shell.tabs.panel('info'), header);
+
+  // Shortcuts
+  const shortcuts: Shortcut[] = [
+    { key: '[', group: 'Layout', description: 'Toggle left panel', run: shell.toggleLeft },
+    { key: ']', group: 'Layout', description: 'Toggle right panel', run: shell.toggleRight },
+    { key: '1', group: 'Selected layer', description: 'Show controls', run: showTab('controls') },
+    { key: '2', group: 'Selected layer', description: 'Show code', run: showTab('code') },
+    { key: '3', group: 'Selected layer', description: 'Show info', run: showTab('info') },
+  ];
+  const sheet = createShortcutSheet(shortcuts);
+  // Added after the sheet exists, because this shortcut opens the sheet itself.
+  shortcuts.push({ key: '?', group: 'Help', description: 'Keyboard shortcuts', run: sheet.open });
+  installShortcuts(shortcuts);
+  shell.actions.prepend(
+    iconButton({ icon: Keyboard, label: 'Keyboard shortcuts', shortcut: '?', onClick: sheet.open }),
+  );
+
+  function showTab(tab: RightTab): () => void {
+    return () => {
+      shell.tabs.select(tab);
+    };
+  }
+
+  // Preview
+  const [sampleA, sampleB] = SAMPLES;
+  if (sampleA && sampleB) {
+    void inputs.load('a', loadImageFromUrl(sampleA.url, sampleA.label));
+    void inputs.load('b', loadImageFromUrl(sampleB.url, sampleB.label));
+  }
 
   new ResizeObserver(() => {
     // The canvas has a size on the page (CSS pixels) and a size in memory
     // (real pixels). Matching the second to the first times the display's
     // pixel ratio keeps the picture sharp on high-density screens.
     const scale = window.devicePixelRatio;
-    renderer.resize(
-      Math.max(1, Math.round(canvas.clientWidth * scale)),
-      Math.max(1, Math.round(canvas.clientHeight * scale)),
-    );
-    showStatus();
-  }).observe(canvas);
+    const width = Math.max(1, Math.round(shell.canvas.clientWidth * scale));
+    const height = Math.max(1, Math.round(shell.canvas.clientHeight * scale));
+    renderer.resize(width, height);
+    previewBar.setSize(width, height);
+  }).observe(shell.canvas);
 
-  watchPointer(canvas, (x, y) => {
+  watchPointer(shell.canvas, (x, y) => {
     frame.mouseX = x;
     frame.mouseY = y;
   });
 
-  watchFileDrops(canvas, (file, position) => {
-    void loadInto(position.x < 0.5 ? 'a' : 'b', loadMediaFromFile(file));
-  });
-
-  canvas.addEventListener(
-    'wheel',
-    (event) => {
-      event.preventDefault();
-      const next = frame.progress + event.deltaY * PROGRESS_PER_WHEEL_PIXEL;
-      frame.progress = Math.min(1, Math.max(0, next));
-      showStatus();
-    },
-    { passive: false },
-  );
-
-  window.addEventListener('keydown', (event) => {
-    if (event.key.toLowerCase() !== 'c' || event.repeat) {
-      return;
-    }
-    const pending =
-      inputs.a?.kind === 'webcam' ? loadImageFromUrl(SAMPLE_A.url, SAMPLE_A.label) : loadWebcam();
-    void loadInto('a', pending);
+  watchFileDrops(shell.stage, (file) => {
+    void inputs.load('a', loadMediaFromFile(file));
   });
 
   startRenderLoop((seconds) => {

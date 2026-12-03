@@ -1,0 +1,163 @@
+import { PanelLeft, PanelRight } from 'lucide';
+import { el, iconButton } from './dom';
+import type { Layout, RightTab } from './layout-store';
+import { PANEL_LIMITS, loadLayout, saveLayout } from './layout-store';
+import { createResizer } from './panel-resizer';
+import type { Section } from './section';
+import { createSection } from './section';
+import type { Tabs } from './tabs';
+import { createTabs } from './tabs';
+
+export interface Shell {
+  /** The preview canvas the renderer draws into. */
+  readonly canvas: HTMLCanvasElement;
+  /** The area around the canvas, used as a drop target. */
+  readonly stage: HTMLElement;
+  /** The strip under the preview. */
+  readonly previewBar: HTMLElement;
+  /** The right side of the top bar, where global actions go. */
+  readonly actions: HTMLElement;
+  /** The right panel's tabs. */
+  readonly tabs: Tabs<RightTab>;
+  /** Add a collapsible section to the left panel. */
+  addSection(id: string, title: string): Section;
+  readonly toggleLeft: () => void;
+  readonly toggleRight: () => void;
+}
+
+/**
+ * Build the application frame: the top bar, the two side panels and the
+ * preview between them. The shell owns the layout (panel widths, which panels
+ * and sections are open, the active tab) and remembers it between visits.
+ */
+export function createShell(root: HTMLElement): Shell {
+  const layout: Layout = loadLayout();
+
+  const canvas = el('canvas', {
+    class: 'preview__canvas',
+    attrs: { 'aria-label': 'Effect preview' },
+  });
+  const stage = el('div', { class: 'preview__stage' }, [canvas]);
+  const previewBar = el('footer', { class: 'preview__bar' });
+
+  const leftBody = el('div', { class: 'panel__body' });
+  const leftPanel = el('aside', { class: 'panel panel--left', attrs: { 'aria-label': 'Stack' } });
+  const rightPanel = el('aside', {
+    class: 'panel panel--right',
+    attrs: { 'aria-label': 'Selected layer' },
+  });
+
+  const tabs = createTabs<RightTab>(
+    [
+      { id: 'controls', label: 'Controls' },
+      { id: 'code', label: 'Code' },
+      { id: 'info', label: 'Info' },
+    ],
+    layout.tab,
+    (tab) => {
+      layout.tab = tab;
+      saveLayout(layout);
+    },
+  );
+
+  const toggleLeft = (): void => {
+    layout.leftOpen = !layout.leftOpen;
+    apply();
+    saveLayout(layout);
+  };
+  const toggleRight = (): void => {
+    layout.rightOpen = !layout.rightOpen;
+    apply();
+    saveLayout(layout);
+  };
+
+  const leftToggle = iconButton({
+    icon: PanelLeft,
+    label: 'Toggle left panel',
+    shortcut: '[',
+    onClick: toggleLeft,
+  });
+  const rightToggle = iconButton({
+    icon: PanelRight,
+    label: 'Toggle right panel',
+    shortcut: ']',
+    onClick: toggleRight,
+  });
+  const actions = el('div', { class: 'top-bar__actions' }, [leftToggle, rightToggle]);
+
+  /** Push the layout into the DOM. A closed panel gives its column to the preview. */
+  function apply(): void {
+    root.style.setProperty('--left-width', layout.leftOpen ? `${layout.leftWidth}px` : '0px');
+    root.style.setProperty('--right-width', layout.rightOpen ? `${layout.rightWidth}px` : '0px');
+    leftPanel.hidden = !layout.leftOpen;
+    rightPanel.hidden = !layout.rightOpen;
+    leftToggle.setAttribute('aria-pressed', String(layout.leftOpen));
+    rightToggle.setAttribute('aria-pressed', String(layout.rightOpen));
+  }
+
+  leftPanel.append(
+    leftBody,
+    createResizer({
+      side: 'left',
+      ...PANEL_LIMITS.left,
+      getWidth: () => layout.leftWidth,
+      onResize: (width) => {
+        layout.leftWidth = width;
+        apply();
+      },
+      onCommit: () => {
+        saveLayout(layout);
+      },
+    }),
+  );
+  rightPanel.append(
+    tabs.list,
+    ...tabs.panels,
+    createResizer({
+      side: 'right',
+      ...PANEL_LIMITS.right,
+      getWidth: () => layout.rightWidth,
+      onResize: (width) => {
+        layout.rightWidth = width;
+        apply();
+      },
+      onCommit: () => {
+        saveLayout(layout);
+      },
+    }),
+  );
+
+  root.classList.add('app');
+  root.replaceChildren(
+    el('header', { class: 'top-bar' }, [el('span', { class: 'wordmark', text: 'PASS' }), actions]),
+    leftPanel,
+    el('main', { class: 'preview' }, [stage, previewBar]),
+    rightPanel,
+  );
+  apply();
+
+  return {
+    canvas,
+    stage,
+    previewBar,
+    actions,
+    tabs,
+    toggleLeft,
+    toggleRight,
+    addSection: (id, title) => {
+      const section = createSection({
+        title,
+        collapsed: layout.collapsed.includes(id),
+        onToggle: (collapsed) => {
+          layout.collapsed = layout.collapsed.filter((other) => other !== id);
+          if (collapsed) {
+            layout.collapsed.push(id);
+          }
+          saveLayout(layout);
+        },
+      });
+      leftBody.append(section.element);
+      return section;
+    },
+  };
+}
