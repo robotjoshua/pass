@@ -1,0 +1,253 @@
+---
+name: pass-glsl
+description: Shader conventions for PASS, the WebGL2 effects tool - the header block with its "interview line", the `@ui` uniform annotations that become controls, the built-in uniforms, the injected prelude, the line-by-line commenting rule, and the effect folder format (shader.frag + meta.json). Use this whenever you write, edit, review or explain any GLSL in PASS, add or change an effect or preset, or touch code that reads shader source (the uniform parser, the Compiled view, error markers, the exporters), even for a one-line shader tweak.
+---
+
+# PASS shader conventions
+
+One shader file in PASS has five readers: the GPU, the controls parser, the
+info panel, the exporters, and the author, who has to explain the effect out
+loud in an interview. These conventions exist so a single file satisfies all
+five with no second source of truth to drift out of step.
+
+## Effect folder
+
+Each effect lives in `src/shaders/presets/<effect-id>/`:
+
+- `shader.frag`: the fragment shader. Owns the prose (name, what, how,
+  interview line) and the controls (uniform annotations).
+- `meta.json`: the data that is not GLSL (category and named presets).
+
+`<effect-id>` is kebab-case and is the effect's stable identifier in saved
+stacks, so do not rename a folder once it has shipped.
+
+An effect that cannot be expressed as one fragment shader (GPU particles) may
+add further shader files to its folder. Name them for their role
+(`update.frag`, `render.vert`) and describe each in the header.
+
+## Nothing hidden: the prelude
+
+PASS never rewrites the author's source. It only prepends a fixed prelude and
+expands `#include` lines, and the Compiled view shows the exact result. The
+prelude is:
+
+```glsl
+#version 300 es
+precision highp float;
+#define PASS_QUALITY 1          // 1 = high, 0 = low
+uniform sampler2D uInput;       // output of the previous pass
+uniform sampler2D uInputB;      // second media input, for transitions
+uniform sampler2D uFeedback;    // this pass's own output from the last frame
+uniform vec2 uResolution;       // render target size in pixels
+uniform float uTime;            // seconds since the stack started
+uniform vec2 uMouse;            // pointer position, 0-1, origin bottom-left
+uniform float uProgress;        // transition progress, 0-1
+in vec2 vUv;                    // 0-1 across the frame, origin bottom-left
+out vec4 fragColor;             // the colour this pass writes
+#line 1
+```
+
+`#line 1` resets the compiler's line counter so error line numbers match the
+editor. When changing the prelude, change it in one place in the renderer and
+update this file, the Compiled view and every exporter together, because an
+export that omits a prelude line will not compile.
+
+Because the prelude declares them, a shader must not redeclare the built-ins,
+`vUv`, `fragColor`, the version or the precision. The built-in list is closed:
+do not invent new ones inside a shader.
+
+PASS detects what a pass needs from its source. A feedback buffer is allocated
+only if the shader mentions `uFeedback`, and the second input is bound only if
+it mentions `uInputB`. Nothing has to be declared in `meta.json`.
+
+## File anatomy
+
+Write every `shader.frag` in this order:
+
+1. Header block
+2. `#include` lines
+3. Annotated uniforms, grouped
+4. Constants and helper functions
+5. `void main()`
+
+### 1. Header block
+
+```glsl
+/**
+ * @name Film Grain
+ * @what Adds fine animated noise, darkened corners and a slight colour
+ *       fringe, so clean digital footage reads as shot on film.
+ * @how  A hash function turns each pixel position and the time into a random
+ *       brightness offset. A smooth falloff from the centre darkens the
+ *       corners, and the red and blue channels are sampled slightly apart.
+ * @interview Film grain is per-pixel noise re-seeded every frame, layered
+ *            with a radial vignette and a small channel offset.
+ */
+```
+
+- `@name` is the display name in the library and stack.
+- `@what` is one or two sentences in plain language on the visible result.
+- `@how` is two to four sentences on the technique, in the order the shader
+  does it.
+- `@interview` is one sentence the author could say out loud to explain the
+  effect: name the technique and the one idea that makes it work. No hedging,
+  no jargon that the `@how` text has not already explained.
+
+The info panel reads all four tags from here, so keep them current when the
+shader changes.
+
+### 2. Includes
+
+```glsl
+#include "noise.glsl"
+```
+
+Paths resolve against `src/shaders/common/`. PASS expands the include in place
+and restores line numbering with a `#line` directive. Put a helper in
+`common/` only when at least two effects use it; otherwise keep it in the
+shader, because a self-contained file is easier to read and to export.
+
+### 3. Annotated uniforms
+
+Every uniform that is not a built-in becomes a control. The annotation is a
+trailing comment that starts with `@ui`:
+
+```glsl
+uniform float uGrainAmount; // @ui label="Amount" group="Grain" min=0 max=1 step=0.01 default=0.18
+uniform int uOctaves;       // @ui label="Detail" group="Noise" min=1 max=8 default=4
+uniform bool uAnimate;      // @ui label="Animate" group="Grain" default=true
+uniform vec3 uTint;         // @ui label="Tint" group="Leak" default=#ffd9a0
+uniform vec2 uCenter;       // @ui label="Centre" group="Vignette" min=0 max=1 default=0.5,0.5
+uniform float uSeed;        // @ui hidden default=1
+```
+
+| GLSL type | Control         | Keys                                 |
+| --------- | --------------- | ------------------------------------ |
+| `float`   | Slider          | `min` `max` `step` `default`         |
+| `int`     | Integer stepper | `min` `max` `default`                |
+| `bool`    | Toggle          | `default` (`true` or `false`)        |
+| `vec3`    | Colour swatch   | `default` (`#rrggbb`)                |
+| `vec2`    | X and Y sliders | `min` `max` `step` `default` (`x,y`) |
+
+All types accept `label`, `group` and the bare flag `hidden`. Values with
+spaces are double-quoted. One uniform per line, with the annotation on the same
+line, because the parser works line by line.
+
+GLSL ES 3.00 has no uniform initialisers, so `default` in the annotation is the
+only place a default lives. Shipped effects annotate every uniform fully. A
+uniform with a missing or partial annotation still gets a working control
+(label from the name, range 0-1, default at the midpoint) so that a half-typed
+line in the live editor never breaks the panel.
+
+Each control maps 1:1 to one exported property, and the names are derived, not
+configured:
+
+| Where                   | Form          | Example        |
+| ----------------------- | ------------- | -------------- |
+| GLSL, Three.js, presets | uniform name  | `uGrainAmount` |
+| Web component attribute | kebab, no `u` | `grain-amount` |
+
+So name uniforms as you would want the public property to read: `u` followed
+by PascalCase, a noun, no abbreviations (`uGrainAmount`, not `uGrAmt`).
+
+### 4 and 5. Helpers and `main`
+
+`main` writes the finished colour of the effect to `fragColor`. Do not
+implement layer opacity or blend modes in a shader: PASS composites each layer
+over its input in a separate, visible step, so an effect that also blended
+would apply it twice.
+
+## Comment every line
+
+The author is a visual designer growing into WebGL and must be able to explain
+every effect in an interview, so the comments are part of the product, not
+decoration. Every statement gets a plain-English comment, either on the line
+above or trailing it.
+
+- Say what the line achieves visually and why, not what the syntax does.
+  `// push the sample point outward so the edges bend like a lens`, not
+  `// multiply uv by 1.2`.
+- Explain every constant: where the number comes from or what changing it does.
+- Define a term the first time it appears (`// luminance: perceived brightness`).
+- Keep the comment true. When the code changes, the comment changes with it.
+
+```glsl
+void main() {
+  // Read the picture as it arrives from the previous pass.
+  vec3 color = texture(uInput, vUv).rgb;
+
+  // Measure how far this pixel is from the centre of the frame (0 at centre).
+  float distanceFromCenter = distance(vUv, uCenter);
+
+  // Fade from 1 inside the radius to 0 at the corners; smoothstep avoids a
+  // visible ring where the darkening begins.
+  float vignette = smoothstep(uRadius, uRadius - uSoftness, distanceFromCenter);
+
+  // Darken the picture toward the corners by the chosen amount.
+  color *= mix(1.0 - uStrength, 1.0, vignette);
+
+  // Write the result, fully opaque.
+  fragColor = vec4(color, 1.0);
+}
+```
+
+## Conventions inside the shader
+
+- **Coordinates.** `vUv` and `uMouse` run 0-1 with the origin at the bottom
+  left. For anything that must stay round or square on screen, correct for
+  aspect with `uResolution.x / uResolution.y`.
+- **Inputs are already fitted.** `uInput`, `uInputB` and `uFeedback` are the
+  same size as the render target. Media is fitted to the frame before the first
+  effect, so a shader never handles media aspect ratio.
+- **Alpha.** Write `1.0` unless the effect is specifically about transparency.
+- **Naming.** Uniforms `uPascalCase`, functions and locals `camelCase`,
+  constants `UPPER_SNAKE_CASE`. Use whole words: `distanceFromCenter`, not `d`.
+- **Quality.** Guard the expensive path with the quality define, and make the
+  low path a cheaper version of the same look, not a different effect:
+
+  ```glsl
+  #if PASS_QUALITY == 1
+  const int BLUR_TAPS = 13; // high: smoother blur
+  #else
+  const int BLUR_TAPS = 5; // low: fewer texture reads, slightly blockier
+  #endif
+  ```
+
+- **Cost.** Texture reads dominate the cost of a pass, so count them. Prefer
+  constant loop bounds, avoid branches that depend on per-pixel data where a
+  `mix` or `step` does the job, and never read `uFeedback` unless the effect
+  needs it, since mentioning it allocates a buffer.
+- **Defaults are tasteful.** An effect dropped onto the stack with default
+  values should look restrained and usable. Dramatic settings belong in a
+  preset.
+
+## meta.json
+
+```json
+{
+  "category": "Post",
+  "presets": [
+    { "name": "Fine 35mm", "values": { "uGrainAmount": 0.12, "uVignetteStrength": 0.25 } },
+    { "name": "Pushed 16mm", "values": { "uGrainAmount": 0.4, "uVignetteStrength": 0.5 } }
+  ]
+}
+```
+
+- `category` is one of `Post`, `Distort`, `Generative`, `Transition`,
+  `Particles`, `Stylize`, `Feedback`.
+- Ship two or three presets per effect. A preset lists only the values that
+  differ from the annotation defaults, keyed by uniform name.
+- Name presets for the look they give (`Fine 35mm`), not their settings
+  (`Low grain`), and keep the names plain: no jokes, no exclamation marks.
+
+## Before you finish a shader
+
+- The header has `@name`, `@what`, `@how` and `@interview`, and all four still
+  describe the code.
+- Every non-built-in uniform has a full `@ui` annotation with a sensible range
+  and a restrained default.
+- Every statement has a plain-English comment and every constant is explained.
+- It compiles at both quality levels, and the Compiled view shows nothing the
+  editor and the prelude do not account for.
+- `meta.json` has a valid category and two or three presets whose keys match
+  real uniforms.

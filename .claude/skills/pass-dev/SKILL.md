@@ -1,0 +1,175 @@
+---
+name: pass-dev
+description: Development workflow and code conventions for PASS, the WebGL2 effects tool - the staged build process, what "done" means for a stage, the end-of-stage report, commit and changelog rules, the folder structure rule, and the TypeScript and WebGL2 conventions for the renderer, stack, editor, controls, media, perf and export code. Use this whenever you plan, write, refactor, review or commit any code in the PASS repository, start or finish a build stage, add a dependency or a folder, or prepare a hand-off report, even for a small fix.
+---
+
+# PASS development workflow
+
+PASS is a portfolio centerpiece for WebGL developer roles. A reviewer at an
+agency will read the code as closely as they look at the effects, and the
+author will be asked to explain it. So the standard is a shipping product that
+its author fully understands: small modules, honest names, no leftovers, and a
+record of how it was built.
+
+Use `pass-ui` for anything visible and `pass-glsl` for anything GLSL. This
+skill covers how the work is organised and how the TypeScript is written.
+
+## Stages
+
+PASS is built in ten stages. Finish one before starting the next, because each
+ends in something the author tests by hand.
+
+1. Project setup and CLAUDE.md
+2. Renderer: single pass, media input, built-in uniforms
+3. UI shell and design tokens
+4. Live editor, error markers, Compiled view, overlay mode
+5. Auto-controls from annotations
+6. Effect stack: multi-pass, blend modes, reorder, feedback buffers
+7. Effect library with presets and info panels
+8. Performance readouts, quality and render scale
+9. All exporters
+10. Polish pass, README and docs screenshots
+
+`CHANGELOG.md` shows which stages have landed.
+
+### Working a stage
+
+1. **Plan first and show the plan.** Before writing code, list the modules
+   you will add or change, what each one is responsible for, and any decision
+   that has more than one reasonable answer. Keep it short enough to read in a
+   minute.
+2. **Build.** Stay inside the stage. If you notice something that belongs to a
+   later stage, leave it and mention it in the report.
+3. **Verify.** Run `npm run check` and `npm run build`. Then run the app and
+   use the feature in a browser: load media, drag the control, trigger the
+   error path. Confirm the console is clean. A stage is not done because it
+   compiles.
+4. **Record.** Add the stage to `CHANGELOG.md` under Unreleased and update the
+   README where the stage changes how PASS works.
+5. **Commit.**
+6. **Report**, using the format below.
+
+After stage 3 and again at the end of stage 10, take screenshots and run the
+review checklist in `pass-ui`, fixing what fails before reporting.
+
+### End-of-stage report
+
+Close every stage with these three parts, in this order:
+
+- **What exists now**: what was built, in plain terms, and anything that was
+  deliberately left for a later stage.
+- **What to test**: concrete steps the author can follow in the browser, each
+  with the result to expect.
+- **Concept to learn**: the one WebGL or graphics idea this stage rests on,
+  explained in a short paragraph and tied to the file where it lives. Choose
+  the idea an interviewer is most likely to ask about.
+
+The author is a visual designer growing into WebGL. Write the concept so it
+teaches, and prefer one idea explained properly over three mentioned.
+
+## Commits
+
+- Small commits with a clear subject in the form `type: summary`, using
+  `feat`, `fix`, `refactor`, `docs`, `style`, `perf`, `test` or `chore`.
+  Lower-case summary, imperative mood, no trailing full stop.
+- One concern per commit. A stage is usually several commits, with the last
+  one completing it.
+- Write `PASS` in capitals in messages.
+- `npm run check` passes at every commit.
+
+## Structure
+
+The folder layout in `CLAUDE.md` is fixed. Put code where a newcomer would
+look for it:
+
+| Folder      | Owns                                                        |
+| ----------- | ----------------------------------------------------------- |
+| `renderer/` | Everything that touches `gl`                                |
+| `stack/`    | The stack as plain data: order, opacity, blend mode, bypass |
+| `controls/` | Parsing uniforms and building controls from them            |
+| `editor/`   | CodeMirror, error markers, the Compiled view                |
+| `media/`    | Image, video and webcam sources                             |
+| `export/`   | Turning a stack into code other projects can run            |
+| `presets/`  | Loading, saving and validating presets                      |
+| `perf/`     | Timing and cost estimates                                   |
+| `ui/`       | Layout and panels; composes the modules above               |
+| `styles/`   | Tokens and base CSS                                         |
+
+Two boundaries keep the codebase explainable:
+
+- Only `renderer/` calls WebGL. Other modules describe what they want (a
+  stack, a source, a uniform value) and the renderer does it.
+- `stack/` holds data and emits changes; it knows nothing about the DOM or the
+  GPU. The UI and the renderer both read from it.
+
+If a feature seems to need a new folder, stop and explain why before creating
+it. When the first real file lands in a folder, delete its `.gitkeep`.
+
+## TypeScript
+
+- Strict mode with no escape hatches: no `any`, no `as` casts that silence the
+  checker, no non-null `!`. Narrow with a check, and throw a clear error when
+  something that must exist does not.
+- Named exports only. One clear responsibility per file. File names are
+  kebab-case (`ping-pong.ts`); types and classes are PascalCase; functions and
+  variables are camelCase; constants are UPPER_SNAKE_CASE.
+- Prefer plain functions and typed data. Use a class when an object owns a
+  GPU or DOM resource and needs a lifetime (`dispose()`).
+- Model variants with string-literal unions and discriminated unions, not
+  booleans that multiply (`blendMode: 'normal' | 'add' | ...`).
+- No dead code, no commented-out code, no `console.*`, no TODOs without an
+  owner stage. If code is not used yet, it is not written yet.
+- Comment the why: a short doc comment on each exported function or type, and
+  a line where a decision is not obvious. The code says what; do not repeat it.
+- Validate data that crosses the boundary into PASS (imported preset JSON,
+  dropped files, stored layout) before trusting it.
+
+## WebGL2
+
+- **Own what you create.** Every texture, framebuffer, program, buffer and
+  vertex array has an owner that deletes it. Recompiling a shader deletes the
+  old program; resizing deletes or reallocates the old targets.
+- **Keep the last good program.** A compile or link failure returns the error
+  log to the caller and leaves the working program running. Never show a black
+  frame because of a typo.
+- **Check completeness once.** Read shader and program logs after compiling,
+  and check framebuffer status after allocating, not every frame.
+- **No work in the frame that can be done before it.** The render loop does
+  not allocate objects, look up uniform locations, query parameters or touch
+  the DOM. Cache locations per program and reuse typed arrays.
+- **Set state where it is used.** Each pass binds what it needs (program,
+  framebuffer, viewport, textures) rather than relying on what the previous
+  pass left behind, since hidden state dependencies are the usual source of
+  WebGL bugs.
+- **One draw per pass.** A pass is a full-screen triangle drawn into a
+  framebuffer. The stack is a chain of such passes reading from one texture
+  and writing to another (ping-pong).
+- **Handle context loss.** Listen for `webglcontextlost` and
+  `webglcontextrestored`, and rebuild GPU resources from the stack data.
+- **Performance budget.** A typical three-effect stack holds 60fps at high
+  quality on a mid-range laptop. Measure before and after any change to the
+  render path, and say in the report if a stage cost frame time.
+
+## Dependencies
+
+PASS has few dependencies on purpose: the renderer is hand-written to show
+real WebGL skill. Approved runtime dependencies are CodeMirror 6 (editor),
+Lucide (icons) and the Inter and JetBrains Mono font packages. Three.js is
+referenced only by generated export code, never imported by the app. Propose
+anything else, with the reason and the alternative, before installing it.
+
+## Exports are tested, not assumed
+
+"Runs with zero edits" is the most important promise PASS makes. When export
+code changes, generate each affected export from a real stack, open it outside
+the app, and confirm it renders the same picture with a clean console.
+
+## Checklist before reporting a stage
+
+- `npm run check` and `npm run build` pass.
+- The feature was used in the browser, including its error path.
+- No `console.*`, dead code, stray files or leftover `.gitkeep` beside real
+  files.
+- `PASS` is capitalised everywhere it is a name.
+- CHANGELOG and README reflect the stage.
+- The work is committed and the report has all three parts.

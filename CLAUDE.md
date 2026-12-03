@@ -32,11 +32,15 @@ visuals.
 
 ## Skills
 
-Load the matching skill before working in its area:
+Project skills live in `.claude/skills/`. Load the matching one before working
+in its area:
 
-- `pass-dev`: development workflow and codebase conventions.
-- `pass-ui`: interface design rules for the chrome.
-- `pass-glsl`: shader header, uniform annotation and commenting conventions.
+- `pass-dev`: the staged workflow, the end-of-stage report, commit rules and
+  the TypeScript and WebGL2 conventions.
+- `pass-ui`: interface design rules for the chrome, and the screenshot review
+  checklist.
+- `pass-glsl`: the shader header, `@ui` uniform annotations, built-in uniforms,
+  the injected prelude and the commenting rule.
 
 ## Structure
 

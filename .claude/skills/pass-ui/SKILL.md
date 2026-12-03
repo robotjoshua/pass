@@ -1,0 +1,181 @@
+---
+name: pass-ui
+description: Interface design rules for PASS, the WebGL2 effects tool - palette and the single accent, type, the 4px/8px grid, component sizes, states, motion, copy, layout and the screenshot review checklist. Use this whenever you build, restyle or review anything a person sees or clicks in PASS (panels, the top bar, stack rows, controls, tabs, menus, dialogs, the editor chrome, tooltips, empty states, wording), and before judging a screenshot of the app, even for a small CSS tweak or a single new button.
+---
+
+# PASS interface rules
+
+PASS should feel like a high-end professional tool in the family of Figma,
+Linear and modern Blender. The preview is colourful and moving; everything
+around it is quiet, so the effect is the only thing asking for attention.
+When a choice is unclear, pick the option that draws less attention to the
+chrome.
+
+## Tokens
+
+Every colour, size and duration comes from `src/styles/tokens.css`. Add a
+token before using a new value, and never hard-code a hex, pixel size or
+duration in a component, because one stray value is how an interface starts to
+look inconsistent.
+
+### Colour
+
+| Token                | Value     | Use                                    |
+| -------------------- | --------- | -------------------------------------- |
+| `--color-bg`         | `#0B0B0C` | App background, preview surround       |
+| `--color-panel`      | `#141416` | Panels, top bar, menus                 |
+| `--color-hover`      | `#1A1A1D` | Hovered row or button                  |
+| `--color-active`     | `#202023` | Pressed control, selected row          |
+| `--color-border`     | `#232326` | All hairlines, 1px                     |
+| `--color-text`       | `#EDEDED` | Primary text and icons                 |
+| `--color-text-muted` | `#8A8A8E` | Secondary text, labels, inactive icons |
+| `--color-text-faint` | `#5A5A5E` | Disabled text, placeholder             |
+| `--color-accent`     | `#6B8AFD` | The one accent                         |
+
+The neutrals are steps of one grey ramp, not extra colours. PASS has a single
+dark theme by design.
+
+**The accent is rationed.** It marks exactly these things: the keyboard focus
+ring, the filled part of a slider, the selected tab's underline, the selected
+layer's edge marker, and the one primary action in a dialog. It is never used
+for body text, large fills, borders in general, icons at rest or decoration.
+If a screen shows the accent in more than three places at once, remove some.
+
+**No other hue in the chrome.** Errors and warnings do not get red or amber.
+They are carried by an icon, primary-weight text and position (an error marker
+in the editor gutter, a message row under the editor). Colours inside the
+preview and inside colour swatches are content, not chrome.
+
+**Syntax highlighting** in the editor is content too, but stays restrained:
+neutral greys for most tokens, `--color-text` for identifiers, and the accent
+for at most one token class.
+
+### Type
+
+- Interface: Inter, 13px for content and controls, 12px for secondary text.
+  Weights 400 and 500 only.
+- Code and all numbers (values, FPS, timings, sizes): JetBrains Mono, 12px,
+  with tabular figures so digits do not shift as values change.
+- Section labels: 11px Inter, weight 500, uppercase, `letter-spacing: 0.06em`,
+  `--color-text-muted`.
+- No type larger than 13px in the chrome except the shortcut sheet title.
+
+### Space and size
+
+Everything sits on a 4px grid; prefer 8px steps and use 4px only inside a
+control.
+
+| Thing                        | Size                        |
+| ---------------------------- | --------------------------- |
+| Top bar height               | 40px                        |
+| Row height (stack, library)  | 28px                        |
+| Control height               | 24px                        |
+| Panel padding                | 12px                        |
+| Gap between related controls | 8px                         |
+| Gap between groups           | 16px                        |
+| Icon                         | 14px, 1.5px stroke (Lucide) |
+| Corner radius                | 4px controls, 6px menus     |
+| Border                       | 1px, `--color-border`       |
+
+Left edges align. Labels in a panel share one column and values share another,
+so the eye can run down either. Give groups room rather than adding dividers:
+use a hairline only between regions (panel edges, top bar), not between every
+row.
+
+### Motion
+
+Transitions run 120-180ms with `--ease-out`, on colour, opacity and small
+transforms only. Nothing bounces, springs, pulses or loops. Value changes from
+dragging apply instantly with no easing, because lag on a slider reads as a
+slow tool. Respect `prefers-reduced-motion` by dropping transitions.
+
+## Components
+
+- **Buttons.** Default is a ghost button: no fill and no border at rest,
+  `--color-hover` on hover, `--color-active` when pressed. A bordered button
+  is for a secondary action in a dialog. A filled accent button is the single
+  primary action of a dialog and appears at most once per view. Icon-only
+  buttons are 24px square with a tooltip and an `aria-label`.
+- **Sliders.** A 2px track in `--color-border`, filled with the accent to the
+  value, with a small thumb that appears on hover or focus. The label sits
+  left and the value sits right in mono. Dragging the row scrubs the value,
+  shift-drag is ten times finer, and double-click resets to the default.
+- **Number fields and steppers.** Mono, right-aligned, no spinner arrows from
+  the browser. Arrow keys step, shift steps by ten.
+- **Toggles.** A small switch, not a checkbox. Off is `--color-border`, on is
+  the accent thumb on `--color-active`.
+- **Colour swatches.** A 16px square with a hairline border, opening the
+  picker in a popover.
+- **Tabs.** Text only, muted when inactive, `--color-text` with a 1px accent
+  underline when active. No pill backgrounds.
+- **Stack rows.** Drag handle, bypass toggle, name, blend mode, opacity. The
+  selected row uses `--color-active` and a 2px accent marker on its left edge.
+  A bypassed layer dims its name to `--color-text-faint`.
+- **Collapsible groups.** A section label with a 12px chevron. Collapsing is
+  instant or a 120ms height change, never a flourish.
+- **Menus and popovers.** `--color-panel`, a hairline border, 6px radius, and
+  one soft shadow (`0 8px 24px rgb(0 0 0 / 0.4)`). This is the only shadow in
+  the app, and it exists so a floating surface separates from the panel behind.
+- **Tooltips.** 12px text on `--color-active`, shown after a 400ms delay, with
+  the shortcut in mono where one exists.
+- **Resize handles.** Invisible 4px hit areas on panel edges; the hairline
+  brightens to `--color-text-faint` on hover.
+
+Every interactive element has five visible states: rest, hover, pressed,
+keyboard focus (a 1px accent ring, inset) and disabled. Hide scrollbars
+everywhere; content still scrolls.
+
+## Layout
+
+- **Top bar** (40px): the PASS wordmark at the left; quality, render scale,
+  export and settings at the right. The wordmark is text in Inter, weight 600,
+  with slight letter-spacing. No logo mark beside it.
+- **Left panel**: the stack list on top, the effect library below, split by a
+  draggable divider. The panel collapses to nothing.
+- **Centre**: the preview canvas, edge to edge in its area, with the FPS and
+  frame-time readout in a corner in mono `--color-text-muted`, never over a
+  background plate.
+- **Right panel**: tabs for Controls, Code and Info for the selected layer.
+  The Code tab holds the editor and the read-only Compiled view.
+- **Overlay mode**: the editor floats over the preview at reduced opacity with
+  no blur behind it.
+
+Panels are resizable and the layout persists between sessions. The whole app
+must work at 1280px wide: at that width both side panels still fit and no
+label truncates in the default layout.
+
+## Copy
+
+- The product name is always `PASS` in capitals.
+- Sentence case for everything except section labels. No exclamation marks, no
+  emojis, no jokes, no "Oops".
+- Name things by what they are: "Export", "Render scale", "Bypass". A button
+  says what it does ("Copy code", not "Go").
+- Error text states what happened and where: "Line 42: undeclared identifier
+  uRadius". Empty states say what to do in one line: "Drop an image or video
+  here".
+
+## Avoid
+
+Neon, gradients in the chrome, glassmorphism and backdrop blur, heavy or
+multiple shadows, glows, bubbly or pill-shaped buttons, oversized icons, icon
+and label both shouting, sci-fi or retro-terminal styling, decorative
+dividers, coloured badges, and animation that plays without the user causing
+it.
+
+## Reviewing a screenshot
+
+Take a screenshot at 1280px wide and at a large size, then check it against
+this list before calling UI work done. Fix what fails rather than noting it.
+
+1. Squint: is the preview the first thing you see? If a panel wins, quiet it.
+2. Count accent uses. More than three on screen means some must go.
+3. Is there any hue in the chrome other than the accent?
+4. Do left edges, label columns and value columns line up across groups?
+5. Is every gap a multiple of 4px, and do like things share the same gap?
+6. Are numbers in mono with tabular figures, and is nothing larger than 13px?
+7. Are there borders or dividers that spacing alone could replace?
+8. Does anything look like a default browser control (select arrows, focus
+   outlines, scrollbars, number spinners)?
+9. Is any text truncated, wrapped awkwardly or below 11px?
+10. Would any element look at home in a game HUD or a landing page? Remove it.
