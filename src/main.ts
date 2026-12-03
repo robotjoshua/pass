@@ -1,4 +1,7 @@
 import { Keyboard } from 'lucide';
+import { createControlsPanel } from './controls/controls-panel';
+import { parseUniforms } from './controls/uniform-parser';
+import { isDefault, resolveBindings } from './controls/uniform-values';
 import { debounce } from './editor/debounce';
 import { parseShaderErrors } from './editor/shader-errors';
 import { watchFileDrops } from './media/drop-target';
@@ -10,6 +13,7 @@ import { countPreludeLines } from './renderer/prelude';
 import { startRenderLoop } from './renderer/render-loop';
 import type { FrameInputs } from './renderer/renderer';
 import { Renderer } from './renderer/renderer';
+import type { UniformBinding } from './renderer/uniforms';
 import { parseShaderHeader } from './shaders/shader-header';
 import starterSource from './shaders/starter.frag?raw';
 import { createShell } from './ui/app-shell';
@@ -80,7 +84,17 @@ function start(): void {
   shell.addSection('library', 'Library').body.append(emptyState('No effects yet.'));
 
   // Right panel
-  shell.tabs.panel('controls').append(emptyState('This effect has no controls.'));
+  // Only the values the user has moved away from their defaults are kept
+  // here. Everything else follows the `default=` written in the shader.
+  const userValues = new Map<string, UniformBinding>();
+  const controlsPanel = createControlsPanel(shell.tabs.panel('controls'), (spec, binding) => {
+    if (isDefault(spec, binding)) {
+      userValues.delete(spec.name);
+    } else {
+      userValues.set(spec.name, binding);
+    }
+    renderer.setUniform(binding);
+  });
 
   /**
    * Send a shader to the renderer and show the outcome everywhere it matters.
@@ -92,6 +106,13 @@ function start(): void {
     codePanel.setCompiled(result.compiled, countPreludeLines('high'));
     codePanel.setErrors(result.ok ? [] : parseShaderErrors(result.log));
     if (result.ok) {
+      // The controls are read from the uniforms the shader declares, so they
+      // follow the code too: add a uniform and its control appears.
+      const specs = parseUniforms(source);
+      const bindings = resolveBindings(specs, userValues);
+      renderer.setUniforms(bindings);
+      controlsPanel.render(specs, bindings);
+
       // The name and description live in the shader's header comment, so they
       // follow the code as it is edited.
       const header = parseShaderHeader(source);
