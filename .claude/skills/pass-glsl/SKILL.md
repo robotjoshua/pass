@@ -15,15 +15,17 @@ five with no second source of truth to drift out of step.
 Each effect lives in `src/shaders/presets/<effect-id>/`:
 
 - `shader.frag`: the fragment shader. Owns the prose (name, what, how,
-  interview line) and the controls (uniform annotations).
+  interview line) and the controls (uniform annotations). A particle effect
+  has a `shader.vert` instead (see "Particle effects").
 - `meta.json`: the data that is not GLSL (category and named presets).
+
+The library is built from these folders at build time
+(`src/shaders/effects.ts`), so adding a folder adds an effect. A folder whose
+`meta.json` is missing or names an unknown category stops PASS from starting,
+with a message naming the effect.
 
 `<effect-id>` is kebab-case and is the effect's stable identifier in saved
 stacks, so do not rename a folder once it has shipped.
-
-An effect that cannot be expressed as one fragment shader (GPU particles) may
-add further shader files to its folder. Name them for their role
-(`update.frag`, `render.vert`) and describe each in the header.
 
 ## Nothing hidden: the prelude
 
@@ -48,9 +50,17 @@ out vec4 fragColor;             // the colour this pass writes
 ```
 
 `#line 1` resets the compiler's line counter so error line numbers match the
-editor. When changing the prelude, change it in one place in the renderer and
-update this file, the Compiled view and every exporter together, because an
-export that omits a prelude line will not compile.
+editor. When changing the prelude, change it in one place in the renderer
+(`src/renderer/prelude.ts`) and update this file, the Compiled view and every
+exporter together, because an export that omits a prelude line will not
+compile.
+
+An `#include "file.glsl"` line is replaced by the file's text between two
+directives: `#line 1 N` before it, where N counts includes from 1, and
+`#line <next> 0` after it, which returns to the author's file at the line
+after the include. The compiler therefore reports an error in the author's
+code as source 0 with the editor's line number, and an error inside an include
+as source N. The Compiled view shades the prelude and every included line.
 
 Because the prelude declares them, a shader must not redeclare the built-ins,
 `vUv`, `fragColor`, the version or the precision. The built-in list is closed:
@@ -105,7 +115,15 @@ shader changes.
 Paths resolve against `src/shaders/common/`. PASS expands the include in place
 and restores line numbering with a `#line` directive. Put a helper in
 `common/` only when at least two effects use it; otherwise keep it in the
-shader, because a self-contained file is easier to read and to export.
+shader, because a self-contained file is easier to read and to export. Files
+in `common/` follow the same commenting rule as effects.
+
+`noise.glsl` provides `hash(vec2)` (a random number 0-1 for a position),
+`valueNoise(vec2)` (smooth noise, 0-1) and `fbm(vec2)` (fractal noise, mostly
+0.2-0.75, with fewer layers at low quality). Use this `hash` for anything
+random. Do not write the `fract(sin(dot(...)) * 43758.5453)` hash: it shows
+grid patterns on some GPUs once its input gets large, which a particle index
+or a frame counter soon does.
 
 ### 3. Annotated uniforms
 
@@ -156,6 +174,34 @@ by PascalCase, a noun, no abbreviations (`uGrainAmount`, not `uGrAmt`).
 implement layer opacity or blend modes in a shader: PASS composites each layer
 over its input in a separate, visible step, so an effect that also blended
 would apply it twice.
+
+## Particle effects
+
+A particle effect is a vertex shader, `shader.vert`, whose header carries one
+extra tag after `@interview`:
+
+```glsl
+ * @particles 60000
+```
+
+The number is how many points PASS draws. The shader runs once per point, with
+`gl_VertexID` as the point's index, and sets three things: `gl_Position` (the
+0-1 frame position stretched to -1..1), `gl_PointSize` (in real pixels, so
+scale it by `uResolution.y`) and `vColor` (rgb is the colour, a is the
+brightness).
+
+Its prelude differs from the one above: there is no `uFeedback`, `vUv` or
+`fragColor`, and it adds `uniform int uParticleCount;` and `out vec4 vColor;`.
+PASS links the shader with its own `src/renderer/point.frag`, which draws each
+point as a soft round dot, clears the target to black and adds the points
+together. The layer's blend mode composites the result, so the shader never
+reads `uInput` to do that itself.
+
+Particles are stateless: nothing is stored between frames, so a particle's
+position must be computed from its index, the time and the uniforms alone.
+Read textures with `textureLod(sampler, uv, 0.0)`, because a vertex shader has
+no automatic choice of texture size. Everything else in this file (header,
+annotations, comments, quality define, naming) applies unchanged.
 
 ## Comment every line
 
@@ -237,6 +283,11 @@ void main() {
   `Particles`, `Stylize`, `Feedback`.
 - Ship two or three presets per effect. A preset lists only the values that
   differ from the annotation defaults, keyed by uniform name.
+- Values are written by type: a number for `float` and `int`, `true` or
+  `false` for `bool`, `"#rrggbb"` for `vec3` and `[x, y]` for `vec2`. A value
+  of the wrong kind, or for a uniform the shader does not have, is ignored.
+- The first preset may have empty `values`. It then names the default look,
+  and the preset menu lists it in place of a generic "Default".
 - Name presets for the look they give (`Fine 35mm`), not their settings
   (`Low grain`), and keep the names plain: no jokes, no exclamation marks.
 

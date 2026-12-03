@@ -62,6 +62,27 @@ All notable changes to PASS are recorded here. The format follows
 - Two effects to stack with the Starter: Trails and RGB Split.
 - A node editor is planned as a new stage after the library.
 
+- The effect library: 17 effects in seven categories, each with a line-by-line
+  commented shader, an info panel and two or three presets. New in this stage:
+  Bloom, Colour Grade, Film Grain, Light Leaks, Mouse Displacement, Ripple,
+  Gradient Mesh, Noise Flow, Dissolve, Liquid, Reveal, Particles, CRT, Dither
+  and Halftone.
+- The Library section lists effects by category and adds one to the stack with
+  a click. A draggable divider sets how the left panel is shared between the
+  stack and the library.
+- A preset menu at the top of the Controls tab, which reads Custom once a
+  control has been moved.
+- `#include "file.glsl"` for shared GLSL in `src/shaders/common/`, expanded in
+  place with `#line` directives so error lines still match the editor. The
+  first shared file is `noise.glsl` (hash, value noise and fractal noise).
+- Particle effects: a vertex shader marked `@particles <count>` places points,
+  which PASS draws as soft dots with additive blending. The Code tab shows the
+  dot shader under Point.
+- Stacks are saved in the browser as they change and restored on reload. Save
+  stack and Open stack (`Ctrl`+`S`, `Ctrl`+`O`, or drop the file on the
+  preview) write and read a validated JSON file.
+- A third sample image, the PASS wordmark, for particles and transitions.
+
 ### Changed
 
 - The finished frame is drawn into a texture and then copied to the screen,
@@ -72,3 +93,11 @@ All notable changes to PASS are recorded here. The format follows
 
 - The temporary stage 2 controls (drop halves, scroll for progress, `C` for the
   webcam) are replaced by the interface.
+
+- The Starter shader is retired. Its ripple is now the Ripple effect and its
+  wipe is the Reveal transition; a new stack starts with Ripple.
+- The Add effect row in the stack is replaced by the Library section.
+- RGB Split uses the shared hash from `noise.glsl`, which works on the bits of
+  its input and does not degrade as time grows, unlike a sine-based hash.
+- The Compiled view shades every line PASS added, including included files,
+  and not only the prelude.

@@ -119,6 +119,13 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
   uses `--color-active` and a 2px accent marker on its left edge. A bypassed
   layer dims its name to `--color-text-faint`. The handle shows on hover, and
   a 1px `--color-text` line marks where a dragged row will land.
+- **Library rows.** Effects listed under category headings in the section
+  label style, `--color-text-faint`. A click adds the effect after the
+  selected layer; a small plus appears at the right of the row in use. The
+  library and the stack scroll separately.
+- **Preset menu.** The first row of the Controls tab: the label "Preset" at
+  the left and the current preset's name with a chevron at the right. It reads
+  "Custom" when the controls match no preset.
 - **Scrubbers.** Where a slider will not fit, a mono number that is dragged
   sideways to change it, muted at rest. Shift-drag is ten times finer and
   double-click resets, the same as a slider.
@@ -129,8 +136,9 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
   the app, and it exists so a floating surface separates from the panel behind.
 - **Tooltips.** 12px text on `--color-active`, shown after a 400ms delay, with
   the shortcut in mono where one exists.
-- **Resize handles.** Invisible 4px hit areas on panel edges; the hairline
-  brightens to `--color-text-faint` on hover.
+- **Resize handles.** Invisible 4px hit areas on panel edges and on the line
+  between the stack and the library; the hairline brightens to
+  `--color-text-faint` on hover.
 
 Every interactive element has five visible states: rest, hover, pressed,
 keyboard focus (a 1px accent ring, inset) and disabled. Hide scrollbars

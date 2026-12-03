@@ -82,12 +82,20 @@ renderer and the panels follow.
 - **One shader failing does not stop the rest.** Each layer keeps its own last
   good program, and its own code, cursor, undo history, errors and control
   values.
+- **Particles are a pass that draws points.** An effect whose header carries
+  `@particles 60000` is a vertex shader, not a fragment shader. It runs once
+  per particle and sets where the point goes, how big it is and its colour.
+  PASS links it with [point.frag](src/renderer/point.frag), which turns each
+  point into a soft dot, and draws the points onto black with additive
+  blending. The layer's blend mode then decides how they sit over the picture
+  beneath. The Code tab shows the dot shader under Point.
 
 ### What PASS adds to a shader
 
-PASS never rewrites an effect's source. It only puts a fixed prelude in front
-of it ([prelude.ts](src/renderer/prelude.ts)), which declares the version, the
-precision, the quality define and the built-in uniforms:
+PASS never rewrites an effect's source. It adds two things, both visible in
+the Compiled view ([prelude.ts](src/renderer/prelude.ts)). The first is a
+fixed prelude in front, which declares the version, the precision, the quality
+define and the built-in uniforms:
 
 | Uniform       | Type        | Meaning                                    |
 | ------------- | ----------- | ------------------------------------------ |
@@ -102,6 +110,56 @@ precision, the quality define and the built-in uniforms:
 The prelude ends with `#line 1`, so compiler error line numbers match the
 author's source. If a shader fails to compile, the previous one keeps running.
 
+The second is shared code. A line such as `#include "noise.glsl"` is replaced
+by that file from [src/shaders/common/](src/shaders/common/), wrapped in
+`#line` directives so the lines after it keep their numbers. An error inside
+an included file is reported as such, since it has no line in the editor.
+
+A particle effect gets the same prelude without `uFeedback`, `vUv` and
+`fragColor`, and with `uParticleCount` and the output `vColor` instead.
+
+## The effect library
+
+PASS ships with 17 effects. Each is a folder in
+[src/shaders/presets/](src/shaders/presets/) holding one shader, commented line
+by line, and a `meta.json` with its category and presets. Adding a folder adds
+an effect; nothing else has to be registered.
+
+| Category   | Effects                                      |
+| ---------- | -------------------------------------------- |
+| Post       | Bloom, Colour Grade, Film Grain, Light Leaks |
+| Distort    | Mouse Displacement, RGB Split, Ripple        |
+| Generative | Gradient Mesh, Noise Flow                    |
+| Transition | Dissolve, Liquid, Reveal                     |
+| Particles  | Particles                                    |
+| Stylize    | CRT, Dither, Halftone                        |
+| Feedback   | Trails                                       |
+
+- **Transitions** blend input A into input B as the Progress slider under the
+  preview moves from 0 to 1. Reveal is built to be driven by scroll position.
+- **Generative effects and Particles** draw their own picture and ignore the
+  layer beneath. Set the layer's blend mode to Add or Screen to lay them over
+  it.
+- **Particles** gather into the bright areas of input B as progress rises. Pick
+  the Wordmark sample for B to see them form the word PASS.
+- **Presets** are named sets of control values. The menu at the top of the
+  Controls tab applies one, and reads Custom once a control has been moved
+  away from it. A preset lists only the values that differ from the defaults
+  written in the shader.
+
+### Saving a stack
+
+The stack is saved in the browser half a second after it last changed, so a
+reload continues where you left off. Save stack (`Ctrl` `S`) downloads it as a
+JSON file and Open stack (`Ctrl` `O`) reads one back; dropping the file on the
+preview works too. Opening a stack replaces the current one.
+
+A saved stack carries each layer's full shader source along with its bypass,
+opacity, blend mode and control values ([stack-file.ts](src/presets/stack-file.ts)).
+It therefore keeps your edits, and still opens after the library changes. The
+file is validated when it is read: anything that is not a PASS stack is turned
+away, and a malformed layer or value falls back to its default.
+
 ## Live editing
 
 The Code tab is a CodeMirror 6 editor ([src/editor/](src/editor/)). Edits are
@@ -111,13 +169,13 @@ compiled 300ms after typing pauses.
   program before it lets go of the old one, so a failed compile leaves the last
   good version running.
 - **Errors point at the right line.** The driver reports problems as
-  `ERROR: 0:12: message`. [shader-errors.ts](src/editor/shader-errors.ts) reads
-  the line number, and because the prelude ends with `#line 1` that number
-  already refers to the author's source. The line gets a gutter marker and a
+  `ERROR: 0:12: message`: a source number, then a line.
+  [shader-errors.ts](src/editor/shader-errors.ts) reads both, and because of
+  the `#line` directives the line already refers to the author's source. The line gets a gutter marker and a
   tint, and the errors are listed under the editor; click one to jump to it.
 - **The Compiled view hides nothing.** It shows the exact string the renderer
-  passed to the GPU, returned by the renderer itself, with the prelude lines
-  shaded.
+  passed to the GPU, returned by the renderer itself, with every line PASS
+  added (the prelude and any included file) shaded.
 - **Overlay mode** moves the editor over the preview on a translucent backing,
   so code and result are visible together.
 
@@ -127,11 +185,11 @@ A shader declares its own settings as uniforms, and a trailing `@ui` comment
 on each one says how it should be controlled:
 
 ```glsl
-uniform float uRippleStrength; // @ui label="Strength" group="Ripple" min=0 max=0.05 step=0.001 default=0.01
+uniform float uRippleStrength; // @ui label="Strength" group="Rings" min=0 max=0.05 step=0.001 default=0.01
 uniform int uWipeBands;        // @ui label="Bands" group="Wipe" min=1 max=12 default=1
-uniform bool uRippleEnabled;   // @ui label="Enabled" group="Ripple" default=true
-uniform vec3 uEdgeColor;       // @ui label="Edge colour" group="Wipe" default=#ffffff
-uniform vec2 uWipeDirection;   // @ui label="Direction" group="Wipe" min=-1 max=1 default=1,0
+uniform bool uFollowPointer;   // @ui label="Follow pointer" group="Source" default=true
+uniform vec3 uEdgeColor;       // @ui label="Colour" group="Edge" default=#ffffff
+uniform vec2 uWipeDirection;   // @ui label="Direction" group="Wipe" min=-1 max=1 default=0,1
 ```
 
 | GLSL type | Control         | Keys                                 |
@@ -177,7 +235,10 @@ rest of the app needs.
   two side panels and the preview. It owns the layout (panel widths, open
   panels and sections, the active tab) and saves it to `localStorage`, so the
   arrangement is remembered between visits. Stored data is validated on load.
-- **Left panel**: the media inputs A and B, the effect stack and the library.
+- **Left panel**: the media inputs A and B, then the effect stack, then the
+  library, which lists every effect by category. Click an effect to add it
+  after the selected layer. Drag the line above the library to give it more or
+  less of the panel; the stack and the library scroll separately.
 - **Right panel**: Controls, Code and Info for the selected layer. The Info tab
   is read from the header comment of the shader itself
   ([shader-header.ts](src/shaders/shader-header.ts)).
@@ -199,6 +260,8 @@ Every colour, size and duration comes from
 | `H`         | Bypass the selected layer   |
 | `Shift` `D` | Duplicate it                |
 | `X`         | Delete it                   |
+| `Ctrl` `O`  | Open a saved stack          |
+| `Ctrl` `S`  | Save the stack as a file    |
 | `?`         | Show the shortcut sheet     |
 
 Sliders and the opacity number: drag to set, hold Shift for fine adjustment,
@@ -214,7 +277,7 @@ src/
   renderer/        WebGL2 context, programs, textures, ping-pong framebuffers, pass graph, render loop
   shaders/
     common/        shared GLSL (noise, color, math helpers)
-    presets/       one folder per effect: shader.frag + meta.json
+    presets/       one folder per effect: shader.frag (or shader.vert) + meta.json
   stack/           effect stack model: order, opacity, blend mode, bypass
   editor/          CodeMirror setup, GLSL error markers, compiled view
   controls/        uniform parser + auto-generated UI controls
