@@ -64,6 +64,7 @@ src/
   presets/         preset loading, saving, JSON import/export
   perf/            frame timing and per-pass cost estimates
   ui/              layout, panels, stack list, preset browser, info panel
+  assist/          Claude writing effects: prompt, write-and-try loop, trial renderer (dev server only)
   styles/          design tokens (CSS variables) and base styles
 docs/              architecture notes + screenshots of each effect
 ```

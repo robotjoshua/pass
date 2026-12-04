@@ -45,6 +45,8 @@ author tests by hand.
     and `uDelta`, which makes Trails independent of the frame rate
 22. A model's camera sliders can follow the sound, and blue noise for Dither
 23. The interface colour-coded by the five steps of the render pipeline
+24. A Claude tab that writes and changes effects, trying each version in a
+    hidden second renderer
 
 Stage 8 was added on 2026-12-03 at the author's request. The decisions behind
 it:
@@ -131,6 +133,7 @@ look for it:
 | `presets/`  | Loading, saving and validating presets                     |
 | `perf/`     | Timing and cost estimates                                  |
 | `ui/`       | Layout and panels; composes the modules above              |
+| `assist/`   | Claude writing effects: prompt, loop, trial renderer       |
 | `styles/`   | Tokens and base CSS                                        |
 
 Two boundaries keep the codebase explainable:
@@ -350,11 +353,34 @@ never sees it. It is measured into four numbers, and those move controls.
   `AudioContext`, made the first time a sound is chosen, which is always from
   a click.
 
+## The Claude tab
+
+`src/assist/` lets Claude write and change effects. It is a tool for the
+author's own machine, and these rules keep it that way:
+
+- **Behind the flag, imported late.** `__PASS_ASSIST__` is true only under
+  the dev server with `ANTHROPIC_API_KEY` in `.env.local`. Code that uses the
+  SDK is reached only through a dynamic `import()` inside that check, so a
+  build carries none of it. Confirm with a search of `dist/` after a change.
+- **The key never reaches the page.** The dev server's proxy adds it, behind
+  `__PASS_ASSIST_PATH__`, a path made new each start. The page sends a
+  placeholder.
+- **One source of rules.** The system prompt is the `pass-glsl` skill, read as
+  text, with the shared GLSL and two library effects. Change the conventions
+  there, never in a second copy in the prompt.
+- **Try, never touch.** Each version is tried in `TrialRenderer`, a second
+  `Renderer` on its own canvas, over still copies of the live inputs. The
+  live stack changes once, at the end: a new layer, or one undoable edit in
+  the editor.
+- **Test with real requests, sparingly.** Each costs the author a few cents.
+  Cover a new effect, a change, a compile error fixed by the loop and Stop.
+
 ## Dependencies
 
 PASS has few dependencies on purpose: the renderer is hand-written to show
 real WebGL skill. Approved runtime dependencies are CodeMirror 6 (editor),
-Lucide (icons) and the Inter and JetBrains Mono font packages. Three.js is
+Lucide (icons), the Inter and JetBrains Mono font packages, and the
+Anthropic SDK, which only the Claude tab loads, only under the dev server. Three.js is
 referenced only by generated export code, never imported by the app. Propose
 anything else, with the reason and the alternative, before installing it.
 

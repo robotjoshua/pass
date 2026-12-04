@@ -670,6 +670,29 @@ compiled 300ms after typing pauses.
 - **Overlay mode** moves the editor over the preview on a translucent backing,
   so code and result are visible together.
 
+### Writing with Claude
+
+On the author's machine, a Claude tab sits beside Controls, Code and Info
+([src/assist/](src/assist/)). Describe an effect, or a change to the selected
+layer, and Claude (Opus 5.5) writes it to the same conventions the library
+follows: the shader rules it is given are the `pass-glsl` skill itself, with
+the shared GLSL and two library effects as examples.
+
+- **Claude sees what it made.** Each version goes through a `submit_effect`
+  tool. A hidden second renderer ([trial-render.ts](src/assist/trial-render.ts))
+  compiles it at both quality levels and draws it over copies of the inputs,
+  so the live stack is never touched. Compiler errors, or two pictures one
+  second apart, go back to Claude, which fixes or refines the shader, up to
+  six versions.
+- **Nothing changes behind your back.** A new effect is added after the
+  selected layer. A change is made in the editor as one edit, which undo
+  takes back, and every shader carries a credit line with the request.
+- **The key stays on the server.** Put `ANTHROPIC_API_KEY=...` in
+  `.env.local`, which git ignores. Only `npm run dev` reads it: the dev server
+  adds it to requests on their way to the API, behind a path that is made new
+  each time the server starts, so no other page can use it. Without a key, or
+  in a build, the tab and the API client are left out altogether.
+
 ## How uniforms become controls
 
 A shader declares its own settings as uniforms, and a trailing `@ui` comment
@@ -813,6 +836,7 @@ src/
   presets/         preset loading, saving, JSON import/export
   perf/            frame timing and per-pass cost estimates
   ui/              layout, panels, stack list, preset browser, info panel
+  assist/          Claude writing effects: the prompt, the write-and-try loop, the trial renderer
   styles/          design tokens (CSS variables) and base styles
 docs/              architecture notes + screenshots of each effect
 ```
@@ -824,6 +848,8 @@ docs/              architecture notes + screenshots of each effect
 - CodeMirror 6 for the editor, Lucide for icons, Inter and JetBrains Mono for
   type
 - Three.js only as an export target: it is never installed or imported by PASS
+- The Anthropic TypeScript SDK for the Claude tab, loaded only under the dev
+  server
 
 The production build is split so that the editor library is cached apart from
 PASS's own code, and the export code is fetched the first time the Export

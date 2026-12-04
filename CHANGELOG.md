@@ -123,6 +123,17 @@ All notable changes to PASS are recorded here. The format follows
 - Dither has a sixth pattern, Blue noise: a 32 by 32 threshold matrix made
   with the void-and-cluster method, which spreads its dots evenly with no
   grid to see.
+- A Claude tab, for the author's own machine. Describe an effect, with a
+  reference picture if you like, and Claude writes it as a PASS shader; or
+  describe a change to the selected layer. Each version is compiled at both
+  quality levels and drawn over the inputs in a hidden second renderer, and
+  the errors or the pictures go back to Claude, which fixes and refines it up
+  to six times. A new effect is added after the selected layer; a change is
+  made in the editor as one edit that undo takes back. The shader carries a
+  credit line with the request. The tab exists only under `npm run dev` with
+  `ANTHROPIC_API_KEY` in `.env.local`: the dev server adds the key on its way
+  to the API, behind a path made new each start, and a build leaves the
+  feature out entirely.
 
 ### Changed
 
@@ -185,6 +196,8 @@ All notable changes to PASS are recorded here. The format follows
 ### Fixed
 
 - Trails no longer leaves a faint ghost that never fades at high persistence.
+- Disposing a renderer gives its WebGL context back to the browser, rather
+  than leaving it for the garbage collector.
 
 ## [1.0.0] - 2026-12-03
 

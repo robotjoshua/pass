@@ -287,7 +287,11 @@ everywhere; content still scrolls.
   and is hidden while the editor is over the preview. The graph view docks under it on `--color-bg`, closed by
   default, with no title bar or toolbar of its own.
 - **Right panel**: tabs for Controls, Code and Info for the selected layer.
-  The Code tab holds the editor and the read-only Compiled view.
+  The Code tab holds the editor and the read-only Compiled view. Under the
+  dev server with a key, a fourth tab, Claude, holds a New effect or Change
+  layer switch, a five-line text field, Add picture at the left and Write
+  (Stop while running) at the right as bordered buttons, then one muted
+  status line and Claude's note in plain text. It takes no step colour.
 - **Overlay mode**: the editor floats over the preview at reduced opacity with
   no blur behind it.
 
