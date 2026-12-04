@@ -1306,7 +1306,7 @@ function start(): void {
         setView('scratch');
         codePanel.replaceSource(source);
         previewBar.setStatus(
-          `The scratch was changed in .pass/scratch.frag. ${formatModifier()}+Z in the Code tab undoes it.`,
+          `The scratch was changed in its file or another PASS window. ${formatModifier()}+Z in the Code tab undoes it.`,
         );
       });
     });

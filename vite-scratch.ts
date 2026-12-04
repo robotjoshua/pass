@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { NormalizedHotChannelClient, Plugin } from 'vite';
+import type { NormalizedHotChannelClient, Plugin, WebSocketClient } from 'vite';
 
 /** The folder, at the top of the repository and ignored by git, that holds the scratch's files. */
 const FOLDER = '.pass';
@@ -17,9 +17,9 @@ const MAX_TEXT_LENGTH = 1024 * 1024;
  * written from outside the browser: by hand in an editor, or by Claude Code.
  *
  * The page sends the scratch, and what its compile said, each time it
- * compiles, and they are written to `.pass/`. When the shader file is
- * changed by anything else, its text is sent to every open page, which puts
- * it in the scratch. Messages go over the dev server's own HMR connection,
+ * compiles, and they are written to `.pass/` and sent on to every other open
+ * page. When the shader file is changed by anything else, its text is sent
+ * to every open page. A page puts what it is sent in the scratch. Messages go over the dev server's own HMR connection,
  * so there is no new endpoint, and a build has none of it.
  */
 export function scratchFile(): Plugin {
@@ -45,9 +45,12 @@ export function scratchFile(): Plugin {
         }
       };
       const write = async (source: string, errors: string | null): Promise<void> => {
+        // Known at once, before waiting on the disk, so a message that
+        // arrives meanwhile is checked against the newest text.
+        const changed = source !== known;
+        known = source;
         await mkdir(folder, { recursive: true });
-        if (source !== known) {
-          known = source;
+        if (changed) {
           await writeFile(shaderPath, source);
         }
         if (errors !== null) {
@@ -87,12 +90,30 @@ export function scratchFile(): Plugin {
           }
         });
       });
-      server.ws.on('pass:scratch-write', (data: unknown) => {
+      server.ws.on('pass:scratch-write', (data: unknown, client: WebSocketClient) => {
         const source = readText(data, 'source');
         const errors = readText(data, 'errors');
-        if (source !== null && errors !== null) {
-          void write(source, errors);
+        if (source === null || errors === null) {
+          return;
         }
+        if (readFlag(data, 'received')) {
+          // The page compiled text it was sent. Only its errors are new, and
+          // only while that text is still the scratch: an older echo is
+          // dropped, or it would undo a newer change made in another window.
+          if (source === known) {
+            void writeFile(errorsPath, errors);
+          }
+          return;
+        }
+        if (source !== known) {
+          // A change made in one PASS window reaches every other one.
+          for (const other of server.ws.clients) {
+            if (other !== client) {
+              other.send('pass:scratch', { source });
+            }
+          }
+        }
+        void write(source, errors);
       });
     },
   };
@@ -105,4 +126,9 @@ function readText(data: unknown, name: string): string | null {
   }
   const value: unknown = Reflect.get(data, name);
   return typeof value === 'string' && value.length <= MAX_TEXT_LENGTH ? value : null;
+}
+
+/** One yes-or-no field of a message from the page: true only if it is there and true. */
+function readFlag(data: unknown, name: string): boolean {
+  return typeof data === 'object' && data !== null && Reflect.get(data, name) === true;
 }

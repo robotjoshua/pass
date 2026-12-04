@@ -18,13 +18,22 @@ export function linkScratchFile(
   source: string,
   onFile: (source: string) => void,
 ): ScratchLink {
+  /**
+   * The text the page was last sent, until it next compiles. Its compile is
+   * marked as received, so the server does not pass it back round as a new
+   * change.
+   */
+  let sent: string | null = null;
   hot.on('pass:scratch', (message) => {
+    sent = message.source;
     onFile(message.source);
   });
   hot.send('pass:scratch-hello', { source });
   return {
     write: (text, errors) => {
-      hot.send('pass:scratch-write', { source: text, errors: describeErrors(errors) });
+      const received = text === sent;
+      sent = null;
+      hot.send('pass:scratch-write', { source: text, errors: describeErrors(errors), received });
     },
   };
 }

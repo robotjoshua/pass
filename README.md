@@ -693,7 +693,8 @@ a layer.
   `.pass/scratch-errors.txt`. Change the file in any editor, or ask Claude
   Code to, and the scratch shows it at once, as one edit undo takes back;
   read the errors file to see whether it compiled. This needs no API key.
-  Every PASS page open on the dev server follows the file.
+  Every PASS window open on the dev server shares the one scratch: a change
+  made in any of them, by typing or by Claude, shows in all the others.
 
 ### Writing with Claude
 
