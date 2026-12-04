@@ -41,6 +41,26 @@ const TYPE_SIZES: Readonly<Record<string, number>> = {
   MAT4: 16,
 };
 
+/**
+ * Extensions that change how the data itself is stored. Reading any of them
+ * takes a decoder library, so a file that needs one is turned away by name.
+ */
+const UNREADABLE: Readonly<Record<string, string>> = {
+  KHR_draco_mesh_compression: 'Draco compression',
+  EXT_meshopt_compression: 'meshopt compression',
+  KHR_texture_basisu: 'Basis textures',
+};
+
+/** Turn a file away, by name, when it uses an extension PASS cannot read. */
+export function refuseUnreadable(name: string, extensions: readonly unknown[]): void {
+  for (const extension of extensions) {
+    const what = typeof extension === 'string' ? UNREADABLE[extension] : undefined;
+    if (what) {
+      throw new Error(`${name} uses ${what}, which PASS does not read.`);
+    }
+  }
+}
+
 /** Read a property as a list, or an empty list when it is anything else. */
 export function listOf(value: unknown): readonly unknown[] {
   if (!Array.isArray(value)) {
