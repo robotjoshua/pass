@@ -53,6 +53,14 @@ export function describeFailure(error: unknown): AssistError {
   if (error instanceof Anthropic.BadRequestError && /credit balance/i.test(error.message)) {
     return new AssistError('The API account has no credit left. Add some in the Claude Console.');
   }
+  if (
+    error instanceof Anthropic.BadRequestError &&
+    error.message.includes('anthropic-workspace-id')
+  ) {
+    return new AssistError(
+      'This key needs a workspace. Add ANTHROPIC_WORKSPACE_ID to .env.local, or use a key made in a workspace.',
+    );
+  }
   if (error instanceof Anthropic.RateLimitError) {
     return new AssistError('The API is busy or the rate limit was reached. Try again shortly.');
   }

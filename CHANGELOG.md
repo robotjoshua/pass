@@ -215,6 +215,10 @@ All notable changes to PASS are recorded here. The format follows
 
 ### Fixed
 
+- The Claude tab used an `ANTHROPIC_API_KEY` set in the shell, such as one
+  meant for a local model server, in place of the key in `.env.local`. The
+  key is now read from that file alone, with an optional
+  `ANTHROPIC_WORKSPACE_ID` for a key that is not tied to a workspace.
 - Trails no longer leaves a faint ghost that never fades at high persistence.
 - Disposing a renderer gives its WebGL context back to the browser, rather
   than leaving it for the garbage collector.

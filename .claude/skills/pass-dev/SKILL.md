@@ -367,7 +367,9 @@ author's own machine, and these rules keep it that way:
   build carries none of it. Confirm with a search of `dist/` after a change.
 - **The key never reaches the page.** The dev server's proxy adds it, behind
   `__PASS_ASSIST_PATH__`, a path made new each start. The page sends a
-  placeholder.
+  placeholder. `vite.config.ts` reads the key, and the optional
+  `ANTHROPIC_WORKSPACE_ID`, from `.env.local` alone, never through
+  `loadEnv`, which lets the shell's environment win.
 - **One source of rules.** The system prompt is the `pass-glsl` skill, read as
   text, with the shared GLSL and two library effects. Change the conventions
   there, never in a second copy in the prompt.

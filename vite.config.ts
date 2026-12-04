@@ -1,10 +1,29 @@
-import { defineConfig, loadEnv } from 'vite';
+import { readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
+import { defineConfig } from 'vite';
 import { libraryWriter } from './vite-library';
 
-export default defineConfig(({ command, mode }) => {
-  // The key lives in `.env.local`, which git ignores. Only the dev server
-  // reads it, and it is never handed to the browser.
-  const apiKey = loadEnv(mode, '.', 'ANTHROPIC_').ANTHROPIC_API_KEY ?? '';
+/**
+ * The settings in `.env.local`, which git ignores. They are read from the
+ * file alone: Vite's own loader lets the shell's environment win, and an
+ * `ANTHROPIC_API_KEY` set there for another tool, such as a local model
+ * server, would quietly replace PASS's key.
+ */
+function readLocalEnv(): NodeJS.Dict<string> {
+  try {
+    return parseEnv(readFileSync('.env.local', 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+export default defineConfig(({ command }) => {
+  // Only the dev server reads the key, and it is never handed to the browser.
+  const local = readLocalEnv();
+  const apiKey = local.ANTHROPIC_API_KEY ?? '';
+  // A key that belongs to a person rather than a workspace has to name the
+  // workspace its requests are billed to.
+  const workspace = local.ANTHROPIC_WORKSPACE_ID ?? '';
   // Claude is a tool for the author's own machine: it exists only under the
   // dev server, and only when a key has been set. A build leaves it out.
   const assist = command === 'serve' && apiKey !== '';
@@ -53,7 +72,10 @@ export default defineConfig(({ command, mode }) => {
               changeOrigin: true,
               rewrite: (path) => path.slice(claudePath.length),
               // Replaces the placeholder key the page's client sends.
-              headers: { 'x-api-key': apiKey },
+              headers: {
+                'x-api-key': apiKey,
+                ...(workspace === '' ? {} : { 'anthropic-workspace-id': workspace }),
+              },
             },
           }
         : undefined,

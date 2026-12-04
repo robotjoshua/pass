@@ -688,7 +688,10 @@ the shared GLSL and two library effects as examples.
   selected layer. A change is made in the editor as one edit, which undo
   takes back, and every shader carries a credit line with the request.
 - **The key stays on the server.** Put `ANTHROPIC_API_KEY=...` in
-  `.env.local`, which git ignores. Only `npm run dev` reads it: the dev server
+  `.env.local`, which git ignores, and for a key that is not tied to a
+  workspace, `ANTHROPIC_WORKSPACE_ID=...` as well. PASS reads both from that
+  file alone, so an `ANTHROPIC_API_KEY` set in the shell for another tool
+  cannot replace them. Only `npm run dev` reads them: the dev server
   adds it to requests on their way to the API, behind a path that is made new
   each time the server starts, so no other page can use it. Without a key, or
   in a build, the tab and the API client are left out altogether.
