@@ -19,6 +19,7 @@
  */
 
 #include "color.glsl"
+#include "noise.glsl"
 #include "pyramid.glsl"
 
 // How bright a pixel must be before it glows. Lower makes more of the

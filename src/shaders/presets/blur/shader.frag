@@ -17,6 +17,7 @@
  */
 
 #include "color.glsl"
+#include "noise.glsl"
 #include "pyramid.glsl"
 
 // How strong the blur is. 0 leaves the picture sharp and 1 shows the

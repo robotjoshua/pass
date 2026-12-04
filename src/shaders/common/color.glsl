@@ -101,26 +101,3 @@ vec3 displayToOklab(vec3 display) {
 vec3 oklabToDisplay(vec3 lab) {
   return toDisplay(oklabToLight(lab));
 }
-
-// A pattern for dithering, a different value from 0 to 1 at every pixel. A
-// screen shows only 256 levels per channel, so a very gentle gradient breaks
-// into visible bands. Adding this, scaled to less than one level, before the
-// colour is rounded breaks the bands up.
-//
-// Random noise would do, but its grain is uneven. This pattern, "interleaved
-// gradient noise" from Jorge Jimenez's talk on the rendering of Call of Duty:
-// Advanced Warfare, spreads its values so evenly that any small patch of
-// pixels averages out to the right shade. The three numbers were found by
-// search to give that even spread.
-float ditherPattern(vec2 pixel) {
-  // A slanted ramp across the screen, wrapped to 0-1 ...
-  float ramp = fract(dot(pixel, vec2(0.06711056, 0.00583715)));
-  // ... stretched and wrapped again, which interleaves the values.
-  return fract(52.9829189 * ramp);
-}
-
-// Add a dither of less than one of the screen's 256 levels to a display
-// colour that is about to be written.
-vec3 dither(vec3 display, vec2 pixel) {
-  return display + (ditherPattern(pixel) - 0.5) / 255.0;
-}
