@@ -1,0 +1,19 @@
+{
+  "category": "Distort",
+  "presets": [
+    { "name": "Window", "values": {} },
+    {
+      "name": "Slow drift",
+      "values": { "uParallaxPointer": false, "uParallaxSway": 1, "uParallaxSpeed": 0.3 }
+    },
+    {
+      "name": "Deep scene",
+      "values": {
+        "uParallaxStrength": 0.12,
+        "uParallaxPivot": 0.8,
+        "uParallaxZoom": 0.14,
+        "uParallaxSway": 0.3
+      }
+    }
+  ]
+}
