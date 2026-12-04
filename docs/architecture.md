@@ -150,7 +150,12 @@ value and calls `Renderer.render`
    ([fullscreen.vert](../src/renderer/fullscreen.vert)). A blended step is
    followed by [blend.frag](../src/renderer/blend.frag). A feedback effect
    reads its own last result and swaps its two textures afterwards. A particle
-   effect draws points with additive blending, not a triangle.
+   effect draws points with additive blending, not a triangle. A pyramid
+   effect, one whose header carries `@pyramid`, is drawn several times within
+   its step ([effect-pass.ts](../src/renderer/effect-pass.ts)): down a chain
+   of textures that halve in size, back up it, and once more at full size. The
+   chain belongs to the pass and is made when the shader compiles, so the plan
+   and the texture pool see a pyramid effect as one step like any other.
 3. **Present.** The picture the output is wired to is copied to the canvas.
 
 Nothing in the frame allocates memory, looks up a uniform location or touches

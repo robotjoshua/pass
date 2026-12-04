@@ -13,7 +13,7 @@ raw GLSL.
 
 - **A stack and a graph.** Layers with bypass, opacity and blend modes, and
   the same layers as nodes with wires for branching and merging.
-- **23 effects**, each one shader commented line by line: post-processing,
+- **24 effects**, each one shader commented line by line: post-processing,
   distortion, transitions, generative backgrounds, particles, feedback and
   utility nodes. See them all in [docs/effects.md](docs/effects.md).
 - **A live editor.** Shaders recompile as you type, errors land on the right
@@ -105,6 +105,18 @@ follow.
   targets ([effect-pass.ts](src/renderer/effect-pass.ts)). It reads its own
   output from the last frame from one, draws into the other, and they swap
   every frame. That is what lets Trails leave a fading history.
+- **Pyramid passes.** A wide blur done in one pass has to read hundreds of
+  pixels for each one it writes. A shader whose header carries `@pyramid 6`
+  is instead drawn several times a frame into a chain of textures, each half
+  the size of the one before ([effect-pass.ts](src/renderer/effect-pass.ts)).
+  Going down, each draw shrinks the picture from the draw before. Coming back
+  up, each draw enlarges the smaller picture and combines it with what its own
+  level held on the way down. A last draw at full size reads the top of the
+  chain. The shader is one file and the built-ins `uStage` and `uLevel` tell
+  it which draw it is in. Six levels reach a blur as wide as the frame for
+  about two thirds of a frame's worth of extra pixels. Bloom and Blur are
+  built this way, and the helpers they share are in
+  [pyramid.glsl](src/shaders/common/pyramid.glsl).
 - **Planned ahead.** When the stack changes, the renderer works out the list
   of passes a frame will run, backward from the output. A layer nothing reads
   is not drawn at all. A bypassed layer, or one that has never compiled, is
@@ -166,16 +178,20 @@ the Compiled view ([prelude.ts](src/renderer/prelude.ts)). The first is a
 fixed prelude in front, which declares the version, the precision, the quality
 define and the built-in uniforms:
 
-| Uniform       | Type        | Meaning                                    |
-| ------------- | ----------- | ------------------------------------------ |
-| `uInput`      | `sampler2D` | The picture wired to the Image input       |
-| `uInputB`     | `sampler2D` | The picture wired to the B input           |
-| `uFeedback`   | `sampler2D` | This pass's own output from the last frame |
-| `uResolution` | `vec2`      | Render target size in pixels               |
-| `uTime`       | `float`     | Seconds since the stack started            |
-| `uMouse`      | `vec2`      | Pointer position, 0-1, origin bottom-left  |
-| `uProgress`   | `float`     | Transition progress, 0-1                   |
-| `uOutput`     | `int`       | Which of the node's outputs is being drawn |
+| Uniform        | Type        | Meaning                                                               |
+| -------------- | ----------- | --------------------------------------------------------------------- |
+| `uInput`       | `sampler2D` | The picture wired to the Image input                                  |
+| `uInputB`      | `sampler2D` | The picture wired to the B input                                      |
+| `uFeedback`    | `sampler2D` | This pass's own output from the last frame                            |
+| `uPyramid`     | `sampler2D` | Pyramid effects: the picture from the draw before this one            |
+| `uPyramidDown` | `sampler2D` | Pyramid effects: what this level held on the way down                 |
+| `uStage`       | `int`       | Pyramid effects: 1 going down, 2 coming back up, 0 the full-size draw |
+| `uLevel`       | `int`       | Pyramid effects: how many times the frame has been halved             |
+| `uResolution`  | `vec2`      | Render target size in pixels                                          |
+| `uTime`        | `float`     | Seconds since the stack started                                       |
+| `uMouse`       | `vec2`      | Pointer position, 0-1, origin bottom-left                             |
+| `uProgress`    | `float`     | Transition progress, 0-1                                              |
+| `uOutput`      | `int`       | Which of the node's outputs is being drawn                            |
 
 The prelude ends with `#line 1`, so compiler error line numbers match the
 author's source. If a shader fails to compile, the previous one keeps running.
@@ -184,9 +200,16 @@ The second is shared code. A line such as `#include "noise.glsl"` is replaced
 by that file from [src/shaders/common/](src/shaders/common/), wrapped in
 `#line` directives so the lines after it keep their numbers. An error inside
 an included file is reported as such, since it has no line in the editor.
+There are three such files. [noise.glsl](src/shaders/common/noise.glsl) has
+the hash, smooth and fractal noise, and a dither for the last line of a
+shader. [color.glsl](src/shaders/common/color.glsl) has luminance, the
+conversion between display values and amounts of light, and OKLab, a colour
+space in which blends stay vivid. [pyramid.glsl](src/shaders/common/pyramid.glsl)
+has the shrink and enlarge filters of a pyramid effect.
 
-A particle effect gets the same prelude without `uFeedback`, `vUv` and
-`fragColor`, and with `uParticleCount` and the output `vColor` instead.
+A particle effect gets the same prelude without `uFeedback`, the pyramid
+built-ins, `vUv` and `fragColor`, and with `uParticleCount` and the output
+`vColor` instead.
 
 ### Measuring a frame
 
@@ -206,8 +229,10 @@ The readout in the corner of the preview shows three figures.
   so.
 
 The **Frame and passes** mode adds the GPU time of each layer, the number of
-full-screen draws in the frame and the megapixels shaded per frame, which is
-the draws times the frame's pixels. Only one timer query can run at a time, so
+draws in the frame and the megapixels shaded per frame. Most draws fill the
+whole frame, but the levels of a pyramid effect are small: Bloom is 12 draws
+that together shade two thirds of a frame more than a plain effect does. So
+the megapixels say more about cost than the count of draws. Only one timer query can run at a time, so
 each frame times one layer in turn. A GPU overlaps the work of one draw with
 the next, and a layer timed as it stands leaks part of its cost into the
 layers after it. PASS therefore makes the GPU finish its queue before and
@@ -231,7 +256,7 @@ the machine, not the work, so they are saved in the browser
 
 ## The effect library
 
-PASS ships with 23 effects. Each is a folder in
+PASS ships with 24 effects. Each is a folder in
 [src/shaders/presets/](src/shaders/presets/) holding one shader, commented line
 by line, and a `meta.json` with its category and presets. Adding a folder adds
 an effect; nothing else has to be registered.
@@ -242,15 +267,15 @@ an effect; nothing else has to be registered.
 
 Every effect is pictured in [docs/effects.md](docs/effects.md).
 
-| Category   | Effects                                      |
-| ---------- | -------------------------------------------- |
-| Post       | Bloom, Colour Grade, Film Grain, Light Leaks |
-| Distort    | Mouse Displacement, RGB Split, Ripple        |
-| Generative | Gradient Mesh, Noise Flow                    |
-| Transition | Dissolve, Liquid, Reveal                     |
-| Particles  | Particles                                    |
-| Stylize    | CRT, Dither, Halftone                        |
-| Feedback   | Trails                                       |
+| Category   | Effects                                            |
+| ---------- | -------------------------------------------------- |
+| Post       | Bloom, Blur, Colour Grade, Film Grain, Light Leaks |
+| Distort    | Mouse Displacement, RGB Split, Ripple              |
+| Generative | Gradient Mesh, Noise Flow                          |
+| Transition | Dissolve, Liquid, Reveal                           |
+| Particles  | Particles                                          |
+| Stylize    | CRT, Dither, Halftone                              |
+| Feedback   | Trails                                             |
 
 The six utility nodes are plain effects too, made for wiring in the graph view:
 

@@ -40,6 +40,10 @@ precision highp float;
 uniform sampler2D uInput;       // the picture wired to the node's Image input
 uniform sampler2D uInputB;      // the picture wired to its B input, for transitions
 uniform sampler2D uFeedback;    // this pass's own output from the last frame
+uniform sampler2D uPyramid;     // pyramid effects: the picture from the draw before this one
+uniform sampler2D uPyramidDown; // pyramid effects: what this level held on the way down
+uniform int uStage;             // pyramid effects: 1 going down, 2 coming back up, 0 the full-size draw
+uniform int uLevel;             // pyramid effects: how many times the frame has been halved, from 0
 uniform vec2 uResolution;       // render target size in pixels
 uniform float uTime;            // seconds since the stack started
 uniform vec2 uMouse;            // pointer position, 0-1, origin bottom-left
@@ -70,6 +74,39 @@ do not invent new ones inside a shader.
 PASS detects what a pass needs from its source. A feedback buffer is allocated
 only if the shader mentions `uFeedback`, and the second input is bound only if
 it mentions `uInputB`. Nothing has to be declared in `meta.json`.
+
+## Pyramid effects
+
+A blur wide enough to matter is too many texture reads for one pass. An effect
+that needs one adds a tag to its header after `@interview`:
+
+```glsl
+ * @pyramid 6
+```
+
+PASS then draws the shader several times a frame, into a chain of textures
+that halve in size (at most 8 levels):
+
+| Draws         | `uStage` | `uLevel`      | `uResolution` | `uPyramid`                                      | `uPyramidDown`                  |
+| ------------- | -------- | ------------- | ------------- | ----------------------------------------------- | ------------------------------- |
+| N, going down | 1        | 1 up to N     | that level's  | the level above (level 1 reads the Image input) | not set                         |
+| N-1, back up  | 2        | N-1 down to 1 | that level's  | the smaller level beneath                       | this level's going-down picture |
+| 1, full size  | 0        | 0             | the frame's   | the top of the chain                            | not set                         |
+
+`main` branches on `uStage`. Only the full-size draw is the effect's result,
+and only it is blended, so the other draws may store whatever the effect
+needs. The chain's textures are 8 bits per channel like every other, so store
+light as its square root (`storeLight` in `pyramid.glsl`) or dark gradients
+will band.
+
+`pyramid.glsl` has the filters: `shrink(uv)` for the way down, `enlarge(uv)`
+and `readHeld(uv)` for the way up, and `storeLight(light)` to write a level.
+The effect must define `vec3 firstLevelLight(vec3 picture)`, which the include
+calls for every tap of the Image input at level 1: Bloom keeps only the
+highlights there and Blur keeps everything. Include `color.glsl` before it.
+
+A pyramid effect always has the Image input, cannot be a particle effect, and
+costs 2N-1 small draws that together shade about two thirds of a frame.
 
 ## Sockets
 
@@ -156,8 +193,11 @@ shader, because a self-contained file is easier to read and to export. Files
 in `common/` follow the same commenting rule as effects.
 
 `noise.glsl` provides `hash(vec2)` (a random number 0-1 for a position),
-`valueNoise(vec2)` (smooth noise, 0-1) and `fbm(vec2)` (fractal noise, mostly
-0.2-0.75, with fewer layers at low quality). Use this `hash` for anything
+`valueNoise(vec2)` (smooth noise, 0-1), `fbm(vec2)` (fractal noise, mostly
+0.2-0.75, with fewer layers at low quality) and `dither(vec3 display, vec2
+pixel)`, which adds about one level of noise to a display colour. Call
+`dither` on the last line of any effect that makes smooth gradients of its
+own, with `gl_FragCoord.xy` as the pixel. Use this `hash` for anything
 random. Do not write the `fract(sin(dot(...)) * 43758.5453)` hash: it shows
 grid patterns on some GPUs once its input gets large, which a particle index
 or a frame counter soon does.
@@ -243,8 +283,9 @@ The number is how many points PASS draws. The shader runs once per point, with
 scale it by `uResolution.y`) and `vColor` (rgb is the colour, a is the
 brightness).
 
-Its prelude differs from the one above: there is no `uFeedback`, `vUv` or
-`fragColor`, and it adds `uniform int uParticleCount;` and `out vec4 vColor;`.
+Its prelude differs from the one above: there is no `uFeedback`, no pyramid
+built-in, no `vUv` or `fragColor`, and it adds `uniform int uParticleCount;`
+and `out vec4 vColor;`.
 PASS links the shader with its own `src/renderer/point.frag`, which draws each
 point as a soft round dot, clears the target to black and adds the points
 together. The layer's blend mode composites the result, so the shader never
@@ -255,6 +296,17 @@ position must be computed from its index, the time and the uniforms alone.
 Read textures with `textureLod(sampler, uv, 0.0)`, because a vertex shader has
 no automatic choice of texture size. Everything else in this file (header,
 annotations, comments, quality define, naming) applies unchanged.
+
+`color.glsl` provides `LUMA_WEIGHTS` and `luminance(vec3)`, `toLinear` and
+`toDisplay` (display values to amounts of light and back, the sRGB curve), and
+`displayToOklab` and `oklabToDisplay` with their `lightToOklab` and
+`oklabToLight` halves. Two rules follow from it:
+
+- **Light adds in linear.** Anything that behaves like light, such as a blur,
+  a glow or an exposure change, is worked out on `toLinear` values and bent
+  back with `toDisplay` at the end.
+- **Colours blend in OKLab.** A mix between two colours the user picked goes
+  through `displayToOklab` and back, or its middle turns dull.
 
 ## Comment every line
 

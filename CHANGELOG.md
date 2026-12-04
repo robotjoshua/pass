@@ -3,6 +3,43 @@
 All notable changes to PASS are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- Pyramid passes. A shader whose header carries `@pyramid N` is drawn down a
+  chain of N textures that halve in size, back up it, and once at full size,
+  which makes a very wide blur cheap. The built-in uniforms `uPyramid`,
+  `uPyramidDown`, `uStage` and `uLevel` tell the shader which draw it is in.
+  Every exporter draws the same chain.
+- Blur, the 24th effect: a blur from slight to frame-wide, built on a pyramid.
+- `color.glsl`, shared colour helpers: luminance, the conversion between
+  display values and amounts of light, and the OKLab colour space.
+- `pyramid.glsl`, the shrink and enlarge filters pyramid effects share.
+- `dither()` in `noise.glsl`, which hides banding in smooth gradients.
+
+### Changed
+
+- Bloom is rebuilt on a six-level pyramid and works on amounts of light. Its
+  glow is now both tight and wide at once, where the old one stopped at a
+  fixed radius. The Radius control is replaced by Spread, and the glow is
+  laid over the picture so that it cannot clip to flat white. A saved stack
+  keeps the Bloom it was saved with, because a stack file holds each layer's
+  shader.
+- Smooth noise eases with a fifth-degree curve and each layer of fractal noise
+  is turned against the last, which removes the faint grid creases in Noise
+  Flow, Noise Texture, Liquid, Dissolve, Light Leaks and Particles.
+- Gradient Mesh, Colour Ramp and Noise Flow blend their colours in OKLab, so
+  the colours between two swatches stay vivid.
+- Noise Flow dithers its output, as Gradient Mesh does.
+- Film Grain is strongest in the midtones and fades toward black and white.
+- The megapixels in the performance readout count the real size of every
+  draw, now that some draws are smaller than the frame.
+
+### Fixed
+
+- Trails no longer leaves a faint ghost that never fades at high persistence.
+
 ## [1.0.0] - 2026-12-03
 
 ### Added

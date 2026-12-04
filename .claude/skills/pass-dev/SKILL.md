@@ -16,8 +16,9 @@ skill covers how the work is organised and how the TypeScript is written.
 
 ## Stages
 
-PASS is built in eleven stages. Finish one before starting the next, because
-each ends in something the author tests by hand.
+PASS was built in eleven stages, and later work continues the numbering.
+Finish one before starting the next, because each ends in something the
+author tests by hand.
 
 1. Project setup and CLAUDE.md
 2. Renderer: single pass, media input, built-in uniforms
@@ -30,6 +31,7 @@ each ends in something the author tests by hand.
 9. Performance readouts, quality and render scale
 10. All exporters
 11. Polish pass, README and docs screenshots
+12. Pyramid passes, Bloom and Blur on them, and shared colour and noise GLSL
 
 Stage 8 was added on 2026-12-03 at the author's request. The decisions behind
 it:
