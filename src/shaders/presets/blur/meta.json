@@ -1,0 +1,8 @@
+{
+  "category": "Post",
+  "presets": [
+    { "name": "Soft focus", "values": {} },
+    { "name": "Frosted glass", "values": { "uBlurAmount": 0.6 } },
+    { "name": "Backdrop", "values": { "uBlurAmount": 1 } }
+  ]
+}

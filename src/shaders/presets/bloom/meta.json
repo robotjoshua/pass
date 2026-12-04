@@ -2,10 +2,10 @@
   "category": "Post",
   "presets": [
     { "name": "Soft highlights", "values": {} },
-    { "name": "Dreamy", "values": { "uThreshold": 0.45, "uIntensity": 1.4, "uRadius": 0.09 } },
+    { "name": "Dreamy", "values": { "uThreshold": 0.45, "uIntensity": 1.6, "uSpread": 0.8 } },
     {
       "name": "Warm halation",
-      "values": { "uThreshold": 0.6, "uIntensity": 1.2, "uRadius": 0.025, "uGlowTint": "#ff7a4d" }
+      "values": { "uThreshold": 0.6, "uIntensity": 1.8, "uSpread": 0.35, "uGlowTint": "#ff7a4d" }
     }
   ]
 }

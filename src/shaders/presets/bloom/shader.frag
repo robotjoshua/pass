@@ -2,15 +2,24 @@
  * @name Bloom
  * @what Makes the brightest parts of the picture glow, spilling soft light
  *       into their surroundings, as a real lens does with strong highlights.
- * @how  For each pixel the shader looks at a ring of nearby positions laid
- *       out on a spiral. At each one it keeps only the light above a
- *       brightness threshold, and adds those up with nearer positions
- *       counting for more. That sum is a blurred copy of just the highlights,
- *       which is added back on top of the original picture.
- * @interview Bloom is a bright-pass filter followed by a blur, added back
- *            over the image. Here both happen in one pass by sampling a
- *            spiral of taps and thresholding each one.
+ * @how  PASS draws this shader several times a frame. Going down, the first
+ *       draw keeps only the light above a brightness threshold, and each
+ *       draw after it shrinks that to half the size, which blurs it a little
+ *       more each time. Coming back up, each small, very blurred picture is
+ *       enlarged and mixed with the sharper one above it, so the result
+ *       holds a tight glow and a wide one together. The last draw adds that
+ *       over the original picture. All of it is worked out on amounts of
+ *       light, not on display values, so bright areas spread as they do
+ *       through a lens.
+ * @interview Bloom is a bright-pass filter and a blur, added back over the
+ *            image. I do the blur as a pyramid: shrink the highlights by half
+ *            six times, then enlarge and combine the levels, which gives a
+ *            very wide glow for a few cheap, small passes.
+ * @pyramid 6
  */
+
+#include "color.glsl"
+#include "pyramid.glsl"
 
 // How bright a pixel must be before it glows. Lower makes more of the
 // picture bloom.
@@ -20,81 +29,59 @@ uniform float uThreshold; // @ui label="Threshold" group="Bloom" min=0 max=1 ste
 uniform float uKnee; // @ui label="Softness" group="Bloom" min=0.01 max=0.5 step=0.01 default=0.2
 
 // How strong the glow is when it is added back.
-uniform float uIntensity; // @ui label="Intensity" group="Bloom" min=0 max=3 step=0.01 default=0.7
+uniform float uIntensity; // @ui label="Intensity" group="Bloom" min=0 max=4 step=0.01 default=1
 
-// How far the glow spreads, as a fraction of the frame height.
-uniform float uRadius; // @ui label="Radius" group="Bloom" min=0.005 max=0.15 step=0.001 default=0.04
+// How much of the glow comes from the small, wide levels of the pyramid.
+// Low keeps it tight around each highlight; high lets it fill the frame.
+uniform float uSpread; // @ui label="Spread" group="Bloom" min=0 max=1 step=0.01 default=0.65
 
 // A colour the glow is multiplied by. White keeps the highlight's own colour.
 uniform vec3 uGlowTint; // @ui label="Tint" group="Bloom" default=#ffffff
 
-// How many positions are read around each pixel. Every one is a texture
-// read, which is the main cost of this effect, so low quality halves it and
-// the glow gets a little grainier.
-#if PASS_QUALITY == 1
-const int TAPS = 32;
-#else
-const int TAPS = 16;
-#endif
-
-// The golden angle in radians. Turning by this much between taps spreads
-// them evenly over a disc with no visible rows or spokes, the way seeds sit
-// in a sunflower.
-const float GOLDEN_ANGLE = 2.39996;
-
-// How much each channel adds to perceived brightness.
-const vec3 LUMA_WEIGHTS = vec3(0.2126, 0.7152, 0.0722);
-
-// Keep only the part of a colour that is brighter than the threshold.
-vec3 brightPass(vec3 color) {
-  // Luminance: the perceived brightness as a single number.
-  float luminance = dot(color, LUMA_WEIGHTS);
-  // 0 below the threshold, easing up to 1 across the knee above it.
-  float amount = smoothstep(uThreshold, uThreshold + uKnee, luminance);
-  return color * amount;
+// The start of the pyramid: turn a tap of the picture into the light that
+// will glow. `pyramid.glsl` calls this for every position it reads at the
+// first level.
+vec3 firstLevelLight(vec3 picture) {
+  // 0 below the threshold, easing up to 1 across the knee above it. The
+  // threshold is compared with the picture's display brightness, so the
+  // slider matches what the eye sees.
+  float amount = smoothstep(uThreshold, uThreshold + uKnee, luminance(picture));
+  // Keep that share of the colour, as an amount of light.
+  return toLinear(picture) * amount;
 }
 
 void main() {
-  // The picture arriving from the layer before this one.
-  vec3 color = texture(uInput, vUv).rgb;
-
-  // The glow radius in 0-1 units on each axis. Dividing x by the aspect
-  // ratio keeps the glow round on a wide frame.
-  vec2 radius = uRadius * vec2(uResolution.y / uResolution.x, 1.0);
-
-  // The running total of light, and of the weights used, so the result can
-  // be averaged at the end.
-  vec3 glow = vec3(0.0);
-  float totalWeight = 0.0;
-
-  for (int tap = 0; tap < TAPS; tap++) {
-    // How far along the spiral this tap is, from just above 0 to 1.
-    float progress = (float(tap) + 0.5) / float(TAPS);
-
-    // The square root spaces taps evenly by area, so they do not crowd the
-    // centre.
-    float distanceOut = sqrt(progress);
-
-    // Each tap is turned one golden angle further round than the last.
-    float angle = float(tap) * GOLDEN_ANGLE;
-
-    // The position of this tap relative to the pixel.
-    vec2 offset = vec2(cos(angle), sin(angle)) * distanceOut * radius;
-
-    // Nearer taps count for more, giving a glow that fades with distance.
-    float weight = 1.0 - distanceOut * 0.8;
-
-    // Read the picture there, keep only its highlights, and add them in.
-    glow += brightPass(texture(uInput, vUv + offset).rgb) * weight;
-    totalWeight += weight;
+  if (uStage == 1) {
+    // Going down: shrink the highlights to half the size of the draw before.
+    fragColor = storeLight(shrink(vUv));
+    return;
   }
 
-  // Average the taps to get the blurred highlights.
-  glow /= totalWeight;
+  if (uStage == 2) {
+    // Coming back up: the wider glow from the smaller level beneath, and the
+    // tighter glow this level held on the way down.
+    vec3 wide = enlarge(vUv);
+    vec3 tight = readHeld(vUv);
+    // Mix the two. Every level does the same, so the top of the pyramid
+    // ends up holding a share of each: the tightest most, the widest least.
+    fragColor = storeLight(mix(tight, wide, uSpread));
+    return;
+  }
 
-  // Add the tinted glow on top of the original picture.
-  color += glow * uGlowTint * uIntensity;
+  // The full-size draw. The picture arriving from the layer before this
+  // one, as an amount of light.
+  vec3 light = toLinear(texture(uInput, vUv).rgb);
 
-  // Write the result, fully opaque.
-  fragColor = vec4(color, 1.0);
+  // The finished glow from the top of the pyramid, tinted and scaled.
+  vec3 glow = enlarge(vUv) * uGlowTint * uIntensity;
+
+  // Add the glow the way light adds on a screen held in front of another:
+  // each channel moves toward white by the glow's share of what is left.
+  // Unlike a plain sum, this can never go past white, so bright areas keep
+  // their detail instead of clipping flat.
+  light = 1.0 - (1.0 - light) * (1.0 - min(glow, 1.0));
+
+  // Back to display values, with a dither so the wide, gentle glow does not
+  // break into bands.
+  fragColor = vec4(dither(toDisplay(light), gl_FragCoord.xy), 1.0);
 }
