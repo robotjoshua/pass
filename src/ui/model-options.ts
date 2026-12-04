@@ -4,15 +4,13 @@ import { createSlider } from '../controls/slider';
 import type { BandValues } from '../media/audio-bands';
 import type { ModelInput, ModelSettings } from '../media/media-input';
 import { DEFAULT_MODEL } from '../media/model-input';
+import { createCameraOptions } from './camera-options';
 import { el } from './dom';
 import { createShapeOptions } from './shape-options';
 
-/** How far the camera can be raised or lowered, short of straight up or down. */
-const TILT_LIMIT = 85;
-
 export interface ModelOptions {
   readonly element: HTMLElement;
-  /** Mark on each shape key that follows the sound where the sound has pushed it. */
+  /** Mark on each slider that follows the sound where the sound has pushed it. */
   showBands(bands: Readonly<BandValues>): void;
 }
 
@@ -20,19 +18,21 @@ export interface ModelOptions {
  * The controls for a 3D model input: where the camera stands, its lens, and
  * the light, then which of the model's animations plays, if it has any, and
  * its shape keys, if it has any. They write straight to the input, which
- * works out the new view before the next frame. `onShapes` is called when a
- * shape key is set, with true when it was set to follow the sound.
+ * works out the new view before the next frame. `onDrivable` is called when
+ * a slider the sound can move is set, or a shape key is, with true when it
+ * was set to follow the sound.
  */
 export function createModelOptions(
   input: ModelInput,
-  onShapes: (driveSet: boolean) => void,
+  onDrivable: (driveSet: boolean) => void,
 ): ModelOptions {
   const set = (change: Partial<ModelSettings>): void => {
     input.setSettings({ ...input.settings, ...change });
   };
   const { settings } = input;
   const clips = input.model.animations;
-  const shapes = input.model.shapes.length > 0 ? createShapeOptions(input, onShapes) : null;
+  const camera = createCameraOptions(input, onDrivable);
+  const shapes = input.model.shapes.length > 0 ? createShapeOptions(input, onDrivable) : null;
   // "None" comes first in the menu, so a clip's place in it is one more than
   // its place in the model's list.
   const playing = settings.animation < clips.length ? settings.animation : -1;
@@ -75,61 +75,7 @@ export function createModelOptions(
         set({ spin });
       },
     }),
-    createSlider({
-      label: 'Rotate',
-      min: -180,
-      max: 180,
-      step: 1,
-      value: settings.rotate,
-      defaultValue: DEFAULT_MODEL.rotate,
-      onInput: (rotate) => {
-        set({ rotate });
-      },
-    }),
-    createSlider({
-      label: 'Tilt',
-      min: -TILT_LIMIT,
-      max: TILT_LIMIT,
-      step: 1,
-      value: settings.tilt,
-      defaultValue: DEFAULT_MODEL.tilt,
-      onInput: (tilt) => {
-        set({ tilt });
-      },
-    }),
-    createSlider({
-      label: 'Distance',
-      min: 0.5,
-      max: 3,
-      step: 0.01,
-      value: settings.distance,
-      defaultValue: DEFAULT_MODEL.distance,
-      onInput: (distance) => {
-        set({ distance });
-      },
-    }),
-    createSlider({
-      label: 'Lens',
-      min: 10,
-      max: 90,
-      step: 1,
-      value: settings.lens,
-      defaultValue: DEFAULT_MODEL.lens,
-      onInput: (lens) => {
-        set({ lens });
-      },
-    }),
-    createSlider({
-      label: 'Light',
-      min: -180,
-      max: 180,
-      step: 1,
-      value: settings.light,
-      defaultValue: DEFAULT_MODEL.light,
-      onInput: (light) => {
-        set({ light });
-      },
-    }),
+    ...camera.elements,
     createColorSwatch({
       label: 'Background',
       value: settings.background,
@@ -144,6 +90,7 @@ export function createModelOptions(
   return {
     element,
     showBands: (bands) => {
+      camera.showBands(bands);
       shapes?.showBands(bands);
     },
   };

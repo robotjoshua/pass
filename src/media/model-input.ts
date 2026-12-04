@@ -4,6 +4,8 @@ import { readGltf } from './gltf';
 import { identity, lookAt, multiply, perspective } from './matrix';
 import type { ModelDepthInput, ModelInput, ModelSettings } from './media-input';
 import type { Model, ModelAnimation } from './model';
+import type { CameraControl } from './model-camera';
+import { CAMERA_SLIDERS } from './model-camera';
 import { createPose } from './model-animation';
 import { shapeAllowance } from './model-shapes';
 
@@ -20,6 +22,7 @@ export const DEFAULT_MODEL: ModelSettings = {
   speed: 1,
   shapes: [],
   shapeDrives: new Map(),
+  cameraDrives: new Map(),
 };
 
 /** How high the main light stands above the model, in degrees. */
@@ -106,7 +109,8 @@ export function createModelDepthInput(of: 'a' | 'b'): ModelDepthInput {
  * where the camera stands and the matrix that takes the model's points to
  * the screen, and the renderer draws from that. It also keeps the clock of
  * the model's animation and the weights of its shape keys, and poses the
- * model for each frame's moment.
+ * model for each frame's moment. A slider of the view or a shape key that
+ * follows the sound is held where the sound puts it, frame by frame.
  */
 export function createModelInput(
   label: string,
@@ -144,6 +148,15 @@ export function createModelInput(
       model.radius + shapeAllowance(model.shapes, settings.shapes, settings.shapeDrives, clip);
   };
   takeShapes();
+  // Where each slider of the view stands this frame: where the settings put
+  // it, unless the sound is holding it somewhere else.
+  const live: Record<CameraControl, number> = {
+    rotate: settings.rotate,
+    tilt: settings.tilt,
+    distance: settings.distance,
+    lens: settings.lens,
+    light: settings.light,
+  };
 
   // Made once and written into every frame, so a frame creates nothing.
   const view = {
@@ -188,8 +201,22 @@ export function createModelInput(
         next.animation === settings.animation;
       settings = next;
       changed = true;
+      // Back to where the settings put them, which lets go of any slider the
+      // sound was holding. One that still follows it is set again before the
+      // next frame.
+      for (const { id } of CAMERA_SLIDERS) {
+        live[id] = settings[id];
+      }
       if (!sameShapes) {
         takeShapes();
+      }
+    },
+    driveCamera: (control, value) => {
+      // A sound that has gone quiet sets the same value every frame, and
+      // the view is then not worked out again.
+      if (live[control] !== value) {
+        live[control] = value;
+        changed = true;
       }
     },
     driveShape: (index, weight) => {
@@ -203,7 +230,7 @@ export function createModelInput(
       }
     },
     update: (seconds, frameWidth, frameHeight) => {
-      const angle = radians(settings.rotate + settings.spin * seconds);
+      const angle = radians(live.rotate + settings.spin * seconds);
       // The clip plays round and round: the moment is the time, at the
       // chosen speed, with whole plays of the clip taken off.
       const clip = model.animations[settings.animation] ?? null;
@@ -234,19 +261,19 @@ export function createModelInput(
       // than it is wide the angle from side to side is the smaller one, and
       // the model has to fit inside whichever is smaller.
       const aspect = width / height;
-      const half = radians(settings.lens) / 2;
+      const half = radians(live.lens) / 2;
       const narrow = Math.min(half, Math.atan(Math.tan(half) * aspect));
       // Stand back far enough for the ball that holds the model to touch
       // the edges of what the lens sees.
-      const distance = (radius / Math.sin(narrow)) * settings.distance;
+      const distance = (radius / Math.sin(narrow)) * live.distance;
 
-      aim(view.eye, angle, radians(settings.tilt));
+      aim(view.eye, angle, radians(live.tilt));
       for (let axis = 0; axis < 3; axis += 1) {
         view.eye[axis] = (model.center[axis] ?? 0) + (view.eye[axis] ?? 0) * distance;
       }
       // The light keeps its place beside the camera as the camera circles,
       // which is how a turntable looks under studio lights.
-      aim(view.light, angle + radians(settings.light), radians(LIGHT_HEIGHT));
+      aim(view.light, angle + radians(live.light), radians(LIGHT_HEIGHT));
 
       // Draw only the slab of space the model is in. The tighter the slab,
       // the more exactly the depth buffer can tell near from far.

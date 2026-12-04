@@ -40,10 +40,10 @@ export interface InputPanelOptions {
   /** Called as a text input is edited, so its settings can be kept. */
   readonly onTextChange: (slot: InputSlot, settings: TextSettings) => void;
   /**
-   * Called when a model's shape key is set, with true when it was set to
-   * follow the sound.
+   * Called when a slider of a model that the sound can move is set (one of
+   * its view, or a shape key), with true when it was set to follow the sound.
    */
-  readonly onShapes: (driveSet: boolean) => void;
+  readonly onModelDrivable: (driveSet: boolean) => void;
   readonly onError: (message: string) => void;
 }
 
@@ -309,7 +309,7 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
       });
     }
     if (input?.kind === 'model') {
-      const made = createModelOptions(input, options.onShapes);
+      const made = createModelOptions(input, options.onModelDrivable);
       models[slot] = made;
       return made.element;
     }

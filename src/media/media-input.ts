@@ -1,5 +1,6 @@
 import type { Drive } from './audio-drive';
 import type { Model } from './model';
+import type { CameraControl } from './model-camera';
 
 /**
  * The media inputs: A is the main picture, B is the transition target, and
@@ -127,6 +128,8 @@ export interface ModelSettings {
   readonly shapes: readonly (number | null)[];
   /** The shape keys that follow the sound, by their place in the model's list. */
   readonly shapeDrives: ReadonlyMap<number, Drive>;
+  /** The sliders of the view that follow the sound. */
+  readonly cameraDrives: ReadonlyMap<CameraControl, Drive>;
 }
 
 /** What the renderer needs to draw a model from where the camera is now. */
@@ -159,6 +162,11 @@ export interface ModelInput extends SourceBase {
    * as they are. This is how the sound moves a key that follows it.
    */
   driveShape(index: number, weight: number): void;
+  /**
+   * Hold a slider of the view at a value for the coming frame, leaving the
+   * settings as they are, for a slider that follows the sound.
+   */
+  driveCamera(control: CameraControl, value: number): void;
 }
 
 /** A source with an element the renderer copies pixels from. */

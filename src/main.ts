@@ -26,6 +26,8 @@ import type {
 import { MediaInputs } from './media/media-inputs';
 import { watchPointer } from './media/pointer';
 import { createModelDepthInput, describeMissingTextures, isModelFile } from './media/model-input';
+import type { CameraControl } from './media/model-camera';
+import { CAMERA_SLIDERS } from './media/model-camera';
 import { shapeRange } from './media/model-shapes';
 import { DEPTH_SAMPLES, MODEL_SAMPLES, SAMPLES } from './media/samples';
 import { createTextInput, DEFAULT_TEXT } from './media/text-input';
@@ -109,6 +111,17 @@ interface DrivenShape {
   readonly drive: Drive;
 }
 
+/** A slider of a model's view that follows the sound, with what is needed to move it each frame. */
+interface DrivenCamera {
+  readonly input: ModelInput;
+  readonly control: CameraControl;
+  /** The value the user set, which the sound moves the slider away from. */
+  readonly base: number;
+  readonly min: number;
+  readonly max: number;
+  readonly drive: Drive;
+}
+
 /** What the last compile of a layer produced. */
 interface LayerCompile {
   /** The exact text sent to the GPU. */
@@ -174,7 +187,7 @@ function start(): void {
       if (slot !== 'depth') {
         followModelDepth(slot, input);
       }
-      collectDrivenShapes();
+      collectModelDrives();
     },
     (message) => {
       previewBar.setStatus(message);
@@ -234,8 +247,8 @@ function start(): void {
     onTextChange: (slot, settings) => {
       texts[slot] = settings;
     },
-    onShapes: (driveSet) => {
-      collectDrivenShapes();
+    onModelDrivable: (driveSet) => {
+      collectModelDrives();
       if (driveSet && sound.input === null) {
         previewBar.setStatus('Drives need a sound. Choose one under Input.');
       }
@@ -300,20 +313,30 @@ function start(): void {
   });
   /** Every slider in the stack that follows the sound. Rebuilt when one changes, never in a frame. */
   let driven: DrivenControl[] = [];
-  /** Every shape key of a model input that follows the sound, rebuilt the same way. */
+  /**
+   * Every shape key of a model input that follows the sound, and every
+   * slider of its view that does, rebuilt the same way.
+   */
   let drivenShapes: DrivenShape[] = [];
-  const collectDrivenShapes = (): void => {
-    drivenShapes = MODEL_SLOTS.flatMap((slot) => {
+  let drivenCameras: DrivenCamera[] = [];
+  const collectModelDrives = (): void => {
+    const models = MODEL_SLOTS.flatMap((slot) => {
       const input = inputs.get(slot);
-      if (input?.kind !== 'model') {
-        return [];
-      }
-      return [...input.settings.shapeDrives].flatMap(([index, drive]): DrivenShape[] => {
+      return input?.kind === 'model' ? [input] : [];
+    });
+    drivenShapes = models.flatMap((input) =>
+      [...input.settings.shapeDrives].flatMap(([index, drive]): DrivenShape[] => {
         const shape = input.model.shapes[index];
         const base = input.settings.shapes[index] ?? shape?.rest ?? 0;
         return shape ? [{ input, index, base, drive, ...shapeRange(shape) }] : [];
-      });
-    });
+      }),
+    );
+    drivenCameras = models.flatMap((input) =>
+      CAMERA_SLIDERS.flatMap(({ id, min, max }): DrivenCamera[] => {
+        const drive = input.settings.cameraDrives.get(id);
+        return drive ? [{ input, control: id, base: input.settings[id], min, max, drive }] : [];
+      }),
+    );
   };
 
   const stackPanel = createStackPanel(shell.addSection('stack', 'Stack', 'fill').body, {
@@ -882,6 +905,13 @@ function start(): void {
       shape.input.driveShape(
         shape.index,
         drivenValue(shape.base, shape.min, shape.max, shape.drive, bands.values),
+      );
+    }
+    // So is a slider of its view, before the view is worked out.
+    for (const camera of drivenCameras) {
+      camera.input.driveCamera(
+        camera.control,
+        drivenValue(camera.base, camera.min, camera.max, camera.drive, bands.values),
       );
     }
     inputs.update(seconds, shell.canvas.width, shell.canvas.height);

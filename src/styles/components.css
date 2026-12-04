@@ -285,7 +285,10 @@
   transform: rotate(-90deg);
 }
 
-.shape-list {
+/* A model's shape keys stack in a list of their own, and so do the rows of
+   its camera that follow the sound. */
+.shape-list,
+.drive-rows {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
