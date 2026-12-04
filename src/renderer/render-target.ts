@@ -1,6 +1,28 @@
 import { createTexture } from './texture';
 
 /**
+ * How a render target stores each pixel. `byte` is 8 bits a channel, which
+ * every picture between passes uses. `half` is a 16-bit float a channel,
+ * which holds numbers such as pixel coordinates and values below 0 or above
+ * 1. Drawing into it needs `EXT_color_buffer_float` or
+ * `EXT_color_buffer_half_float`; see `enableHalfFloatTargets`.
+ */
+export type RenderTargetFormat = 'byte' | 'half';
+
+/**
+ * Switch on drawing into half-float targets and say whether it worked. A
+ * WebGL2 context can read half-float textures, and filter them, without any
+ * extension, but drawing into one needs either of the two named here. Call it
+ * again after a lost context, which takes extensions with it.
+ */
+export function enableHalfFloatTargets(gl: WebGL2RenderingContext): boolean {
+  return (
+    gl.getExtension('EXT_color_buffer_float') !== null ||
+    gl.getExtension('EXT_color_buffer_half_float') !== null
+  );
+}
+
+/**
  * A texture that can be drawn into. Rendering normally goes to the screen; a
  * framebuffer redirects it into a texture instead, so a later pass can read
  * the result. This is the building block of every multi-pass effect.
@@ -15,6 +37,7 @@ export class RenderTarget {
     private readonly gl: WebGL2RenderingContext,
     width: number,
     height: number,
+    private readonly format: RenderTargetFormat = 'byte',
   ) {
     this.texture = createTexture(gl);
     this.framebuffer = gl.createFramebuffer();
@@ -45,7 +68,11 @@ export class RenderTarget {
     }
     const { gl } = this;
     gl.bindTexture(gl.TEXTURE_2D, this.texture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    if (this.format === 'half') {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    } else {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    }
     this.currentWidth = width;
     this.currentHeight = height;
   }
