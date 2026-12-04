@@ -13,7 +13,7 @@ export type StackChange =
    */
   | { readonly kind: 'layers' }
   | { readonly kind: 'selection' }
-  /** A layer's bypass, opacity or blend mode changed. */
+  /** A layer's bypass, opacity or blend mode changed, or which library effect it is. */
   | { readonly kind: 'settings'; readonly id: string }
   /** All of a layer's uniform values were replaced at once, as by a preset. */
   | { readonly kind: 'values'; readonly id: string }
@@ -82,6 +82,11 @@ export interface Stack extends StackDocument {
    */
   readonly setPositions: (positions: ReadonlyMap<string, Point>) => void;
   readonly select: (id: string) => void;
+  /**
+   * Record which library effect a layer is, or pass null for none, as when
+   * a layer written by hand or by Claude is saved into the library.
+   */
+  readonly link: (id: string, effectId: string | null) => void;
   readonly setSource: (id: string, source: string) => void;
   readonly setBypass: (id: string, bypass: boolean) => void;
   readonly setOpacity: (id: string, opacity: number) => void;
@@ -101,7 +106,7 @@ export interface Stack extends StackDocument {
 /** A layer as the stack holds it. The outside world sees it read-only. */
 interface StoredLayer {
   readonly id: string;
-  readonly effectId: string | null;
+  effectId: string | null;
   source: string;
   bypass: boolean;
   opacity: number;
@@ -491,6 +496,11 @@ export function createStack(): Stack {
         selectedId = id;
         emit({ kind: 'selection' });
       }
+    },
+    link: (id, effectId) => {
+      change(id, (layer) => {
+        layer.effectId = effectId;
+      });
     },
     setSource: (id, source) => {
       const layer = find(id);

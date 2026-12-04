@@ -2,7 +2,9 @@ import type { ShaderError } from '../editor/shader-errors';
 import { parseShaderErrors } from '../editor/shader-errors';
 import { parseUniforms } from '../controls/uniform-parser';
 import { resolveBindings } from '../controls/uniform-values';
+import { loadMediaFromUrl } from '../media/load-media';
 import type { InputSlot, MediaInput } from '../media/media-input';
+import { SAMPLES } from '../media/samples';
 import type { Quality } from '../renderer/prelude';
 import type { InputPixels } from '../renderer/renderer';
 import { Renderer } from '../renderer/renderer';
@@ -26,6 +28,16 @@ const TRIAL_PROGRESS = 0.5;
 /** How the trial pictures are encoded. JPEG keeps each one small enough to send quickly. */
 const PICTURE_TYPE = 'image/jpeg';
 const PICTURE_QUALITY = 0.85;
+
+/**
+ * The pictures in `docs/effects.md`: 960 by 540, over the Chart sample with
+ * Shapes as the second input, taken two seconds in.
+ */
+const DOCS_WIDTH = 960;
+const DOCS_HEIGHT = 540;
+const DOCS_MOMENT = 2;
+const DOCS_TYPE = 'image/webp';
+const DOCS_QUALITY = 0.9;
 
 /** The id of the one layer the trial stack holds. */
 const TRIAL_LAYER = 'trial';
@@ -137,6 +149,60 @@ export class TrialRenderer {
   dispose(): void {
     this.renderer.dispose();
     for (const input of this.inputs) {
+      input.dispose();
+    }
+  }
+}
+
+/**
+ * Draw an effect's picture for the docs, as every effect there is drawn: the
+ * effect alone at its defaults, over the samples that come with PASS.
+ * Resolves with base64 WebP. The shader must already compile.
+ */
+export async function drawDocsPicture(source: string): Promise<string> {
+  const [chart, shapes] = SAMPLES;
+  if (!chart || !shapes) {
+    throw new Error('The Chart and Shapes samples are missing.');
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = DOCS_WIDTH;
+  canvas.height = DOCS_HEIGHT;
+  const renderer = Renderer.create(canvas);
+  if (!renderer) {
+    throw new Error('The browser would not open a WebGL2 context to draw the picture.');
+  }
+  const inputs: MediaInput[] = [];
+  try {
+    inputs.push(
+      await loadMediaFromUrl(chart.url, chart.label),
+      await loadMediaFromUrl(shapes.url, shapes.label),
+    );
+    const [a, b] = inputs;
+    renderer.setInput('a', a ?? null);
+    renderer.setInput('b', b ?? null);
+    renderer.setStack([trialLayer(source)], { kind: 'layer', id: TRIAL_LAYER, output: 0 });
+    const result = renderer.compileLayer(TRIAL_LAYER, source);
+    if (!result.ok) {
+      throw new Error('The shader does not compile.');
+    }
+    renderer.setUniforms(TRIAL_LAYER, resolveBindings(parseUniforms(source), new Map()));
+    const frame = { time: 0, mouseX: TRIAL_MOUSE, mouseY: TRIAL_MOUSE, progress: TRIAL_PROGRESS };
+    // Every frame up to the moment is drawn, so effects that build up over
+    // time look as they would live. The vector samples are drawn at the
+    // picture's size, which is what `update` is told.
+    const frames = DOCS_MOMENT * TRIAL_FRAME_RATE;
+    for (let drawn = 0; drawn <= frames; drawn += 1) {
+      frame.time = drawn / TRIAL_FRAME_RATE;
+      for (const input of inputs) {
+        input.update?.(frame.time, DOCS_WIDTH, DOCS_HEIGHT);
+      }
+      renderer.render(frame);
+    }
+    const url = canvas.toDataURL(DOCS_TYPE, DOCS_QUALITY);
+    return url.slice(url.indexOf(',') + 1);
+  } finally {
+    renderer.dispose();
+    for (const input of inputs) {
       input.dispose();
     }
   }

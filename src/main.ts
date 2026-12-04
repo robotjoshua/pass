@@ -430,8 +430,18 @@ function start(): void {
   if (__PASS_ASSIST__) {
     // Claude's code is imported only behind the flag, so a build carries
     // none of it and the API client is fetched only where it can be used.
-    void Promise.all([import('./ui/assist-panel'), import('./assist/assist-loop')]).then(
-      ([{ createAssistPanel }, { runAssist }]) => {
+    void Promise.all([
+      import('./ui/assist-panel'),
+      import('./assist/assist-loop'),
+      import('./assist/library-entry'),
+      import('./assist/trial-render'),
+    ]).then(
+      ([
+        { createAssistPanel },
+        { runAssist },
+        { proposeEntry, writeToLibrary },
+        { drawDocsPicture },
+      ]) => {
         assistPanel = createAssistPanel({
           container: shell.tabs.panel('claude'),
           selectedName: () => {
@@ -475,6 +485,58 @@ function start(): void {
             stack.select(target.id);
             codePanel.replaceSource(result.source);
             return `${note} ${formatModifier()}+Z in the Code tab undoes it.`;
+          },
+          savable: () => {
+            const layer = stack.selected;
+            const compile = layer ? compiles.get(layer.id) : undefined;
+            return layer?.effectId === null && compile?.errors.length === 0
+              ? compile.header.name || 'Untitled'
+              : null;
+          },
+          onSave: async (onStatus, signal) => {
+            const layer = stack.selected;
+            if (layer?.effectId !== null) {
+              throw new Error('Select a layer that is not in the library.');
+            }
+            const { source } = layer;
+            const header = parseShaderHeader(source);
+            if (header.name === '' || header.what === '' || header.interview === '') {
+              throw new Error('The shader’s header needs @name, @what and @interview first.');
+            }
+            onStatus('Choosing a folder name, a category and presets');
+            const entry = await proposeEntry(
+              { name: header.name, source, specs: parseUniforms(source) },
+              new Set(EFFECTS.map((effect) => effect.id)),
+              signal,
+            );
+            onStatus('Drawing its picture for the docs');
+            const picture = await drawDocsPicture(source);
+            signal.throwIfAborted();
+            // Writing the files makes the dev server reload the page, so the
+            // layer is recorded as the library effect, and the stack stored,
+            // before they are written. A save that fails takes it back.
+            stack.link(layer.id, entry.id);
+            rememberStack(stack);
+            onStatus(`Saving ${entry.id}`);
+            try {
+              const notes = await writeToLibrary({
+                entry,
+                source,
+                picture,
+                name: header.name,
+                what: header.what,
+                interview: header.interview,
+              });
+              return [
+                `Saved to ${entry.category} as ${entry.id}.`,
+                ...notes,
+                'PASS reloads to list it.',
+              ].join(' ');
+            } catch (error) {
+              stack.link(layer.id, null);
+              rememberStack(stack);
+              throw error;
+            }
           },
         });
       },

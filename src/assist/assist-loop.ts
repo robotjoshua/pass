@@ -1,11 +1,16 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { AssistRequest } from './assist-prompt';
 import { MAX_ATTEMPTS, firstMessage, systemPrompt } from './assist-prompt';
+import {
+  AssistError,
+  FALLBACK_BETA,
+  MODEL,
+  SUBMIT_TOOL,
+  client,
+  describeFailure,
+} from './assist-client';
 import type { TrialPictures, TrialResult } from './trial-render';
 import { TRIAL_MOMENTS, TrialRenderer } from './trial-render';
-
-/** The model that writes the shaders. */
-const MODEL = 'claude-opus-5-5';
 
 /**
  * How hard Claude thinks. A shader has to compile and look right, which is
@@ -15,33 +20,6 @@ const EFFORT = 'high';
 
 /** Room for thinking and a long, fully commented shader in one reply. */
 const MAX_TOKENS = 64000;
-
-/**
- * If Claude declines a request, the API runs it again on another model
- * chosen for the reason it declined, inside the same call.
- */
-const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
-
-/** The tool Claude hands each version of the shader to PASS through. */
-const SUBMIT_TOOL: Anthropic.Beta.BetaTool = {
-  name: 'submit_effect',
-  description:
-    'Hand PASS a complete version of the shader. PASS compiles it at low and high quality and returns the compiler errors, or, if it compiles, two pictures of the effect drawn over the author’s inputs at its default control values.',
-  input_schema: {
-    type: 'object',
-    properties: {
-      source: {
-        type: 'string',
-        description: 'The whole shader file, from the header block to the end of main.',
-      },
-    },
-    required: ['source'],
-    additionalProperties: false,
-  },
-  strict: true,
-  // The shader streams in as it is written instead of arriving in one burst.
-  eager_input_streaming: true,
-};
 
 /** What a finished request gives back. */
 export interface AssistResult {
@@ -62,18 +40,6 @@ export interface AssistContext {
   /** Aborted when the author presses Stop. */
   readonly signal: AbortSignal;
 }
-
-/** A request that could not be finished, with a sentence to show the author. */
-export class AssistError extends Error {}
-
-// The dev server adds the real key on its way to the API (see
-// `vite.config.ts`), so the page holds only this placeholder. The SDK asks
-// for `dangerouslyAllowBrowser` because it cannot know that.
-const client = new Anthropic({
-  baseURL: `${location.origin}${__PASS_ASSIST_PATH__}`,
-  apiKey: 'added-by-the-dev-server',
-  dangerouslyAllowBrowser: true,
-});
 
 /**
  * Ask Claude for a shader and work with it until it is done: Claude writes a
@@ -264,24 +230,4 @@ function replyText(message: Anthropic.Beta.BetaMessage): string {
     .flatMap((block) => (block.type === 'text' ? [block.text.trim()] : []))
     .filter((text) => text !== '')
     .join(' ');
-}
-
-/** A sentence for the author about a request that failed. */
-function describeFailure(error: unknown): AssistError {
-  if (error instanceof Anthropic.APIUserAbortError) {
-    return new AssistError('Stopped.');
-  }
-  if (error instanceof Anthropic.AuthenticationError) {
-    return new AssistError('The API key in .env.local was not accepted.');
-  }
-  if (error instanceof Anthropic.RateLimitError) {
-    return new AssistError('The API is busy or the rate limit was reached. Try again shortly.');
-  }
-  if (error instanceof Anthropic.APIConnectionError) {
-    return new AssistError('Could not reach the API. Check the connection and the dev server.');
-  }
-  if (error instanceof Anthropic.APIError) {
-    return new AssistError(`The API returned an error: ${error.message}`);
-  }
-  return new AssistError(error instanceof Error ? error.message : 'Something went wrong.');
 }

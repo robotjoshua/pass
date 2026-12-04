@@ -40,6 +40,13 @@ export interface AssistPanelOptions {
     onStatus: (status: string) => void,
     signal: AbortSignal,
   ) => Promise<string>;
+  /**
+   * The name of the selected layer if it can be saved into the library: a
+   * layer that compiles and is not a library effect already. Null otherwise.
+   */
+  readonly savable: () => string | null;
+  /** Save the selected layer into the library. Resolves and rejects as `onWrite` does. */
+  readonly onSave: (onStatus: (status: string) => void, signal: AbortSignal) => Promise<string>;
 }
 
 export interface AssistPanel {
@@ -47,15 +54,20 @@ export interface AssistPanel {
   refresh(): void;
 }
 
+/** What the tab is busy with: writing a shader or saving one. */
+type Task = 'write' | 'save';
+
 /**
  * The Claude tab: a description, an optional reference picture, whether to
  * write a new effect or change the selected one, and a line that says what
- * Claude is doing. Only one request runs at a time.
+ * Claude is doing. Under them, a layer that is not in the library can be
+ * saved into it. Only one request runs at a time.
  */
 export function createAssistPanel(options: AssistPanelOptions): AssistPanel {
   let mode: AssistMode = 'new';
   let image: AssistRequest['image'] = null;
   let running: AbortController | null = null;
+  let task: Task | null = null;
 
   const field = el('textarea', {
     class: 'text-field assist__field',
@@ -114,6 +126,17 @@ export function createAssistPanel(options: AssistPanelOptions): AssistPanel {
   const status = el('p', { class: 'assist__status', attrs: { role: 'status' } });
   const note = el('p', { class: 'assist__note' });
 
+  const saveText = el('p', { class: 'assist__save-text' });
+  const save = el('button', { class: 'button', attrs: { type: 'button' } });
+  save.addEventListener('click', () => {
+    if (running) {
+      running.abort();
+    } else {
+      void run('save', (onStatus, signal) => options.onSave(onStatus, signal));
+    }
+  });
+  const saveRow = el('div', { class: 'assist__save' }, [saveText, save]);
+
   const modes = createSegmented<AssistMode>({
     label: 'What Claude writes',
     items: [
@@ -135,6 +158,7 @@ export function createAssistPanel(options: AssistPanelOptions): AssistPanel {
       el('div', { class: 'assist__actions' }, [attach, write]),
       status,
       note,
+      saveRow,
     ]),
   );
 
@@ -149,9 +173,10 @@ export function createAssistPanel(options: AssistPanelOptions): AssistPanel {
         : 'Describe the effect';
     imageRow.hidden = image === null;
     attach.hidden = image !== null;
-    write.textContent = running ? 'Stop' : 'Write';
+    write.textContent = task === 'write' ? 'Stop' : 'Write';
+    write.disabled = task === 'save';
     // The shortcut writes; it does not stop, so Stop has no tooltip.
-    if (running) {
+    if (task === 'write') {
       write.removeAttribute('data-tooltip');
       write.removeAttribute('data-shortcut');
     } else {
@@ -161,6 +186,14 @@ export function createAssistPanel(options: AssistPanelOptions): AssistPanel {
     field.disabled = running !== null;
     attach.disabled = running !== null;
     removeImage.disabled = running !== null;
+
+    const savable = options.savable();
+    saveRow.hidden = savable === null && task !== 'save';
+    if (savable !== null) {
+      saveText.textContent = `${savable} is not in the library.`;
+    }
+    save.textContent = task === 'save' ? 'Stop' : 'Save to library';
+    save.disabled = task === 'write';
   }
 
   /** Send the request, and show what happens until it ends. */
@@ -176,26 +209,43 @@ export function createAssistPanel(options: AssistPanelOptions): AssistPanel {
       return;
     }
 
+    const written = await run('write', (onStatus, signal) =>
+      options.onWrite({ description, image, mode }, onStatus, signal),
+    );
+    if (written) {
+      field.value = '';
+      image = null;
+      arrange();
+    }
+  }
+
+  /**
+   * Run one task, showing its progress on the status line and its outcome
+   * as the note. Resolves with whether it succeeded.
+   */
+  async function run(
+    next: Task,
+    work: (onStatus: (status: string) => void, signal: AbortSignal) => Promise<string>,
+  ): Promise<boolean> {
     running = new AbortController();
+    task = next;
     note.textContent = '';
+    status.textContent = '';
     arrange();
     try {
-      const done = await options.onWrite(
-        { description, image, mode },
-        (line) => {
-          status.textContent = `${line}…`;
-        },
-        running.signal,
-      );
+      const done = await work((line) => {
+        status.textContent = `${line}…`;
+      }, running.signal);
       // Claude's own words on what it made read as the result, not a status.
       status.textContent = '';
       note.textContent = done;
-      field.value = '';
-      image = null;
+      return true;
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : 'Something went wrong.';
+      return false;
     } finally {
       running = null;
+      task = null;
       arrange();
     }
   }

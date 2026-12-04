@@ -1,4 +1,5 @@
 import { defineConfig, loadEnv } from 'vite';
+import { libraryWriter } from './vite-library';
 
 export default defineConfig(({ command, mode }) => {
   // The key lives in `.env.local`, which git ignores. Only the dev server
@@ -13,12 +14,17 @@ export default defineConfig(({ command, mode }) => {
   // browser cannot post to a path it cannot know, because the browser will
   // not let it read PASS's pages.
   const claudePath = `/claude-${crypto.randomUUID()}`;
+  // Saving an effect writes files into the repository, so it is the dev
+  // server's job too, on a secret path of its own for the same reason.
+  const libraryPath = assist ? `/library-${crypto.randomUUID()}` : '';
 
   return {
     define: {
       __PASS_ASSIST__: JSON.stringify(assist),
       __PASS_ASSIST_PATH__: JSON.stringify(assist ? claudePath : ''),
+      __PASS_LIBRARY_PATH__: JSON.stringify(libraryPath),
     },
+    plugins: assist ? [libraryWriter(libraryPath)] : [],
     build: {
       target: 'es2022',
       sourcemap: true,
