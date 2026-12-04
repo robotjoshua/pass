@@ -561,6 +561,12 @@ export class Renderer {
     gl.deleteShader(gpu.vertexShader);
     gl.deleteShader(gpu.pointShader);
     gl.deleteVertexArray(gpu.triangle);
+    // Give the context itself back. A browser keeps only a handful of WebGL
+    // contexts and drops the oldest when a new one is made, so a renderer
+    // made for a short job, such as a trial, must not leave its context
+    // waiting for the garbage collector. The listeners are already gone, so
+    // nothing tries to restore it.
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
 
   private passFor(id: string): EffectPass {
