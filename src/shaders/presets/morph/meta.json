@@ -1,0 +1,8 @@
+{
+  "category": "Transition",
+  "presets": [
+    { "name": "Gentle", "values": {} },
+    { "name": "Molten", "values": { "uMorphStrength": 0.3 } },
+    { "name": "Late swap", "values": { "uMorphStrength": 0.2, "uMorphFade": 0.3 } }
+  ]
+}

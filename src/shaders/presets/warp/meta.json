@@ -1,0 +1,11 @@
+{
+  "category": "Transition",
+  "presets": [
+    { "name": "Sweep across", "values": {} },
+    { "name": "Rise", "values": { "uWarpDirection": [0, 1], "uWarpSoftness": 0.8 } },
+    {
+      "name": "Diagonal snap",
+      "values": { "uWarpDirection": [1, -1], "uWarpSoftness": 0.2, "uWarpZoom": 0.5 }
+    }
+  ]
+}

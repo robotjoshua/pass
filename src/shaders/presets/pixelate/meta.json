@@ -1,0 +1,11 @@
+{
+  "category": "Transition",
+  "presets": [
+    { "name": "Mosaic", "values": {} },
+    {
+      "name": "Eight-bit",
+      "values": { "uPixelateSquares": 8, "uPixelateSteps": 6, "uPixelateFade": 0.2 }
+    },
+    { "name": "Fine grid", "values": { "uPixelateSquares": 60, "uPixelateSteps": 0 } }
+  ]
+}
