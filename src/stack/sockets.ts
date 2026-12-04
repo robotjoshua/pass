@@ -19,7 +19,13 @@ export interface Sockets {
 export const SECOND_INPUT = 'uInputB';
 
 /** Samplers PASS declares itself. A shader cannot declare them again. */
-const BUILT_IN_SAMPLERS: readonly string[] = [MAIN_INPUT, SECOND_INPUT, 'uFeedback'];
+const BUILT_IN_SAMPLERS: readonly string[] = [
+  MAIN_INPUT,
+  SECOND_INPUT,
+  'uFeedback',
+  'uPyramid',
+  'uPyramidDown',
+];
 
 /** A sampler a shader declares for itself: `uniform sampler2D uMask; // @ui label="Mask"`. */
 const SAMPLER_LINE = /^\s*uniform\s+sampler2D\s+([A-Za-z_]\w*)\s*;\s*(?:\/\/(.*))?$/;

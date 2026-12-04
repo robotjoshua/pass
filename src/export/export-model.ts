@@ -37,6 +37,8 @@ export interface ExportLayer {
   readonly particles: number;
   /** Whether the layer keeps its last frame for `uFeedback`. */
   readonly feedback: boolean;
+  /** How many half-size levels a pyramid effect draws through, or 0. */
+  readonly pyramid: number;
   /** The sampler uniforms the shader reads its pictures through, in order. */
   readonly inputs: readonly string[];
   readonly uniforms: readonly ExportUniform[];
@@ -173,6 +175,7 @@ export function buildExportModel(stack: StackDocument, settings: ExportSettings)
         shader: assembled.get(layer.id)?.text ?? '',
         particles: particlesOf(layer) ?? 0,
         feedback: traits.keepsFeedback,
+        pyramid: traits.pyramidLevels,
         inputs: traits.inputNames,
         uniforms: (bindings[index] ?? []).map((binding, at) => ({
           name: binding.name,

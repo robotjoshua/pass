@@ -66,6 +66,25 @@ function createTarget(width, height) {
   return new THREE.WebGLRenderTarget(width, height, { depthBuffer: false });
 }
 
+/** The size of a pyramid level: the frame halved `level` times, never below one pixel. */
+function levelSize(size, level) {
+  return Math.max(1, Math.floor(size / 2 ** level));
+}
+
+/**
+ * The targets a pyramid effect draws through. `down[0]` is half the frame's
+ * size and each one after it is half the one before. `up` is the way back and
+ * has one fewer, because the smallest level is where it starts.
+ */
+function createPyramid(levels, width, height) {
+  const level = (_, index) =>
+    createTarget(levelSize(width, index + 1), levelSize(height, index + 1));
+  return {
+    down: Array.from({ length: levels }, level),
+    up: Array.from({ length: levels - 1 }, level),
+  };
+}
+
 /**
  * Runs a PASS stack on a three.js renderer.
  *
@@ -123,6 +142,10 @@ export class PassEffect {
     this.layers = STACK.layers.map((layer) => {
       const uniforms = {
         uFeedback: { value: null },
+        uPyramid: { value: null },
+        uPyramidDown: { value: null },
+        uStage: { value: 0 },
+        uLevel: { value: 0 },
         uResolution: { value: new THREE.Vector2() },
         uTime: { value: 0 },
         uMouse: { value: this.mouse },
@@ -173,6 +196,7 @@ export class PassEffect {
               next: createTarget(this.width, this.height),
             }
           : null,
+        pyramid: layer.pyramid > 0 ? createPyramid(layer.pyramid, this.width, this.height) : null,
       };
     });
 
@@ -204,6 +228,14 @@ export class PassEffect {
     this.height = height;
     for (const target of this.targets()) {
       target.setSize(width, height);
+    }
+    // A pyramid's levels are fractions of the frame, not the frame itself.
+    for (const layer of this.layers) {
+      for (const levels of layer.pyramid ? [layer.pyramid.down, layer.pyramid.up] : []) {
+        levels.forEach((level, index) => {
+          level.setSize(levelSize(width, index + 1), levelSize(height, index + 1));
+        });
+      }
     }
   }
 
@@ -284,6 +316,9 @@ export class PassEffect {
       ...this.layers.flatMap((layer) =>
         layer.feedback ? [layer.feedback.previous, layer.feedback.next] : [],
       ),
+      ...this.layers.flatMap((layer) =>
+        layer.pyramid ? [...layer.pyramid.down, ...layer.pyramid.up] : [],
+      ),
     ];
   }
 
@@ -312,7 +347,11 @@ export class PassEffect {
     return target.texture;
   }
 
-  /** Run one layer into `shared`, or into its own feedback target, and return the result. */
+  /**
+   * Run one layer into `shared`, or into its own feedback target, and return
+   * the result. A pyramid effect is first drawn down a chain of half-size
+   * targets and back up, and its shader is told which draw it is in.
+   */
   drawLayer(step, shared, time) {
     const layer = this.layers[step.layer];
     const target = layer.feedback ? layer.feedback.next : shared;
@@ -324,10 +363,41 @@ export class PassEffect {
     if (layer.feedback) {
       uniforms.uFeedback.value = layer.feedback.previous.texture;
     }
-    uniforms.uResolution.value.set(this.width, this.height);
     uniforms.uTime.value = time;
     uniforms.uProgress.value = this.progress;
     uniforms.uOutput.value = step.output;
+
+    if (layer.pyramid) {
+      const { down, up } = layer.pyramid;
+      /** Draw one level: `previous` is the draw before, `held` this level's way down. */
+      const drawLevel = (target, stage, level, previous, held) => {
+        uniforms.uPyramid.value = previous;
+        uniforms.uPyramidDown.value = held;
+        uniforms.uStage.value = stage;
+        uniforms.uLevel.value = level;
+        uniforms.uResolution.value.set(target.width, target.height);
+        this.draw(layer.material, target);
+      };
+      // Going down, each level reads the one before it, starting from the
+      // Image input.
+      let previous = this.pictures[step.inputs[layer.inputs.indexOf('uInput')]];
+      down.forEach((level, index) => {
+        drawLevel(level, 1, index + 1, previous, previous);
+        previous = level.texture;
+      });
+      // Coming back up, each level reads the smaller one beneath it together
+      // with what it held on the way down.
+      for (let index = up.length - 1; index >= 0; index -= 1) {
+        drawLevel(up[index], 2, index + 1, previous, down[index].texture);
+        previous = up[index].texture;
+      }
+      // The full-size draw below reads the last picture of the way up.
+      uniforms.uPyramid.value = previous;
+      uniforms.uPyramidDown.value = previous;
+    }
+    uniforms.uStage.value = 0;
+    uniforms.uLevel.value = 0;
+    uniforms.uResolution.value.set(this.width, this.height);
 
     if (layer.points) {
       // Particles start from black and add their light to it.

@@ -70,9 +70,10 @@ export function createPerfReadout(): PerfReadout {
         return;
       }
 
-      // Every draw fills the frame, so the pixels shaded each frame are the
-      // frame's pixels times the number of draws.
-      const megapixels = (cost.draws * width * height) / 1e6;
+      // The pixels shaded each frame: the frame's pixels times how many
+      // frames' worth the draws fill between them. Most draws fill the whole
+      // frame; the levels of a pyramid effect fill a fraction of it.
+      const megapixels = (cost.coverage * width * height) / 1e6;
       load.textContent = `${cost.draws} draws · ${megapixels.toFixed(1)} MP`;
       if (!cost.timed) {
         passes.textContent = 'This browser does not report GPU time.';

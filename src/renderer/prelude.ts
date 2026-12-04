@@ -6,6 +6,10 @@ export type BuiltinUniform =
   | 'uInput'
   | 'uInputB'
   | 'uFeedback'
+  | 'uPyramid'
+  | 'uPyramidDown'
+  | 'uStage'
+  | 'uLevel'
   | 'uResolution'
   | 'uTime'
   | 'uMouse'
@@ -62,7 +66,11 @@ precision highp float;
 uniform sampler2D uInput;       // the picture wired to the node's Image input
 uniform sampler2D uInputB;      // the picture wired to its B input, for transitions`;
   const frame = `
-uniform sampler2D uFeedback;    // this pass's own output from the last frame`;
+uniform sampler2D uFeedback;    // this pass's own output from the last frame
+uniform sampler2D uPyramid;     // pyramid effects: the picture from the draw before this one
+uniform sampler2D uPyramidDown; // pyramid effects: what this level held on the way down
+uniform int uStage;             // pyramid effects: 1 going down, 2 coming back up, 0 the full-size draw
+uniform int uLevel;             // pyramid effects: how many times the frame has been halved, from 0`;
   const common = `
 uniform vec2 uResolution;       // render target size in pixels
 uniform float uTime;            // seconds since the stack started

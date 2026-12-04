@@ -85,10 +85,16 @@ export interface FrameCost {
    */
   readonly milliseconds: number | null;
   /**
-   * How many times the frame is filled: once for each effect that runs, once
-   * more for each blend, and once to copy the result to the screen.
+   * How many draws the frame takes: one for each effect that runs, one more
+   * for each blend and for each level a pyramid effect goes down and comes
+   * back up, and one to copy the result to the screen.
    */
   readonly draws: number;
+  /**
+   * How many pixels those draws fill, in frames. A full-size draw counts as
+   * 1 and a pyramid level as a quarter, a sixteenth and so on.
+   */
+  readonly coverage: number;
   /** The layers the frame draws, in the order they run. */
   readonly passes: readonly PassCost[];
 }
@@ -320,8 +326,12 @@ export class Renderer {
     };
     const passes: PassCost[] = [];
     let draws = 1;
+    let coverage = 1;
     steps.forEach((step, index) => {
-      draws += step.blended ? 2 : 1;
+      const levels = step.pass.pyramidLevels;
+      // A pyramid of N levels is N draws down and N - 1 back up.
+      draws += (step.blended ? 2 : 1) + Math.max(0, levels * 2 - 1);
+      coverage += step.pass.coverage + (step.blended ? 1 : 0);
       const milliseconds = known(index);
       // A node with several outputs runs once for each one in use. Its steps
       // are added up, so every layer has one figure.
@@ -339,6 +349,7 @@ export class Renderer {
       timed: this.gpu.timer !== null,
       milliseconds: known(steps.length),
       draws,
+      coverage,
       passes,
     };
   }

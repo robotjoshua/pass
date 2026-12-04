@@ -121,6 +121,25 @@ function createPassPlayer(canvas, stack) {
     target.height = height;
   }
 
+  /** The size of a pyramid level: the frame halved `level` times, never below one pixel. */
+  function levelSize(size, level) {
+    return Math.max(1, Math.floor(size / 2 ** level));
+  }
+
+  /**
+   * The textures a pyramid effect draws through. `down[0]` is half the
+   * frame's size and each one after it is half the one before. `up` is the
+   * way back and has one fewer, because the smallest level is where it starts.
+   */
+  function createPyramid(levels, width, height) {
+    const level = (_, index) =>
+      createTarget(levelSize(width, index + 1), levelSize(height, index + 1));
+    return {
+      down: Array.from({ length: levels }, level),
+      up: Array.from({ length: levels - 1 }, level),
+    };
+  }
+
   /** GPU state for one media input. */
   function createSlot(width, height) {
     return {
@@ -175,12 +194,18 @@ function createPassPlayer(canvas, stack) {
           program,
           particles: layer.particles,
           inputs: layer.inputs.map(locate),
+          // Where the Image input is among them, which is where a pyramid starts.
+          mainInput: layer.inputs.indexOf('uInput'),
           uniforms: layer.uniforms.map((uniform) => ({
             key: uniform.key,
             type: uniform.type,
             location: locate(uniform.name),
           })),
           uFeedback: locate('uFeedback'),
+          uPyramid: locate('uPyramid'),
+          uPyramidDown: locate('uPyramidDown'),
+          uStage: locate('uStage'),
+          uLevel: locate('uLevel'),
           uResolution: locate('uResolution'),
           uTime: locate('uTime'),
           uMouse: locate('uMouse'),
@@ -192,6 +217,7 @@ function createPassPlayer(canvas, stack) {
           feedback: layer.feedback
             ? { previous: createTarget(width, height), next: createTarget(width, height) }
             : null,
+          pyramid: layer.pyramid > 0 ? createPyramid(layer.pyramid, width, height) : null,
         };
       }),
       slots: { a: createSlot(width, height), b: createSlot(width, height) },
@@ -285,13 +311,33 @@ function createPassPlayer(canvas, stack) {
     }
   }
 
-  /** Run one layer into `shared`, or into its own feedback texture, and return the result. */
+  /**
+   * Draw one level of a pyramid with the layer's program already in use.
+   * `previous` is the picture from the draw before, and `held` is what this
+   * level drew on the way down, which only the way up has.
+   */
+  function drawLevel(layer, target, stage, level, unit, previous, held) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+    gl.viewport(0, 0, target.width, target.height);
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, previous);
+    gl.activeTexture(gl.TEXTURE0 + unit + 1);
+    gl.bindTexture(gl.TEXTURE_2D, held);
+    gl.uniform2f(layer.uResolution, target.width, target.height);
+    gl.uniform1i(layer.uStage, stage);
+    gl.uniform1i(layer.uLevel, level);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  /**
+   * Run one layer into `shared`, or into its own feedback texture, and return
+   * the result. A pyramid effect is first drawn down a chain of half-size
+   * textures and back up, and its shader is told which draw it is in.
+   */
   function drawLayer(step, shared, seconds) {
     const layer = gpu.layers[step.layer];
     const target = layer.feedback ? layer.feedback.next : shared;
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
-    gl.viewport(0, 0, target.width, target.height);
     gl.useProgram(layer.program);
 
     // Each picture gets a texture unit of its own, and the sampler uniform is
@@ -307,14 +353,46 @@ function createPassPlayer(canvas, stack) {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, layer.feedback.previous.texture);
       gl.uniform1i(layer.uFeedback, unit);
+      unit += 1;
     }
 
-    gl.uniform2f(layer.uResolution, target.width, target.height);
     gl.uniform1f(layer.uTime, seconds);
     gl.uniform2f(layer.uMouse, mouseX, mouseY);
     gl.uniform1f(layer.uProgress, progress);
     gl.uniform1i(layer.uOutput, step.output);
     layer.uniforms.forEach(applyUniform);
+
+    if (layer.pyramid) {
+      const { down, up } = layer.pyramid;
+      // The two pyramid samplers take the next two texture units.
+      gl.uniform1i(layer.uPyramid, unit);
+      gl.uniform1i(layer.uPyramidDown, unit + 1);
+
+      // Going down, each level reads the one before it, starting from the
+      // Image input.
+      let previous = gpu.pictures[step.inputs[layer.mainInput]];
+      down.forEach((level, index) => {
+        drawLevel(layer, level, 1, index + 1, unit, previous, previous);
+        previous = level.texture;
+      });
+      // Coming back up, each level reads the smaller one beneath it together
+      // with what it held on the way down.
+      for (let index = up.length - 1; index >= 0; index -= 1) {
+        drawLevel(layer, up[index], 2, index + 1, unit, previous, down[index].texture);
+        previous = up[index].texture;
+      }
+      // The full-size draw below reads the last picture of the way up.
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, previous);
+      gl.activeTexture(gl.TEXTURE0 + unit + 1);
+      gl.bindTexture(gl.TEXTURE_2D, previous);
+    }
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+    gl.viewport(0, 0, target.width, target.height);
+    gl.uniform2f(layer.uResolution, target.width, target.height);
+    gl.uniform1i(layer.uStage, 0);
+    gl.uniform1i(layer.uLevel, 0);
 
     if (layer.particles === 0) {
       // One triangle that covers the frame, so the shader runs for every pixel.
@@ -416,6 +494,11 @@ function createPassPlayer(canvas, stack) {
         if (layer.feedback) {
           sizeTarget(layer.feedback.previous, width, height);
           sizeTarget(layer.feedback.next, width, height);
+        }
+        for (const levels of layer.pyramid ? [layer.pyramid.down, layer.pyramid.up] : []) {
+          levels.forEach((level, index) => {
+            sizeTarget(level, levelSize(width, index + 1), levelSize(height, index + 1));
+          });
         }
       }
     },

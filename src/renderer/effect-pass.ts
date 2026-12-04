@@ -1,3 +1,4 @@
+import { MAIN_INPUT } from '../stack/layer';
 import type { FrameInputs } from './frame-inputs';
 import type { BuiltinUniform, Quality } from './prelude';
 import { assembleSource } from './prelude';
@@ -54,6 +55,8 @@ interface EffectProgram {
    * place of each in this list is also the texture unit it is bound to.
    */
   readonly inputs: readonly InputSampler[];
+  /** Where the Image input is in `inputs`, or -1 if the pass does not take it. */
+  readonly mainInput: number;
   /**
    * How many points a particle effect draws, or null for an ordinary effect
    * that fills the frame with one triangle.
@@ -72,9 +75,26 @@ interface FeedbackPair {
 }
 
 /**
+ * The textures a pyramid effect draws through on its way to the full-size
+ * picture. `down[0]` is half the frame's size and each one after it is half
+ * the one before. `up` holds the way back: `up[0]` is half size again, and it
+ * has one texture fewer, because the smallest level is where the way up starts.
+ */
+interface Pyramid {
+  readonly down: RenderTarget[];
+  readonly up: RenderTarget[];
+}
+
+/** The size of a pyramid level: the frame halved `level` times, never below one pixel. */
+function levelSize(size: number, level: number): number {
+  return Math.max(1, Math.floor(size / 2 ** level));
+}
+
+/**
  * One layer of the stack on the GPU: its compiled program, the values of its
- * uniforms and, if the shader reads `uFeedback`, its own pair of textures for
- * remembering the last frame.
+ * uniforms and, if the shader asks for them, its own textures: a pair for
+ * remembering the last frame (`uFeedback`) and a chain of shrinking ones to
+ * draw through (`@pyramid`).
  */
 export class EffectPass {
   private effect: EffectProgram | null = null;
@@ -85,6 +105,7 @@ export class EffectPass {
   /** The same values, resolved against the current program for the render loop. */
   private boundUniforms: BoundUniform[] = [];
   private feedback: FeedbackPair | null = null;
+  private pyramid: Pyramid | null = null;
   private names: readonly string[] = [];
 
   constructor(private readonly gl: WebGL2RenderingContext) {}
@@ -109,6 +130,26 @@ export class EffectPass {
    */
   get keepsFeedback(): boolean {
     return this.feedback !== null;
+  }
+
+  /** How many half-size levels the pass draws through, or 0 for an ordinary effect. */
+  get pyramidLevels(): number {
+    return this.pyramid?.down.length ?? 0;
+  }
+
+  /**
+   * How much the pass fills each time it runs, in frames: 1 for the full-size
+   * draw, plus a quarter, a sixteenth and so on for each pyramid level, which
+   * is drawn once going down and, all but the smallest, once coming back up.
+   */
+  get coverage(): number {
+    let total = 1;
+    for (const targets of [this.pyramid?.down ?? [], this.pyramid?.up ?? []]) {
+      targets.forEach((_, index) => {
+        total += 0.25 ** (index + 1);
+      });
+    }
+    return total;
   }
 
   /**
@@ -144,6 +185,7 @@ export class EffectPass {
         name,
         location: gl.getUniformLocation(linked.program, name),
       })),
+      mainInput: names.indexOf(MAIN_INPUT),
       particleCount,
     };
     this.source = source;
@@ -164,6 +206,23 @@ export class EffectPass {
       this.feedback.next.dispose();
       this.feedback = null;
     }
+
+    // The same goes for a pyramid's textures, which follow the `@pyramid` tag.
+    if (traits.pyramidLevels !== this.pyramidLevels) {
+      this.releasePyramid();
+      if (traits.pyramidLevels > 0) {
+        const level = (index: number): RenderTarget =>
+          new RenderTarget(
+            gl,
+            levelSize(environment.width, index + 1),
+            levelSize(environment.height, index + 1),
+          );
+        this.pyramid = {
+          down: Array.from({ length: traits.pyramidLevels }, (_, index) => level(index)),
+          up: Array.from({ length: traits.pyramidLevels - 1 }, (_, index) => level(index)),
+        };
+      }
+    }
     return { ok: true, compiled, addedLines };
   }
 
@@ -174,6 +233,7 @@ export class EffectPass {
   rebuild(environment: PassEnvironment): void {
     this.effect = null;
     this.feedback = null;
+    this.pyramid = null;
     this.recompile(environment);
   }
 
@@ -212,6 +272,11 @@ export class EffectPass {
   resize(width: number, height: number): void {
     this.feedback?.previous.resize(width, height);
     this.feedback?.next.resize(width, height);
+    for (const targets of [this.pyramid?.down ?? [], this.pyramid?.up ?? []]) {
+      targets.forEach((target, index) => {
+        target.resize(levelSize(width, index + 1), levelSize(height, index + 1));
+      });
+    }
   }
 
   /**
@@ -220,6 +285,13 @@ export class EffectPass {
    * `output` says which of the node's outputs to draw. A feedback effect
    * draws into its own texture, which must survive until the next frame;
    * every other effect draws into `shared`.
+   *
+   * A pyramid effect is drawn several times before that. Going down, each
+   * level reads the one before it, starting from the Image input, into a
+   * texture half the size. Coming back up, each level reads the smaller one
+   * beneath it together with what it held on the way down. The full-size draw
+   * then reads the last of those. The shader is told which draw it is in
+   * through `uStage` and `uLevel`.
    */
   draw(
     shared: RenderTarget,
@@ -227,15 +299,13 @@ export class EffectPass {
     output: number,
     frame: FrameInputs,
   ): WebGLTexture {
-    const { gl, effect, feedback } = this;
+    const { gl, effect, feedback, pyramid } = this;
     if (!effect) {
       // The renderer leaves a pass with no program out of the frame.
       return shared.texture;
     }
     const target = feedback ? feedback.next : shared;
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
-    gl.viewport(0, 0, target.width, target.height);
     gl.useProgram(effect.program);
 
     // Each picture gets a texture unit of its own, counted from 0, and the
@@ -255,9 +325,9 @@ export class EffectPass {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, feedback.previous.texture);
       gl.uniform1i(effect.uniforms.uFeedback, unit);
+      unit += 1;
     }
 
-    gl.uniform2f(effect.uniforms.uResolution, target.width, target.height);
     gl.uniform1f(effect.uniforms.uTime, frame.time);
     gl.uniform2f(effect.uniforms.uMouse, frame.mouseX, frame.mouseY);
     gl.uniform1f(effect.uniforms.uProgress, frame.progress);
@@ -266,6 +336,44 @@ export class EffectPass {
     for (const uniform of this.boundUniforms) {
       applyUniform(gl, uniform);
     }
+
+    if (pyramid) {
+      // The two pyramid samplers take the next two texture units.
+      gl.uniform1i(effect.uniforms.uPyramid, unit);
+      gl.uniform1i(effect.uniforms.uPyramidDown, unit + 1);
+
+      // The way down starts from the Image input.
+      let previous = inputs[effect.mainInput];
+      for (let index = 0; index < pyramid.down.length && previous; index += 1) {
+        const level = pyramid.down[index];
+        if (level) {
+          this.drawLevel(level, 1, index + 1, unit, previous, previous);
+          previous = level.texture;
+        }
+      }
+      // The way up starts one above the smallest level, which is its source.
+      for (let index = pyramid.up.length - 1; index >= 0 && previous; index -= 1) {
+        const level = pyramid.up[index];
+        const held = pyramid.down[index];
+        if (level && held) {
+          this.drawLevel(level, 2, index + 1, unit, previous, held.texture);
+          previous = level.texture;
+        }
+      }
+      // The full-size draw below reads the last picture of the way up.
+      if (previous) {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, previous);
+        gl.activeTexture(gl.TEXTURE0 + unit + 1);
+        gl.bindTexture(gl.TEXTURE_2D, previous);
+      }
+    }
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+    gl.viewport(0, 0, target.width, target.height);
+    gl.uniform2f(effect.uniforms.uResolution, target.width, target.height);
+    gl.uniform1i(effect.uniforms.uStage, 0);
+    gl.uniform1i(effect.uniforms.uLevel, 0);
 
     if (effect.particleCount === null) {
       // One triangle that covers the frame, so the shader runs for every pixel.
@@ -299,6 +407,43 @@ export class EffectPass {
     this.feedback?.previous.dispose();
     this.feedback?.next.dispose();
     this.feedback = null;
+    this.releasePyramid();
+  }
+
+  /**
+   * Draw one level of a pyramid with the program already in use. `previous`
+   * is the picture from the draw before, and `held` is what this level drew
+   * on the way down, which only the way up has.
+   */
+  private drawLevel(
+    target: RenderTarget,
+    stage: number,
+    level: number,
+    unit: number,
+    previous: WebGLTexture,
+    held: WebGLTexture,
+  ): void {
+    const { gl, effect } = this;
+    if (!effect) {
+      return;
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+    gl.viewport(0, 0, target.width, target.height);
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, previous);
+    gl.activeTexture(gl.TEXTURE0 + unit + 1);
+    gl.bindTexture(gl.TEXTURE_2D, held);
+    gl.uniform2f(effect.uniforms.uResolution, target.width, target.height);
+    gl.uniform1i(effect.uniforms.uStage, stage);
+    gl.uniform1i(effect.uniforms.uLevel, level);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  private releasePyramid(): void {
+    for (const target of [...(this.pyramid?.down ?? []), ...(this.pyramid?.up ?? [])]) {
+      target.dispose();
+    }
+    this.pyramid = null;
   }
 
   /**
@@ -337,6 +482,10 @@ function lookUpBuiltins(
     gl.getUniformLocation(program, name);
   return {
     uFeedback: locate('uFeedback'),
+    uPyramid: locate('uPyramid'),
+    uPyramidDown: locate('uPyramidDown'),
+    uStage: locate('uStage'),
+    uLevel: locate('uLevel'),
     uResolution: locate('uResolution'),
     uTime: locate('uTime'),
     uMouse: locate('uMouse'),
