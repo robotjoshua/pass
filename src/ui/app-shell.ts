@@ -1,4 +1,4 @@
-import { PanelLeft, PanelRight, Workflow } from 'lucide';
+import { GalleryHorizontalEnd, PanelLeft, PanelRight, Workflow } from 'lucide';
 import { el, iconButton } from './dom';
 import type { FoldMemory } from './fold-button';
 import type { Layout, PreviewView, RightTab } from './layout-store';
@@ -19,6 +19,8 @@ export interface Shell {
   readonly previewBar: HTMLElement;
   /** The dock between the preview and that strip, which holds the graph view. */
   readonly graph: HTMLElement;
+  /** The timeline strip, between the graph view and the strip under the preview. */
+  readonly timeline: HTMLElement;
   /** The right side of the top bar, where global actions go. */
   readonly actions: HTMLElement;
   /** The right panel's tabs. */
@@ -42,6 +44,11 @@ export interface Shell {
   readonly toggleLeft: () => void;
   readonly toggleRight: () => void;
   readonly toggleGraph: () => void;
+  readonly toggleTimeline: () => void;
+  /** Whether the timeline strip is open. */
+  readonly timelineOpen: () => boolean;
+  /** Be told when the timeline strip opens or closes. */
+  readonly watchTimeline: (listener: (open: boolean) => void) => void;
 }
 
 /**
@@ -61,6 +68,8 @@ export function createShell(root: HTMLElement): Shell {
   const previewBar = el('footer', { class: 'preview__bar' });
   const graph = el('div', { class: 'graph-dock__body' });
   const graphDock = el('div', { class: 'graph-dock' }, [graph]);
+  const timeline = el('section', { class: 'timeline', attrs: { 'aria-label': 'Timeline' } });
+  const timelineListeners: ((open: boolean) => void)[] = [];
 
   const leftBody = el('div', { class: 'panel__body' });
   const leftPanel = el('aside', { class: 'panel panel--left', attrs: { 'aria-label': 'Stack' } });
@@ -100,6 +109,15 @@ export function createShell(root: HTMLElement): Shell {
     saveLayout(layout);
   };
 
+  const toggleTimeline = (): void => {
+    layout.timelineOpen = !layout.timelineOpen;
+    apply();
+    saveLayout(layout);
+    for (const listener of timelineListeners) {
+      listener(layout.timelineOpen);
+    }
+  };
+
   const leftToggle = iconButton({
     icon: PanelLeft,
     label: 'Toggle left panel',
@@ -118,7 +136,18 @@ export function createShell(root: HTMLElement): Shell {
     shortcut: 'N',
     onClick: toggleGraph,
   });
-  const actions = el('div', { class: 'top-bar__actions' }, [leftToggle, graphToggle, rightToggle]);
+  const timelineToggle = iconButton({
+    icon: GalleryHorizontalEnd,
+    label: 'Toggle timeline',
+    shortcut: 'T',
+    onClick: toggleTimeline,
+  });
+  const actions = el('div', { class: 'top-bar__actions' }, [
+    leftToggle,
+    graphToggle,
+    timelineToggle,
+    rightToggle,
+  ]);
 
   // Sections and the folds inside them share one list of what is shut.
   const folds: FoldMemory = {
@@ -141,7 +170,9 @@ export function createShell(root: HTMLElement): Shell {
     leftPanel.hidden = !layout.leftOpen;
     rightPanel.hidden = !layout.rightOpen;
     graphDock.hidden = !layout.graphOpen;
+    timeline.hidden = !layout.timelineOpen;
     graphToggle.setAttribute('aria-pressed', String(layout.graphOpen));
+    timelineToggle.setAttribute('aria-pressed', String(layout.timelineOpen));
     leftToggle.setAttribute('aria-pressed', String(layout.leftOpen));
     rightToggle.setAttribute('aria-pressed', String(layout.rightOpen));
   }
@@ -201,7 +232,7 @@ export function createShell(root: HTMLElement): Shell {
   root.replaceChildren(
     el('header', { class: 'top-bar' }, [el('span', { class: 'wordmark', text: 'PASS' }), actions]),
     leftPanel,
-    el('main', { class: 'preview' }, [stage, graphDock, previewBar]),
+    el('main', { class: 'preview' }, [stage, graphDock, timeline, previewBar]),
     rightPanel,
   );
   apply();
@@ -211,11 +242,17 @@ export function createShell(root: HTMLElement): Shell {
     stage,
     previewBar,
     graph,
+    timeline,
     actions,
     tabs,
     toggleLeft,
     toggleRight,
     toggleGraph,
+    toggleTimeline,
+    timelineOpen: () => layout.timelineOpen,
+    watchTimeline: (listener) => {
+      timelineListeners.push(listener);
+    },
     folds,
     overlay: layout.overlay,
     setOverlay: (overlay) => {

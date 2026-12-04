@@ -19,11 +19,14 @@ export interface ExportStatus {
   readonly size: string;
   /** Whether this browser can record video. */
   readonly canRecord: boolean;
+  /** The timeline's length in seconds while one plays, which a recording takes in full, or null. */
+  readonly timeline: number | null;
 }
 
 export interface RecordRequest {
+  /** How long to record, unless a timeline plays, which is recorded whole. */
   readonly seconds: number;
-  /** Whether the transition progress runs from 0 to 1 over the recording. */
+  /** Whether the transition progress runs from 0 to 1 over the recording, without a timeline. */
   readonly sweep: boolean;
   /** Aborting ends the recording early. */
   readonly signal: AbortSignal;
@@ -192,10 +195,13 @@ export function createExportDialog(options: ExportDialogOptions): ExportDialog {
   };
 
   const videoRow = (status: ExportStatus): HTMLElement => {
+    const { timeline } = status;
     const description = describe(
-      status.canRecord
-        ? `A recording of the preview, ${status.size}.`
-        : 'This browser cannot record video.',
+      !status.canRecord
+        ? 'This browser cannot record video.'
+        : timeline === null
+          ? `A recording of the preview, ${status.size}.`
+          : `The whole timeline, ${timeline.toFixed(1)} s, ${status.size}.`,
     );
     const elapsed = el('span', { class: 'export-row__elapsed' });
     const record = textButton('Record', () => {
@@ -206,7 +212,7 @@ export function createExportDialog(options: ExportDialogOptions): ExportDialog {
       const controller = new AbortController();
       recording = controller;
       record.textContent = 'Stop';
-      const total = seconds;
+      const total = timeline ?? seconds;
       const finish = (): void => {
         recording = null;
         record.textContent = 'Record';
@@ -256,9 +262,10 @@ export function createExportDialog(options: ExportDialogOptions): ExportDialog {
         },
       }),
     ]);
+    // A timeline sets its own length and runs its own transitions.
     return el('div', { class: 'export-video' }, [
       exportRow('WebM', description, [elapsed, record]),
-      ...(status.canRecord ? [settings] : []),
+      ...(status.canRecord && timeline === null ? [settings] : []),
     ]);
   };
 

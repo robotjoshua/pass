@@ -14,6 +14,8 @@ import { readShaderTraits } from '../renderer/shader-traits';
 import type { UniformType } from '../renderer/uniforms';
 import { parseShaderHeader } from '../shaders/shader-header';
 import type { Layer, StackDocument } from '../stack/layer';
+import type { Curve } from '../stack/timeline';
+import { curveOf, isPlayable, transitionLength } from '../stack/timeline';
 
 /** One control of an exported stack: a uniform and the value it starts at. */
 export interface ExportUniform {
@@ -81,6 +83,25 @@ export interface ExportStep {
   } | null;
 }
 
+/** How one shot of an exported timeline gives way to the next. */
+export interface ExportTransition {
+  /** The layer whose progress runs, as a place in the list of layers, or -1 if it draws nothing. */
+  readonly layer: number;
+  /** Seconds it takes, or 0 for a cut. */
+  readonly length: number;
+  /** The easing curve, as CSS `cubic-bezier` writes it. */
+  readonly curve: Curve;
+}
+
+/** A timeline as the export runtimes play it. */
+export interface ExportTimeline {
+  /** How long each shot holds the screen alone, in seconds, in order. */
+  readonly holds: readonly number[];
+  /** One fewer than the shots: transition N leads from shot N to shot N + 1. */
+  readonly transitions: readonly ExportTransition[];
+  readonly loop: boolean;
+}
+
 /**
  * A stack as an exporter needs it: every shader as text, and the frame
  * already planned, so the code that plays it only has to follow the list.
@@ -111,6 +132,8 @@ export interface ExportModel {
   readonly audio: AudioSettings;
   /** The controls that follow the sound. */
   readonly drives: readonly ExportDrive[];
+  /** The shots and transitions to play, or null for a stack whose transitions follow `progress`. */
+  readonly timeline: ExportTimeline | null;
 }
 
 export interface ExportSettings {
@@ -249,5 +272,29 @@ export function buildExportModel(stack: StackDocument, settings: ExportSettings)
     progress: settings.progress,
     audio: { sensitivity: settings.audio.sensitivity, smoothing: settings.audio.smoothing },
     drives,
+    timeline: exportTimeline(stack, used),
+  };
+}
+
+/**
+ * Write the stack's timeline for export, or null if it has too few shots to
+ * play. A transition takes as long as it does in the preview, whose layer is
+ * in the stack, even when the layer does not reach the output and so has
+ * no place in the exported list.
+ */
+function exportTimeline(stack: StackDocument, used: readonly Layer[]): ExportTimeline | null {
+  const { timeline } = stack;
+  if (!isPlayable(timeline)) {
+    return null;
+  }
+  const has = (id: string): boolean => stack.layers.some((layer) => layer.id === id);
+  return {
+    holds: timeline.shots.map((shot) => shot.hold),
+    transitions: timeline.transitions.map((transition) => ({
+      layer: used.findIndex((layer) => layer.id === transition.layerId),
+      length: transitionLength(transition, has),
+      curve: curveOf(transition),
+    })),
+    loop: timeline.loop,
   };
 }

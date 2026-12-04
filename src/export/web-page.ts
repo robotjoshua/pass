@@ -5,17 +5,21 @@ import {
   describeAudio,
   describeControls,
   describeLayers,
+  describeTimeline,
   fillTemplate,
 } from './export-text';
 import audioSource from './runtime-audio.js?raw';
 import pageTemplate from './runtime-page.js?raw';
 import playerSource from './runtime-player.js?raw';
+import timelineSource from './runtime-timeline.js?raw';
 
 /** A picture for each media input, as a URL, or null where the stack reads none. */
 export interface ExportMedia {
   readonly a: string | null;
   readonly b: string | null;
   readonly depth: string | null;
+  /** A picture for each of the timeline's shots, in order, or none without a timeline. */
+  readonly shots: readonly (string | null)[];
 }
 
 /**
@@ -35,11 +39,15 @@ export function exportWebPage(model: ExportModel, media: ExportMedia): ExportFil
     'Also: player.setProgress(0 to 1) for transitions, and',
     "player.setInput('a', 'b' or 'depth', element) for your own <img> or <video>.",
     ...describeAudio(model, 'player.setAudio(source)'),
+    ...describeTimeline(model, 'player'),
   ]);
   const script = fillTemplate(pageTemplate, {
     STACK: { literal: model },
     MEDIA: { literal: { a: media.a, b: media.b, depth: media.depth } },
+    SHOTS: { literal: media.shots },
     AUDIO: { code: audioSource },
+    // The timeline's code goes in only for a stack that has one.
+    TIMELINE: { code: model.timeline ? timelineSource : '' },
     PLAYER: { code: playerSource },
   })
     // Text that looks like a closing script tag would end the script early.

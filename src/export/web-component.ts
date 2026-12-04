@@ -5,6 +5,7 @@ import {
   describeAudio,
   describeControls,
   describeLayers,
+  describeTimeline,
   fillTemplate,
   printHexColor,
   printValue,
@@ -12,6 +13,7 @@ import {
 import audioSource from './runtime-audio.js?raw';
 import componentTemplate from './runtime-component.js?raw';
 import playerSource from './runtime-player.js?raw';
+import timelineSource from './runtime-timeline.js?raw';
 import type { ExportMedia } from './web-page';
 
 /** Attribute names the element or HTML itself already gives a meaning. */
@@ -94,12 +96,16 @@ export function exportWebComponent(model: ExportModel, media: ExportMedia): Expo
     'attribute in camel case after a u, so grain-amount is uGrainAmount, and',
     "element.setInput('a', 'b' or 'depth', element) takes an <img> or <video>.",
     ...describeAudio(model, 'element.setAudio(source)'),
+    ...describeTimeline(model, 'element'),
   ]);
   const script = fillTemplate(componentTemplate, {
     STACK: { literal: model },
     MEDIA: { literal: { a: media.a, b: media.b, depth: media.depth } },
+    SHOTS: { literal: media.shots },
     CONTROLS: { literal: controls },
     AUDIO: { code: audioSource },
+    // The timeline's code goes in only for a stack that has one.
+    TIMELINE: { code: model.timeline ? timelineSource : '' },
     PLAYER: { code: playerSource },
   });
   return { name: 'pass-effect.js', type: 'text/javascript', text: `${notes}\n${script}` };

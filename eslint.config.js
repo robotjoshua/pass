@@ -49,11 +49,13 @@ export default tseslint.config(
             // Filled in by the exporter.
             '__PASS_CONTROLS__',
             '__PASS_MEDIA__',
+            '__PASS_SHOTS__',
             '__PASS_STACK__',
-            // Defined in runtime-audio.js and runtime-player.js, which are
-            // inlined beside their users.
+            // Defined in runtime-audio.js, runtime-player.js and
+            // runtime-timeline.js, which are inlined beside their users.
             'createPassAudio',
             'createPassPlayer',
+            'createPassTimeline',
           ].map((name) => [name, 'readonly']),
         ),
       },
@@ -62,7 +64,7 @@ export default tseslint.config(
       ...tseslint.configs.disableTypeChecked.rules,
       '@typescript-eslint/no-unused-vars': [
         'error',
-        { varsIgnorePattern: '^createPass(Audio|Player)$', argsIgnorePattern: '^_' },
+        { varsIgnorePattern: '^createPass(Audio|Player|Timeline)$', argsIgnorePattern: '^_' },
       ],
       'no-redeclare': ['error', { builtinGlobals: false }],
     },

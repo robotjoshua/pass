@@ -19,6 +19,8 @@ export interface Layout {
   /** Whether the graph view is shown under the preview. */
   graphOpen: boolean;
   graphHeight: number;
+  /** Whether the timeline strip is shown under the preview. */
+  timelineOpen: boolean;
   /** Ids of the sections the user has folded away. */
   collapsed: string[];
 }
@@ -53,6 +55,7 @@ function defaultLayout(): Layout {
     libraryHeight: PANEL_LIMITS.library.initial,
     graphOpen: false,
     graphHeight: PANEL_LIMITS.graph.initial,
+    timelineOpen: false,
     collapsed: [],
   };
 }
@@ -79,6 +82,7 @@ export function loadLayout(): Layout {
     libraryHeight,
     graphOpen,
     graphHeight,
+    timelineOpen,
     collapsed,
   } = stored;
   if (typeof leftWidth === 'number') {
@@ -111,6 +115,9 @@ export function loadLayout(): Layout {
   }
   if (typeof graphHeight === 'number') {
     layout.graphHeight = clamp(graphHeight, PANEL_LIMITS.graph.min, PANEL_LIMITS.graph.max);
+  }
+  if (typeof timelineOpen === 'boolean') {
+    layout.timelineOpen = timelineOpen;
   }
   if (Array.isArray(collapsed)) {
     layout.collapsed = collapsed.filter((id): id is string => typeof id === 'string');

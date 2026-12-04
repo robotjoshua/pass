@@ -30,6 +30,8 @@ export interface ExportSource {
   /** How the preview measures its sound, which the export does the same way. */
   readonly audio: AudioSettings;
   readonly media: Readonly<Record<InputSlot, MediaInput | null>>;
+  /** The media of each of the timeline's shots, in order, or null where a shot has none. */
+  readonly shots: readonly (MediaInput | null)[];
   /**
    * Reads back the picture the renderer has for a slot. A 3D model is drawn
    * on the GPU and has no picture of its own, so this is where its still
@@ -76,12 +78,22 @@ export function exportCode(format: CodeFormat, source: ExportSource): ExportFile
       ? snapshotPixels(source.readInput(slot))
       : snapshotMedia(input);
   };
-  const b = model.reads.b ? snapshot('b') : null;
-  const needsA = model.reads.a || (model.reads.b && b === null);
+  // A timeline puts its shots into A and B, so then they carry no pictures
+  // of their own.
+  const timed = model.timeline !== null;
+  const b = model.reads.b && !timed ? snapshot('b') : null;
+  const needsA = !timed && (model.reads.a || (model.reads.b && b === null));
   const media: ExportMedia = {
     a: needsA ? snapshot('a') : null,
     b,
     depth: model.reads.depth ? snapshot('depth') : null,
+    shots: timed
+      ? source.shots.map((input) =>
+          input && input.kind !== 'model' && input.kind !== 'model-depth'
+            ? snapshotMedia(input)
+            : null,
+        )
+      : [],
   };
   return format === 'page' ? exportWebPage(model, media) : exportWebComponent(model, media);
 }

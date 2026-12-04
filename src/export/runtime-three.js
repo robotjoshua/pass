@@ -106,6 +106,8 @@ function createPyramid(levels, width, height) {
 
 // __PASS_AUDIO__
 
+// __PASS_TIMELINE__
+
 /**
  * Runs a PASS stack on a three.js renderer.
  *
@@ -116,6 +118,10 @@ function createPyramid(levels, width, height) {
  *
  * Pictures are numbered: 0 is black, 1 and 2 are inputs A and B, 3 is the
  * depth map, and 4 onward are the results of the steps, in the order they run.
+ *
+ * A stack with a timeline plays the textures given to `setShots` through
+ * inputs A and B in turn, and gives each transition layer its progress in
+ * turn (see createPassTimeline).
  */
 export class PassEffect {
   /**
@@ -131,6 +137,10 @@ export class PassEffect {
     this.linearInput = linearInput;
     /** The transition progress, 0-1. */
     this.progress = STACK.progress;
+    /** Plays the shots and the transitions between them, or null for a stack without. */
+    this.timeline = STACK.timeline ? createPassTimeline(STACK.timeline) : null;
+    /** The timeline's shots, in order, as textures. */
+    this.shots = [];
     /** The pointer position, 0-1 on both axes with the origin at the bottom left. */
     this.mouse = new THREE.Vector2(0.5, 0.5);
     // The time of the frame drawn last, or null before the first.
@@ -270,6 +280,31 @@ export class PassEffect {
     this.audio.connect(source);
   }
 
+  /** Give the timeline its shots: a texture for each, in order. */
+  setShots(textures) {
+    this.shots = [...textures];
+  }
+
+  /** Play the timeline. A finished one starts again from the beginning. */
+  play() {
+    this.timeline?.play();
+  }
+
+  /** Pause the timeline where it is. */
+  pause() {
+    this.timeline?.pause();
+  }
+
+  /** Go to a moment of the timeline, in seconds from its start. */
+  seek(seconds) {
+    this.timeline?.seek(seconds);
+  }
+
+  /** Choose whether the timeline starts again when it reaches its end. */
+  setLoop(loop) {
+    this.timeline?.setLoop(loop);
+  }
+
   /** Set the size of the frame in real pixels. Feedback effects start again. */
   setSize(width, height) {
     this.width = width;
@@ -291,7 +326,8 @@ export class PassEffect {
    * Draw one frame. `input` and `inputB` are the textures for inputs A and B,
    * `depth` is the depth map, `time` is the time in seconds the effects
    * animate by, and `target` is the render target to draw into, or null for
-   * the screen.
+   * the screen. With a timeline, the shots on show take the place of
+   * `input` and `inputB`, and its clock moves by the time that has passed.
    */
   render({ input = null, inputB = null, depth = null, time = 0, target = null } = {}) {
     const { renderer, pictures } = this;
@@ -313,6 +349,11 @@ export class PassEffect {
     const delta =
       this.shownTime === null ? 1 / 60 : Math.min(Math.max(time - this.shownTime, 0), 0.1);
     this.shownTime = time;
+    if (this.timeline) {
+      this.timeline.update(time);
+      input = this.shots[this.timeline.moment.a] ?? input;
+      inputB = this.shots[this.timeline.moment.b] ?? inputB;
+    }
     for (const { drive, uniform, base } of this.driven) {
       const moved = base + drive.amount * this.audio.values[drive.band] * (drive.max - drive.min);
       uniform.value = Math.min(drive.max, Math.max(drive.min, moved));
@@ -444,7 +485,14 @@ export class PassEffect {
     }
     uniforms.uTime.value = time;
     uniforms.uDelta.value = delta;
-    uniforms.uProgress.value = this.progress;
+    // With a timeline, the layer of the running transition has its eased
+    // progress and every other layer 0, where it shows its main input.
+    const { timeline } = this;
+    uniforms.uProgress.value = !timeline
+      ? this.progress
+      : step.layer === timeline.moment.layer
+        ? timeline.moment.progress
+        : 0;
     uniforms.uOutput.value = step.output;
 
     if (layer.pyramid) {
