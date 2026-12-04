@@ -146,3 +146,43 @@
 .timeline__spacer {
   flex: 1;
 }
+
+/* The selected layer's keys: small diamonds astride the track's lower edge,
+   placed by `translate`, which applies before their turn, not after. */
+.timeline__keys {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 0;
+}
+
+.timeline__key {
+  position: absolute;
+  top: calc(var(--size-step-dot) / -2);
+  left: calc(var(--size-step-dot) / -2);
+  width: var(--size-step-dot);
+  height: var(--size-step-dot);
+  padding: 0;
+  border: 1px solid var(--color-text-muted);
+  background: var(--color-panel);
+  rotate: 45deg;
+  cursor: ew-resize;
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+/* A larger target than the mark, so a key is easy to take hold of. */
+.timeline__key::before {
+  position: absolute;
+  inset: calc(-1 * var(--space-1));
+  content: '';
+}
+
+.timeline__key:hover {
+  border-color: var(--color-text);
+}
+
+.timeline__key.is-selected {
+  border-color: var(--color-text);
+  background: var(--color-text);
+}

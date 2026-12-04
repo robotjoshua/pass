@@ -1,5 +1,11 @@
 import type { Shot, ShotSource, Timeline, TimelineMoment } from '../stack/timeline';
-import { EMPTY_TIMELINE, isPlayable, sampleTimeline, timelineLength } from '../stack/timeline';
+import {
+  EMPTY_TIMELINE,
+  isPlayable,
+  sampleTimeline,
+  shotStarts,
+  timelineLength,
+} from '../stack/timeline';
 import { loadMediaFromFiles, loadMediaFromUrl } from './load-media';
 import type { MediaInput } from './media-input';
 
@@ -8,6 +14,49 @@ import type { MediaInput } from './media-input';
  * hidden comes back as one long frame, and the timeline would jump ahead.
  */
 const LONGEST_STEP = 0.1;
+
+/**
+ * How far a playing video may drift from the timeline before it is sent
+ * back to its moment, in seconds. A video plays by its own clock, and every
+ * seek costs a stutter while it finds the frame, so a small drift is left.
+ */
+const PLAYING_DRIFT = 0.25;
+
+/**
+ * How close a held video must be to its moment, in seconds: less than one
+ * frame of 30 frames a second, so a paused timeline shows the right frame.
+ */
+const HELD_DRIFT = 0.02;
+
+/**
+ * Keep a video at its moment in a shot. While it should play it plays by its
+ * own clock, which is smooth, and is sent back only if it drifts too far;
+ * while it is held it is paused and sent to the exact moment, which is what
+ * scrubbing and seeking the timeline show. The export runtimes do the same.
+ */
+function followVideo(video: HTMLVideoElement, seconds: number, playing: boolean): void {
+  const { duration } = video;
+  // A video shorter than its shot loops, as it does in an input.
+  const loops = Number.isFinite(duration) && duration > 0;
+  const moment = loops ? seconds % duration : seconds;
+  if (playing && video.paused) {
+    // A pause before playback begins rejects the promise, and the next
+    // frame asks again, so there is nothing to do with the refusal.
+    video.play().catch(() => undefined);
+  } else if (!playing && !video.paused) {
+    video.pause();
+  }
+  // A seek already under way is let finish; the next frame checks again.
+  if (video.seeking) {
+    return;
+  }
+  const apart = Math.abs(video.currentTime - moment);
+  // Near the loop point, 0.1 and the end are close, not a whole video apart.
+  const drift = loops ? Math.min(apart, duration - apart) : apart;
+  if (drift > (playing ? PLAYING_DRIFT : HELD_DRIFT)) {
+    video.currentTime = moment;
+  }
+}
 
 /** What has been loaded for one shot. */
 interface ShotMedia {
@@ -44,6 +93,8 @@ export class TimelinePlayer {
   private position = 0;
   /** The timeline's length in seconds, worked out when it changes. */
   private length = 0;
+  /** When each shot comes into view, in seconds, worked out when the timeline changes. */
+  private starts: readonly number[] = [0];
   /** What the timeline shows now. Written in place each frame. */
   readonly moment: TimelineMoment = { a: 0, b: 0, transition: -1, progress: 0 };
 
@@ -53,7 +104,7 @@ export class TimelinePlayer {
     private readonly onError: (message: string) => void,
   ) {}
 
-  /** Whether the timeline has two shots or more and so drives inputs A and B. */
+  /** Whether the timeline has a shot, and so drives inputs A and B and its keys. */
   get active(): boolean {
     return isPlayable(this.timeline);
   }
@@ -81,6 +132,7 @@ export class TimelinePlayer {
     this.timeline = timeline;
     this.has = has;
     this.length = timelineLength(timeline, has);
+    this.starts = shotStarts(timeline, has);
     for (const [id, media] of this.media) {
       const shot = timeline.shots.find((each) => each.id === id);
       if (!shot || sourceKey(shot.source) !== media.key) {
@@ -160,12 +212,36 @@ export class TimelinePlayer {
       }
     }
     this.sample();
+    const { a, b } = this.moment;
     // Text and vector art are drawn at the frame's size, and a sequence
-    // picks its frame by the time.
-    this.inputOf(this.moment.a)?.update?.(seconds, frameWidth, frameHeight);
-    if (this.moment.b !== this.moment.a) {
-      this.inputOf(this.moment.b)?.update?.(seconds, frameWidth, frameHeight);
+    // picks its frame by the shot's own time, so it follows the timeline.
+    this.inputOf(a)?.update?.(this.shotTime(a), frameWidth, frameHeight);
+    if (b !== a) {
+      this.inputOf(b)?.update?.(this.shotTime(b), frameWidth, frameHeight);
     }
+    // A video in a shot on show plays while the timeline does, from the
+    // moment its shot comes into view, and holds its frame while it is
+    // paused or scrubbed. One that is off screen is paused, to save decoding.
+    for (let index = 0; index < this.timeline.shots.length; index += 1) {
+      const input = this.inputOf(index);
+      if (input?.kind !== 'video' || !(input.element instanceof HTMLVideoElement)) {
+        continue;
+      }
+      if (index === a || index === b) {
+        const started = this.position >= (this.starts[index] ?? 0);
+        followVideo(input.element, this.shotTime(index), this.playing && started);
+      } else if (!input.element.paused) {
+        input.element.pause();
+      }
+    }
+  }
+
+  /**
+   * How far into a shot the timeline is, in seconds from when the shot came
+   * into view, and 0 before it has. A video or sequence in it is at this moment.
+   */
+  private shotTime(index: number): number {
+    return Math.max(0, this.position - (this.starts[index] ?? 0));
   }
 
   /** Release every shot's media. */

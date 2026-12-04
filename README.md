@@ -427,12 +427,22 @@ and easing. The easings are Linear, Ease in, Ease out, Ease in and out, and
 Custom curve, a cubic Bézier whose two handles are set by four scrubbers, as
 in CSS.
 
-The timeline plays only with two shots or more. Until then, and in every
-stack saved before it, PASS works exactly as it did, with the Progress slider
+The timeline plays once it has a shot; one shot is a clock for keys, and a
+second brings the first transition. Until then, and in every stack saved
+before it, PASS works exactly as it did, with the Progress slider
 under the preview; while it plays that slider is hidden, because the timeline
 sets progress. Shots are the timeline's own media
-([timeline-player.ts](src/media/timeline-player.ts)), so the input rows keep
-what they had and come back when the timeline stops playing. The clock moves
+([timeline-player.ts](src/media/timeline-player.ts)). While the timeline
+plays, rows A and B name the shot each one shows, as "Shot 2", and follow
+the playhead; their menus offer only the fit, because the strip is where
+shots change. The media each row held is kept, and comes back when the
+timeline stops playing. A video or an image sequence in a shot plays from its
+start when its shot comes into view, at the start of the transition that
+brings it in, and loops if the shot outlasts it. It follows the timeline:
+it pauses when the timeline pauses, and scrubbing or seeking shows its frame
+for that moment. While it plays, a video runs by its own clock, which is
+smooth, and is sent back only if it drifts more than a quarter of a second.
+The timeline's clock moves
 by the frame's time while playing and is separate from the time effects
 animate by, so pausing the timeline does not stop a noise from drifting.
 
@@ -441,6 +451,26 @@ from (0, 0) to (1, 1) whose x is time and y is progress. PASS finds the
 point on the curve whose x is the time asked for by Newton's method, falling
 back to halving the range, then reads its y
 ([timeline.ts](src/stack/timeline.ts)).
+
+#### Keys
+
+The timeline also moves sliders. The Keys group at the foot of the Controls
+tab animates one: "Animate a control" picks a slider and sets its first key,
+its value at the playhead. From then on, moving that slider sets a key at the
+playhead, to the nearest twentieth of a second, and between keys the value
+eases along the earlier key's curve, as a CSS keyframe's timing function
+does. Before the first key a slider holds the first key's value, and after
+the last the last's. Each row of the group shows how many keys a slider has,
+a button that sets one at the playhead, and one that stops animating it,
+which takes its keys away and gives it back the value set in the stack.
+
+The selected layer's keys sit as small diamonds on the track's lower edge.
+Press one to set its time, value and easing in the row beneath, or remove
+it, and drag it to move it in time. Keys are floats only, as sound drives
+are, and a slider that has both follows its keys and the sound moves it
+around them. A key sits at a time on the timeline, not on a shot, so
+changing a hold does not move it. The scratch is not on the timeline and has
+no keys.
 
 ### What PASS adds to a shader
 
@@ -668,7 +698,8 @@ Until then the controls stay where they were set, so the export shows the
 stack at rest. The sound itself is not written into the file.
 
 A stack with a timeline plays it in every export, from the start, with the
-same holds, transitions and easing, and loops if the timeline does. The page
+same holds, transitions, keys and easing, and loops if the timeline does. A
+control with keys follows them, and `set()` leaves it to them. The page
 and the element carry each shot as a PNG inside the file; the three.js class
 is given a texture for each shot. Each can be steered:
 
@@ -680,8 +711,10 @@ effect.setShots([first, second, third]); // three.js, then render() as before
 
 The element also has `currentTime` and `duration`, and the page's player and
 the three.js class `time`, `duration` and `setLoop(loop)`. A video shot
-travels as the frame the preview showed when you exported. WebM records the
-whole timeline from its start, however long it is.
+travels as the frame the preview showed when you exported. Give a shot a
+video again with `player.setShot(index, video)` (or `setShots` with a
+`THREE.VideoTexture`) and it follows the timeline as it does in PASS. WebM
+records the whole timeline from its start, however long it is.
 
 A 3D model travels as a still: the page and the element carry the frame the
 preview is showing when you export, at the preview's size, and it stands
@@ -704,8 +737,8 @@ and pass that as `input`, and its depth as `depth`.
 - **The timeline is timed the same way.** The timing and the easing live
   twice, in [timeline.ts](src/stack/timeline.ts) for the preview and in
   [runtime-timeline.js](src/export/runtime-timeline.js) for the exports,
-  with the same steps and constants, and give the same shots and the same
-  progress for every moment, to the last digit. The runtime is written into
+  with the same steps and constants, and give the same shots, the same
+  progress and the same keyed values for every moment, to the last digit. The runtime is written into
   an export only when the stack has a timeline.
 - **Sound is measured the same way.** The measuring lives twice, in
   [audio-bands.ts](src/media/audio-bands.ts) for the preview and in

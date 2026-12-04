@@ -8,8 +8,9 @@ import { createSection } from '../ui/section';
 import { createChoice } from './choice';
 import { createColorSwatch } from './color-swatch';
 import { createDriveList } from './drive-list';
+import { createKeyList } from './key-list';
 import { createPresetMenu } from './preset-menu';
-import { createSlider } from './slider';
+import { createSlider, showSliderValue } from './slider';
 import { createStepper } from './stepper';
 import { createToggle } from './toggle';
 import type { FloatSpec, UniformSpec } from './uniform-spec';
@@ -28,7 +29,10 @@ export interface ControlsPanel {
     bindings: readonly UniformBinding[],
     presets: readonly Preset[],
     drives: ReadonlyMap<string, Drive>,
+    keys: KeysView | null,
   ): void;
+  /** Show on each animated slider its value at the playhead. */
+  showKeyValues(values: ReadonlyMap<string, number>): void;
   /**
    * Mark, on each slider that follows the sound, where the sound has pushed
    * it. Called once a frame while there is something to show.
@@ -40,6 +44,14 @@ export interface ControlsPanel {
 
 type ChangeHandler = (spec: UniformSpec, binding: UniformBinding) => void;
 
+/** The timeline's keys on a layer's sliders, for the Keys group. */
+export interface KeysView {
+  /** How many keys each animated slider has, by uniform name. */
+  readonly counts: ReadonlyMap<string, number>;
+  /** Whether a timeline plays, which is what keys need. */
+  readonly playable: boolean;
+}
+
 export interface ControlsPanelOptions {
   /** A control was moved. */
   readonly onChange: ChangeHandler;
@@ -47,6 +59,10 @@ export interface ControlsPanelOptions {
   readonly onPreset: (values: ReadonlyMap<string, UniformBinding>) => void;
   /** A control was set to follow the sound, or with null to stop. */
   readonly onDrive: (name: string, drive: Drive | null) => void;
+  /** Set a key at the playhead for a slider, to its value there, which starts animating it. */
+  readonly onSetKey: (name: string) => void;
+  /** Stop animating a slider. */
+  readonly onStopAnimating: (name: string) => void;
 }
 
 /**
@@ -61,6 +77,7 @@ export function createControlsPanel(
   // controls are rebuilt after an edit.
   const collapsed = new Set<string>();
   let audioCollapsed = false;
+  let keysCollapsed = false;
   let shown = '';
   /** Which controls follow which band, as last drawn. The amounts are left out. */
   let shownDrives = '';
@@ -72,6 +89,10 @@ export function createControlsPanel(
   let drivable: readonly FloatSpec[] = [];
   let drives: ReadonlyMap<string, Drive> = new Map();
   let driveList: HTMLElement | null = null;
+  let keys: KeysView | null = null;
+  /** Which sliders have how many keys, and whether they play, as last drawn. */
+  let shownKeys = '';
+  let keyList: HTMLElement | null = null;
   /** The mark last written on each driven slider, so an unchanged one is left alone. */
   const marks = new Map<string, string>();
 
@@ -88,10 +109,27 @@ export function createControlsPanel(
     }
   };
 
+  /** Build the rows of the Keys group again. */
+  const showKeys = (): void => {
+    if (keys) {
+      keyList?.replaceChildren(
+        ...createKeyList({
+          controls: drivable,
+          keys: keys.counts,
+          playable: keys.playable,
+          onSetKey: options.onSetKey,
+          onStopAnimating: options.onStopAnimating,
+        }),
+      );
+    }
+  };
+
   return {
     clear: () => {
       shown = '';
       shownDrives = '';
+      shownKeys = '';
+      keys = null;
       drives = new Map();
       container.replaceChildren(emptyState('Add an effect to the stack.'));
     },
@@ -112,10 +150,20 @@ export function createControlsPanel(
         }
       }
     },
-    render: (layerId, specs, bindings, presets, nextDrives) => {
+    showKeyValues: (values) => {
+      for (const [name, value] of values) {
+        const slider = sliders.get(name);
+        if (slider) {
+          showSliderValue(slider, value);
+        }
+      }
+    },
+    render: (layerId, specs, bindings, presets, nextDrives, nextKeys) => {
       // The amounts are always taken, since the marks are drawn from them.
       drives = nextDrives;
+      keys = nextKeys;
       const structure = JSON.stringify([...nextDrives].map(([name, drive]) => [name, drive.band]));
+      const keyStructure = JSON.stringify(nextKeys && [[...nextKeys.counts], nextKeys.playable]);
       const visible = specs.filter((spec) => !spec.hidden);
       const next = layerId + JSON.stringify(visible);
       if (next === shown) {
@@ -125,13 +173,19 @@ export function createControlsPanel(
           shownDrives = structure;
           showDrives();
         }
+        if (keyStructure !== shownKeys) {
+          shownKeys = keyStructure;
+          showKeys();
+        }
         return;
       }
       shown = next;
       shownDrives = structure;
+      shownKeys = keyStructure;
       marks.clear();
       sliders = new Map();
       driveList = null;
+      keyList = null;
 
       if (visible.length === 0) {
         container.replaceChildren(emptyState('This effect has no controls.'));
@@ -179,6 +233,22 @@ export function createControlsPanel(
       driveList = audio?.body ?? null;
       showDrives();
 
+      // The timeline moves sliders too. The scratch is not on the timeline,
+      // so it has no Keys group.
+      const keyGroup =
+        drivable.length > 0 && keys
+          ? createSection({
+              title: 'Keys',
+              collapsed: keysCollapsed,
+              onToggle: (isCollapsed) => {
+                keysCollapsed = isCollapsed;
+              },
+            })
+          : null;
+      keyGroup?.body.classList.add('controls__group');
+      keyList = keyGroup?.body ?? null;
+      showKeys();
+
       container.replaceChildren(
         el('div', { class: 'controls' }, [
           el('div', { class: 'controls__group' }, [presetMenu.element]),
@@ -202,6 +272,7 @@ export function createControlsPanel(
             return section.element;
           }),
           ...(audio ? [audio.element] : []),
+          ...(keyGroup ? [keyGroup.element] : []),
         ]),
       );
     },

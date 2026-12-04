@@ -43,19 +43,45 @@ export const EASINGS: readonly {
   { id: 'custom', label: 'Custom curve', curve: [0.25, 0.1, 0.25, 1] },
 ];
 
+/** Something eased along a curve: a transition, or the stretch from one key to the next. */
+export interface Eased {
+  readonly easing: EasingName;
+  /** The curve a `custom` easing follows. The named ones keep their own. */
+  readonly curve: Curve;
+}
+
 /**
  * How one shot gives way to the next: the transition layer that blends them,
  * over how long and along which curve. A transition with no layer is a cut,
  * which takes no time.
  */
-export interface Transition {
+export interface Transition extends Eased {
   /** The layer whose `uProgress` runs from 0 to 1, or null for a cut. */
   readonly layerId: string | null;
   /** Seconds the transition takes. */
   readonly duration: number;
-  readonly easing: EasingName;
-  /** The curve a `custom` easing follows. The named ones keep their own. */
-  readonly curve: Curve;
+}
+
+/**
+ * A slider's value at one moment of the timeline. The easing is the way to
+ * the next key, as a CSS keyframe's timing function is.
+ */
+export interface Key extends Eased {
+  /** Seconds from the start of the timeline. */
+  readonly time: number;
+  readonly value: number;
+}
+
+/**
+ * The keys of one slider of one layer. They are in order of time, no two at
+ * the same time, and there is always at least one: a track that loses its
+ * last key is removed.
+ */
+export interface Track {
+  readonly layerId: string;
+  /** The uniform the slider sets. */
+  readonly uniform: string;
+  readonly keys: readonly Key[];
 }
 
 /**
@@ -64,13 +90,13 @@ export interface Transition {
  * progress from 0 to 1, and at 1 shot N + 1 becomes A and the next shot
  * comes into B, which a transition at progress 0 does not show.
  *
- * Keyframes on controls are meant to join this as tracks sampled by the same
- * clock and eased by the same curves.
+ * Tracks of keys move sliders by the same clock, eased by the same curves.
  */
 export interface Timeline {
   readonly shots: readonly Shot[];
   /** One fewer than the shots: transition N leads from shot N to shot N + 1. */
   readonly transitions: readonly Transition[];
+  readonly tracks: readonly Track[];
   /** Whether playback starts again from the beginning when it reaches the end. */
   readonly loop: boolean;
 }
@@ -87,25 +113,33 @@ export interface TimelineMoment {
   progress: number;
 }
 
-export const EMPTY_TIMELINE: Timeline = { shots: [], transitions: [], loop: true };
+export const EMPTY_TIMELINE: Timeline = { shots: [], transitions: [], tracks: [], loop: true };
 
 /** Limits, steps and starting values of a shot's hold and a transition's duration, in seconds. */
 export const HOLD = { min: 0.1, max: 60, step: 0.1, initial: 2 } as const;
 export const DURATION = { min: 0.1, max: 10, step: 0.05, initial: 1 } as const;
+/** Where a key may sit, and the step its time moves by, in seconds. */
+export const KEY_TIME = { min: 0, max: 3600, step: 0.05 } as const;
+
+/** How a new key eases toward the next one. */
+export const KEY_EASING: Eased = { easing: 'ease-in-out', curve: [0.42, 0, 0.58, 1] };
 
 /** Where a custom curve's handles may go: x is time and must stay in 0–1, y may overshoot. */
 export const CURVE_LIMITS = { x: { min: 0, max: 1 }, y: { min: -1, max: 2 } } as const;
 
-/** Whether a timeline has enough shots to play, which is when it takes over inputs A and B. */
+/**
+ * Whether a timeline has a shot to play, which is when it takes over inputs
+ * A and B and its keys move their sliders. One shot is a clock for keys.
+ */
 export function isPlayable(timeline: Timeline): boolean {
-  return timeline.shots.length >= 2;
+  return timeline.shots.length >= 1;
 }
 
-/** The curve a transition follows. */
-export function curveOf(transition: Transition): Curve {
-  return transition.easing === 'custom'
-    ? transition.curve
-    : (EASINGS.find((easing) => easing.id === transition.easing)?.curve ?? LINEAR);
+/** The curve a transition or a key follows. */
+export function curveOf(eased: Eased): Curve {
+  return eased.easing === 'custom'
+    ? eased.curve
+    : (EASINGS.find((easing) => easing.id === eased.easing)?.curve ?? LINEAR);
 }
 
 /**
@@ -127,6 +161,26 @@ export function timelineLength(timeline: Timeline, has: (layerId: string) => boo
     length += shot.hold + (transition ? transitionLength(transition, has) : 0);
   });
   return length;
+}
+
+/**
+ * When each shot comes into view, in seconds from the timeline's start: the
+ * start of the transition that brings it in, or 0 for the first shot. A
+ * video or a sequence in a shot plays from its own start at that moment. The
+ * export runtimes add the times up in the same order. A timeline with no
+ * shots gives [0].
+ */
+export function shotStarts(timeline: Timeline, has: (layerId: string) => boolean): number[] {
+  const starts = [0];
+  let time = 0;
+  for (let index = 0; index < timeline.shots.length - 1; index += 1) {
+    time += timeline.shots[index]?.hold ?? 0;
+    // The next shot comes into view as the transition after this hold begins.
+    starts.push(time);
+    const transition = timeline.transitions[index];
+    time += transition ? transitionLength(transition, has) : 0;
+  }
+  return starts;
 }
 
 /** How many times Newton's method refines a guess before bisection takes over. */
@@ -217,6 +271,115 @@ export function sampleTimeline(
   // Past the end: the last shot, alone.
   moment.a = last;
   moment.b = last;
+}
+
+/**
+ * A slider's value `seconds` from the start of the timeline: the first key's
+ * before it, the last key's after it, and between two keys the way from one
+ * to the other, eased by the earlier key's curve. The export runtimes do
+ * exactly the same.
+ */
+export function sampleKeys(keys: readonly Key[], seconds: number): number {
+  let previous: Key | undefined;
+  for (const key of keys) {
+    if (seconds < key.time) {
+      if (!previous) {
+        return key.value;
+      }
+      const share = (seconds - previous.time) / (key.time - previous.time);
+      return previous.value + (key.value - previous.value) * ease(curveOf(previous), share);
+    }
+    previous = key;
+  }
+  return previous?.value ?? 0;
+}
+
+/** The track of one slider of one layer, if it has keys. */
+export function trackOf(timeline: Timeline, layerId: string, uniform: string): Track | undefined {
+  return timeline.tracks.find((track) => track.layerId === layerId && track.uniform === uniform);
+}
+
+/** Put a key in a list, in order of time, in place of one at the same time. */
+function placeKey(keys: readonly Key[], key: Key): Key[] {
+  return [...keys.filter((each) => each.time !== key.time), key].sort((a, b) => a.time - b.time);
+}
+
+/** Replace one slider's keys, adding its track or, with none left, removing it. */
+function withKeys(
+  timeline: Timeline,
+  layerId: string,
+  uniform: string,
+  keys: readonly Key[],
+): Timeline {
+  const isThis = (track: Track): boolean => track.layerId === layerId && track.uniform === uniform;
+  const next: Track = { layerId, uniform, keys };
+  let tracks: Track[];
+  if (keys.length === 0) {
+    tracks = timeline.tracks.filter((track) => !isThis(track));
+  } else if (timeline.tracks.some(isThis)) {
+    // A track keeps its place, so the saved file changes only where it did.
+    tracks = timeline.tracks.map((track) => (isThis(track) ? next : track));
+  } else {
+    tracks = [...timeline.tracks, next];
+  }
+  return { ...timeline, tracks };
+}
+
+/**
+ * Set a slider's value at a moment. A key already there takes the value and
+ * keeps its easing; otherwise a new key is made.
+ */
+export function setKey(
+  timeline: Timeline,
+  layerId: string,
+  uniform: string,
+  time: number,
+  value: number,
+): Timeline {
+  const keys = trackOf(timeline, layerId, uniform)?.keys ?? [];
+  const there = keys.find((key) => key.time === time) ?? KEY_EASING;
+  return withKeys(timeline, layerId, uniform, placeKey(keys, { ...there, time, value }));
+}
+
+/**
+ * Change one key's time, value or easing. A key moved onto the time of
+ * another replaces it.
+ */
+export function changeKey(
+  timeline: Timeline,
+  layerId: string,
+  uniform: string,
+  index: number,
+  change: Partial<Key>,
+): Timeline {
+  const keys = trackOf(timeline, layerId, uniform)?.keys ?? [];
+  const key = keys[index];
+  if (!key) {
+    return timeline;
+  }
+  const rest = keys.filter((_, at) => at !== index);
+  return withKeys(timeline, layerId, uniform, placeKey(rest, { ...key, ...change }));
+}
+
+/** Take one key out. The last key takes its track with it. */
+export function removeKey(
+  timeline: Timeline,
+  layerId: string,
+  uniform: string,
+  index: number,
+): Timeline {
+  const keys = trackOf(timeline, layerId, uniform)?.keys ?? [];
+  return withKeys(
+    timeline,
+    layerId,
+    uniform,
+    keys.filter((_, at) => at !== index),
+  );
+}
+
+/** Stop animating a slider: its track and all its keys go. */
+export function removeTrack(timeline: Timeline, layerId: string, uniform: string): Timeline {
+  return withKeys(timeline, layerId, uniform, []);
 }
 
 /**

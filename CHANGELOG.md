@@ -192,8 +192,8 @@ All notable changes to PASS are recorded here. The format follows
   While one runs, its layer's progress goes from 0 to 1 along the curve and
   every other layer stays at 0. A strip under the preview (`T`) has Play
   (`K`), Loop, the time and a track to scrub, with a block for each shot and
-  transition to edit. With fewer than two shots PASS works as before, with
-  the Progress slider.
+  transition to edit. With no shots PASS works as before, with the Progress
+  slider.
 - The timeline is saved with the stack. Sample shots are saved by address
   and must be PASS's own samples; a shot from a file keeps its name and asks
   for the file again. Stacks saved before the timeline open with none.
@@ -202,6 +202,24 @@ All notable changes to PASS are recorded here. The format follows
   file, and the three.js class takes a texture for each with `setShots`. All
   three have `play()`, `pause()` and `seek(seconds)`. WebM records the whole
   timeline.
+- Keys on controls (stage 30). The Keys group in the Controls tab animates a
+  slider on the timeline: each key is a value at a time, eased toward the
+  next along a curve of its own, and moving an animated slider sets a key at
+  the playhead. The selected layer's keys show as diamonds on the strip's
+  track, to select, edit, drag in time or remove. A slider can follow its
+  keys and the sound at once. Keys are saved with the stack, renamed with
+  its layers, copied with a duplicated layer and dropped with a removed one,
+  and every export plays them, number for number as in PASS.
+- The timeline plays from its first shot, so one shot is enough to animate
+  controls over its hold.
+- While the timeline plays, input rows A and B name the shot each one shows,
+  as "Shot 2", following the playhead, and their menus offer only the fit.
+  The media each row held comes back when the timeline stops.
+- A video or image sequence in a shot follows the timeline. It plays from its
+  start as its shot comes into view, loops if the shot outlasts it, pauses
+  with the timeline and shows the right frame while scrubbing or seeking.
+  Videos off screen are paused. In every export, a video given as a shot
+  with `setShot` or as a `THREE.VideoTexture` does the same.
 
 ### Changed
 

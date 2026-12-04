@@ -219,6 +219,11 @@ of source, add a file in `media/` that returns one, and keep to these rules:
 - **`update(seconds, frameWidth, frameHeight)` is the only clock.** The render
   loop calls it before each frame. A source picks its frame from `seconds` and
   never runs a timer of its own, so everything stays in step with `uTime`.
+  A source in a timeline shot is given the shot's own time instead, from
+  when the shot came into view. A video has a clock of its own that cannot
+  be handed a time, so the timeline player keeps it in step: playing while
+  the timeline plays, sent back when it drifts, and paused on the exact
+  frame while the timeline is held. `runtime-timeline.js` does the same.
 - **`dynamic` is for sources that change on their own**, a video or a camera.
   Those upload every frame and need no revision.
 - **Draw at the frame's size when the source has no size of its own.** Text

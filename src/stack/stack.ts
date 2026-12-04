@@ -386,6 +386,11 @@ export function createStack(): Stack {
           ...transition,
           layerId: renamed.get(transition.layerId ?? '') ?? null,
         })),
+        // A track whose layer is not in the document is dropped.
+        tracks: document.timeline.tracks.flatMap((track) => {
+          const layerId = renamed.get(track.layerId);
+          return layerId ? [{ ...track, layerId }] : [];
+        }),
       };
       // A freshly opened stack shows its first layer.
       selectedId = layers[0]?.id ?? null;
@@ -439,6 +444,18 @@ export function createStack(): Stack {
         const copy = insert(layers.indexOf(original) + 1, { ...original, position: null });
         wireAfter(copy, original);
         settleDepth(copy);
+        // The copy moves as the original does, keys and all.
+        const tracks = timeline.tracks.filter((track) => track.layerId === id);
+        if (tracks.length > 0) {
+          timeline = {
+            ...timeline,
+            tracks: [
+              ...timeline.tracks,
+              ...tracks.map((track) => ({ ...track, layerId: copy.id })),
+            ],
+          };
+          emit({ kind: 'timeline' });
+        }
         selectedId = copy.id;
         settle();
       }
@@ -451,13 +468,17 @@ export function createStack(): Stack {
       }
       unwire(layer);
       layers.splice(index, 1);
-      // A transition the layer played becomes a cut.
-      if (timeline.transitions.some((transition) => transition.layerId === id)) {
+      // A transition the layer played becomes a cut, and its keys go with it.
+      if (
+        timeline.transitions.some((transition) => transition.layerId === id) ||
+        timeline.tracks.some((track) => track.layerId === id)
+      ) {
         timeline = {
           ...timeline,
           transitions: timeline.transitions.map((transition) =>
             transition.layerId === id ? { ...transition, layerId: null } : transition,
           ),
+          tracks: timeline.tracks.filter((track) => track.layerId !== id),
         };
         emit({ kind: 'timeline' });
       }

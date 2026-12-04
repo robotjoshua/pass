@@ -395,10 +395,19 @@ export class PassEffect {
     const delta =
       this.shownTime === null ? 1 / 60 : Math.min(Math.max(time - this.shownTime, 0), 0.1);
     this.shownTime = time;
+    // A timeline moves its clock, swaps the shots on show into A and B, and
+    // sets each control it has keys for, which a drive then moves.
     if (this.timeline) {
       this.timeline.update(time);
       input = this.shots[this.timeline.moment.a] ?? input;
       inputB = this.shots[this.timeline.moment.b] ?? inputB;
+      // A VideoTexture's image is its video, which follows the timeline.
+      this.shots.forEach((texture, index) => {
+        this.timeline.followVideo(index, texture?.image);
+      });
+      for (const track of STACK.timeline.tracks) {
+        this.set(track.key, this.timeline.valueOf(track));
+      }
     }
     for (const { drive, uniform, base } of this.driven) {
       const moved = base + drive.amount * this.audio.values[drive.band] * (drive.max - drive.min);
