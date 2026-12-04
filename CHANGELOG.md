@@ -243,6 +243,11 @@ All notable changes to PASS are recorded here. The format follows
 - Bacteria at the rim of a Microscope Slide clump no longer blink in and out
   as they jiggle: whether a cell belongs to the clump is decided from where
   it rests, not from where it has wobbled to.
+- Microscope Slide's bacteria no longer jump as they jiggle. The distance to
+  each cell was rounded to steps of several pixels by a lost float
+  precision, which gave every cell a hard edge that snapped from place to
+  place. Cells now have the soft edge and membrane ring the other organisms
+  have.
 - Trails no longer leaves a faint ghost that never fades at high persistence.
 - Disposing a renderer gives its WebGL context back to the browser, rather
   than leaving it for the garbage collector.

@@ -576,8 +576,14 @@ void drawBacteria(vec2 local, float size, float seed, float time, float softness
       // Capsule distance: squash the straight part to a point, then measure as a circle.
       alongCell.x -= clamp(alongCell.x, -halfLength, halfLength);
 
-      // Distance to this cell's edge, or far away if no cell lives here.
-      float cellDistance = mix(1e5, length(alongCell) - cellRadius, keep);
+      // Distance to this cell's edge, or far away if no cell lives here. The
+      // far-away amount is added rather than mixed in: mix(1e5, d, 1.0) works
+      // out 1e5 + (d - 1e5), and a 32-bit float near 100,000 only has steps
+      // of about 0.008, so the distance would come back rounded to those
+      // steps. Every cell would then have a hard edge that jumps several
+      // pixels at a time as it jiggles. Adding 0 when it is kept leaves the
+      // distance exact.
+      float cellDistance = length(alongCell) - cellRadius + (1.0 - keep) * 1e5;
 
       // Remember the nearest cell and its random number.
       if (cellDistance < nearest) {
