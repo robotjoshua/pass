@@ -152,7 +152,7 @@ export function createAssistPanel(options: AssistPanelOptions): AssistPanel {
 
   options.container.append(
     el('div', { class: 'assist' }, [
-      modes,
+      modes.element,
       field,
       imageRow,
       el('div', { class: 'assist__actions' }, [attach, write]),

@@ -121,7 +121,7 @@ export function createCodePanel(options: CodePanelOptions): CodePanel {
             view = next;
             arrange();
           },
-        }),
+        }).element,
         overlayButton,
       ]),
       body,

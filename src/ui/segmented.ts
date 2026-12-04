@@ -13,11 +13,17 @@ export interface SegmentedOptions<T extends string> {
   readonly onChange: (value: T) => void;
 }
 
+export interface Segmented<T extends string> {
+  readonly element: HTMLElement;
+  /** Show another option as chosen, without calling `onChange`. */
+  readonly select: (value: T) => void;
+}
+
 /**
  * A quiet text switch between a few options, such as Source and Compiled.
  * The chosen option is bright and the others are muted.
  */
-export function createSegmented<T extends string>(options: SegmentedOptions<T>): HTMLElement {
+export function createSegmented<T extends string>(options: SegmentedOptions<T>): Segmented<T> {
   const group = el('div', {
     class: 'segmented',
     attrs: { role: 'radiogroup', 'aria-label': options.label },
@@ -62,5 +68,5 @@ export function createSegmented<T extends string>(options: SegmentedOptions<T>):
   });
 
   show(options.value);
-  return group;
+  return { element: group, select: show };
 }

@@ -81,7 +81,7 @@ export function createPerfControls(options: PerfControlsOptions): HTMLElement {
 
   return el('div', { class: 'top-bar__group' }, [
     el('span', { class: 'label', text: 'Quality' }),
-    quality,
+    quality.element,
     el('span', { class: 'label', text: 'Scale' }),
     scale,
     readout,

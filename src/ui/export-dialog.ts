@@ -246,7 +246,7 @@ export function createExportDialog(options: ExportDialogOptions): ExportDialog {
           onChange: (value) => {
             seconds = Number(value);
           },
-        }),
+        }).element,
       ]),
       createToggle({
         label: 'Sweep progress from 0 to 1',
