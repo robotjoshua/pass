@@ -1,6 +1,6 @@
 # The effects of PASS
 
-PASS ships with 23 effects. Each one is a single shader, commented line by
+PASS ships with 24 effects. Each one is a single shader, commented line by
 line, in its own folder under [src/shaders/presets/](../src/shaders/presets/).
 The description and the interview line under each picture are read from the
 header comment at the top of that shader, which is also what the app's Info
@@ -21,12 +21,27 @@ Finishing touches laid over a picture.
 Makes the brightest parts of the picture glow, spilling soft light into their
 surroundings, as a real lens does with strong highlights.
 
-> Bloom is a bright-pass filter followed by a blur, added back over the image.
-> Here both happen in one pass by sampling a spiral of taps and thresholding
-> each one.
+> Bloom is a bright-pass filter and a blur, added back over the image. I do
+> the blur as a pyramid: shrink the highlights by half six times, then enlarge
+> and combine the levels, which gives a very wide glow for a few cheap, small
+> passes.
 
 Source: [bloom/shader.frag](../src/shaders/presets/bloom/shader.frag).
 Shown: the Dreamy preset.
+
+### Blur
+
+![Blur](screenshots/blur.webp)
+
+Softens the whole picture, from a slight loss of focus to a wash of colour
+with no detail left, like a view through frosted glass.
+
+> A wide blur is cheap if you shrink the picture first. I halve it six times,
+> then enlarge it again, and choose the blur's strength by picking which level
+> of that pyramid to show.
+
+Source: [blur/shader.frag](../src/shaders/presets/blur/shader.frag).
+Shown: default settings, on the Shapes sample.
 
 ### Colour Grade
 
@@ -49,8 +64,9 @@ Shown: the Teal and orange preset, on the Shapes sample.
 Adds fine animated grain, darkened corners and a slight colour fringe toward
 the edges, so clean digital footage reads as shot on film.
 
-> Film grain is per-pixel noise re-seeded every frame, layered with a radial
-> vignette and a small per-channel offset for chromatic aberration.
+> Film grain is per-pixel noise re-seeded every frame and scaled by how bright
+> the pixel is, so it sits in the midtones, layered with a radial vignette and
+> a small per-channel offset for chromatic aberration.
 
 Source: [film-grain/shader.frag](../src/shaders/presets/film-grain/shader.frag).
 Shown: the Pushed 16mm preset, on the Shapes sample.
@@ -124,7 +140,8 @@ of background used behind a hero heading. It makes its own picture and ignores
 the layer beneath.
 
 > A gradient mesh is a distance-weighted average of a few moving colour
-> points, finished with dithering so the smooth gradients do not show bands.
+> points. I average them in OKLab so the blends stay vivid, and dither the
+> result so the smooth gradients do not show bands.
 
 Source: [gradient-mesh/shader.frag](../src/shaders/presets/gradient-mesh/shader.frag).
 
@@ -284,7 +301,8 @@ another, and a third sits between them. It turns any grey picture, such as
 noise or a mask, into a coloured one.
 
 > A colour ramp is a lookup: luminance becomes a position along a gradient,
-> and the gradient's colour at that position replaces the pixel.
+> and the gradient's colour at that position replaces the pixel. I blend the
+> gradient in OKLab so it has no muddy stretch in the middle.
 
 Source: [color-ramp/shader.frag](../src/shaders/presets/color-ramp/shader.frag).
 
