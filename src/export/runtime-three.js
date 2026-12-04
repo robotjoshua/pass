@@ -3,14 +3,16 @@ import * as THREE from 'three';
 // The stack: every shader as text, and the list of steps a frame runs.
 const STACK = __PASS_STACK__;
 
-// Crops a texture so it fills the frame without stretching, like CSS
-// `object-fit: cover`, and copies a finished picture to where it is going.
+// Places a texture in the frame without stretching it: cropped to fill the
+// frame, like CSS `object-fit: cover`, or shrunk so all of it shows, like
+// `contain`. It also copies a finished picture to where it is going.
 const FIT_SHADER = `precision highp float;
 
 // The picture at its own pixel size.
 uniform sampler2D uMedia;
 
-// How much of the picture is visible on each axis, 0-1.
+// How much of the picture the frame spans on each axis: below 1 crops the
+// picture, above 1 shrinks it.
 uniform vec2 uScale;
 
 // Whether the picture holds linear colour, as a three.js render target does.
@@ -23,8 +25,14 @@ in vec2 vUv;
 out vec4 fragColor;
 
 void main() {
-  // Shrink the area being read around the centre, which crops the picture.
-  vec4 color = texture(uMedia, (vUv - 0.5) * uScale + 0.5);
+  // Scale the area being read around the centre of the picture.
+  vec2 uv = (vUv - 0.5) * uScale + 0.5;
+
+  // 1 where that position is on the picture and 0 where it is past an edge.
+  vec2 within = step(vec2(0.0), uv) * step(uv, vec2(1.0));
+
+  // The picture where there is some, and opaque black around it.
+  vec4 color = mix(vec4(0.0, 0.0, 0.0, 1.0), texture(uMedia, uv), within.x * within.y);
 
   if (uLinear) {
     // PASS effects work on colour as a screen shows it. This is the standard
@@ -255,10 +263,10 @@ export class PassEffect {
 
     // Part 1: the inputs. With nothing given, input A is black and input B
     // shows input A.
-    const mediaA = input ? this.crop(input, this.fitted.a) : this.black;
+    const mediaA = input ? this.crop(input, this.fitted.a, STACK.fit.a) : this.black;
     pictures[BLACK] = this.black;
     pictures[MEDIA_A] = mediaA;
-    pictures[MEDIA_B] = inputB ? this.crop(inputB, this.fitted.b) : mediaA;
+    pictures[MEDIA_B] = inputB ? this.crop(inputB, this.fitted.b, STACK.fit.b) : mediaA;
 
     // Part 2: the steps.
     STACK.steps.forEach((step, index) => {
@@ -329,18 +337,20 @@ export class PassEffect {
     this.renderer.render(this.screen, this.camera);
   }
 
-  /** Crop a texture to the frame and return the result. */
-  crop(texture, target) {
+  /** Place a texture in the frame, filling it or showing whole, and return the result. */
+  crop(texture, target, fit) {
     const image = texture.image ?? {};
     const mediaWidth = image.videoWidth || image.naturalWidth || image.width || 1;
     const mediaHeight = image.videoHeight || image.naturalHeight || image.height || 1;
     const frameAspect = this.width / this.height;
     const mediaAspect = mediaWidth / mediaHeight;
     this.fit.uniforms.uMedia.value = texture;
-    // Show the whole picture along the axis that fits and crop the other.
+    // 'fill' shows the full picture along the axis that fits and crops the
+    // other. 'whole' shrinks the picture until all of it shows.
+    const limit = fit === 'whole' ? Math.max : Math.min;
     this.fit.uniforms.uScale.value.set(
-      Math.min(1, frameAspect / mediaAspect),
-      Math.min(1, mediaAspect / frameAspect),
+      limit(1, frameAspect / mediaAspect),
+      limit(1, mediaAspect / frameAspect),
     );
     this.fit.uniforms.uLinear.value = this.linearInput;
     this.draw(this.fit, target);

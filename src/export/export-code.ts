@@ -1,4 +1,4 @@
-import type { InputSlot, MediaInput } from '../media/media-input';
+import type { FitMode, InputSlot, MediaInput } from '../media/media-input';
 import type { Quality } from '../renderer/prelude';
 import type { Layer, StackDocument } from '../stack/layer';
 import { buildExportModel } from './export-model';
@@ -21,6 +21,7 @@ export interface ExportSource {
   readonly quality: Quality;
   /** The preview's transition progress, which the export starts from. */
   readonly progress: number;
+  readonly fit: Readonly<Record<InputSlot, FitMode>>;
   readonly media: Readonly<Record<InputSlot, MediaInput | null>>;
 }
 

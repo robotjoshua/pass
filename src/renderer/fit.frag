@@ -1,15 +1,19 @@
 #version 300 es
 precision highp float;
 
-// Internal pass: crops a picture so it fills the frame without stretching,
-// the same behaviour as CSS `object-fit: cover`. It runs before the first
-// effect, so effect shaders never have to think about media aspect ratio.
+// Internal pass: places a picture in the frame without stretching it. It
+// either crops the picture so it fills the frame, the same behaviour as CSS
+// `object-fit: cover`, or shrinks it so all of it shows, like `contain`. It
+// runs before the first effect, so effect shaders never have to think about
+// media aspect ratio.
 
 // The picture at its own pixel size.
 uniform sampler2D uMedia;
 
-// How much of the picture is visible on each axis, 0-1. PASS works this out
-// once on the CPU from the two aspect ratios.
+// How much of the picture the frame spans on each axis. Below 1 the frame
+// shows only part of the picture, which crops it. Above 1 the frame reaches
+// past the picture's edges, which shrinks it. PASS works this out once on
+// the CPU from the two aspect ratios.
 uniform vec2 uScale;
 
 // Position of this pixel across the frame, 0-1.
@@ -19,10 +23,14 @@ in vec2 vUv;
 out vec4 fragColor;
 
 void main() {
-  // Move the origin to the centre, shrink the area being read, then move the
-  // origin back. This keeps the crop centred on the picture.
+  // Move the origin to the centre, scale the area being read, then move the
+  // origin back. This keeps the picture centred in the frame.
   vec2 uv = (vUv - 0.5) * uScale + 0.5;
 
-  // Read the picture at the cropped position.
-  fragColor = texture(uMedia, uv);
+  // 1 where that position is on the picture and 0 where it is past an edge.
+  // Each step() is 1 inside the 0-1 range on its side.
+  vec2 within = step(vec2(0.0), uv) * step(uv, vec2(1.0));
+
+  // The picture where there is some, and opaque black around it.
+  fragColor = mix(vec4(0.0, 0.0, 0.0, 1.0), texture(uMedia, uv), within.x * within.y);
 }

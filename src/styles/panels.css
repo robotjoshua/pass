@@ -123,6 +123,15 @@
   color: var(--color-text-muted);
 }
 
+/* The controls of an input that has some, such as text, under its row. They
+   share the left edge of the input's name. */
+.input-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3) var(--space-2) var(--space-6);
+}
+
 /* Stack list */
 
 .stack {

@@ -5,12 +5,12 @@ export interface DropPosition {
 }
 
 /**
- * Let the user drop a file onto an element. Returns a function that removes
- * the listeners again.
+ * Let the user drop one or more files onto an element. Returns a function
+ * that removes the listeners again.
  */
 export function watchFileDrops(
   target: HTMLElement,
-  onDrop: (file: File, position: DropPosition) => void,
+  onDrop: (files: readonly File[], position: DropPosition) => void,
 ): () => void {
   const controller = new AbortController();
   const { signal } = controller;
@@ -28,12 +28,12 @@ export function watchFileDrops(
     'drop',
     (event) => {
       event.preventDefault();
-      const file = event.dataTransfer?.files[0];
-      if (!file) {
+      const files = [...(event.dataTransfer?.files ?? [])];
+      if (files.length === 0) {
         return;
       }
       const bounds = target.getBoundingClientRect();
-      onDrop(file, {
+      onDrop(files, {
         x: (event.clientX - bounds.left) / bounds.width,
         y: (event.clientY - bounds.top) / bounds.height,
       });

@@ -1,5 +1,6 @@
 import { ChevronDown } from 'lucide';
 import { el, icon } from '../ui/dom';
+import type { MenuItem } from '../ui/menu';
 import { openMenu } from '../ui/menu';
 
 export interface ChoiceOptions {
@@ -8,6 +9,11 @@ export interface ChoiceOptions {
   readonly options: readonly string[];
   readonly value: number;
   readonly onInput: (value: number) => void;
+  /**
+   * One more item at the foot of the menu that does something instead of
+   * being a choice, such as opening a file picker to add to the list.
+   */
+  readonly action?: { readonly label: string; readonly onSelect: () => void };
 }
 
 /**
@@ -36,18 +42,19 @@ export function createChoice(options: ChoiceOptions): HTMLElement {
   };
 
   element.addEventListener('click', () => {
-    openMenu(
-      element,
-      options.options.map((label, index) => ({
-        label,
-        checked: index === value,
-        onSelect: () => {
-          value = index;
-          render();
-          options.onInput(value);
-        },
-      })),
-    );
+    const items: MenuItem[] = options.options.map((label, index) => ({
+      label,
+      checked: index === value,
+      onSelect: () => {
+        value = index;
+        render();
+        options.onInput(value);
+      },
+    }));
+    if (options.action) {
+      items.push({ separator: true }, options.action);
+    }
+    openMenu(element, items);
   });
 
   render();

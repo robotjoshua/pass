@@ -1,4 +1,4 @@
-import type { InputSlot, MediaInput } from '../media/media-input';
+import type { FitMode, InputSlot, MediaInput } from '../media/media-input';
 import type { Layer, Source } from '../stack/layer';
 import blendFragmentSource from './blend.frag?raw';
 import type { PassEnvironment, ShaderResult } from './effect-pass';
@@ -40,6 +40,8 @@ interface SlotResources {
   readonly fitted: RenderTarget;
   /** True once `texture` holds pixels. */
   uploaded: boolean;
+  /** The input's revision when its pixels were last uploaded. */
+  revision: number;
   /** True when `fitted` must be redrawn: new pixels or a new frame size. */
   stale: boolean;
   /** True once `fitted` holds a picture. */
@@ -167,6 +169,7 @@ export class Renderer {
 
   private gpu: GpuResources;
   private readonly inputs: Record<InputSlot, MediaInput | null> = { a: null, b: null };
+  private readonly fits: Record<InputSlot, FitMode> = { a: 'fill', b: 'fill' };
   private readonly listeners = new AbortController();
   private quality: Quality = 'high';
   /** One pass per layer, by layer id. */
@@ -241,6 +244,12 @@ export class Renderer {
     resources.uploaded = false;
     resources.stale = true;
     resources.ready = false;
+  }
+
+  /** Choose whether a slot's picture fills the frame or shows whole. */
+  setInputFit(slot: InputSlot, fit: FitMode): void {
+    this.fits[slot] = fit;
+    this.gpu.slots[slot].stale = true;
   }
 
   /**
@@ -577,10 +586,13 @@ export class Renderer {
     const { gl, gpu } = this;
     const resources = gpu.slots[slot];
 
-    // Stills are uploaded once; video and webcam are re-read every frame.
-    if ((input.dynamic || !resources.uploaded) && hasPixels(input)) {
+    // Stills are uploaded once, and again when they say their pixels have
+    // changed. Video and live pictures are re-read every frame.
+    const changed = !resources.uploaded || input.revision !== resources.revision;
+    if ((input.dynamic || changed) && hasPixels(input)) {
       uploadMedia(gl, resources.texture, input);
       resources.uploaded = true;
+      resources.revision = input.revision;
       resources.stale = true;
     }
 
@@ -595,13 +607,16 @@ export class Renderer {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, resources.texture);
       gl.uniform1i(gpu.fit.media, 0);
-      // Cover the frame: show the full picture along the axis that fits and
-      // crop the other. A picture wider than the frame loses its sides; a
-      // taller one loses its top and bottom.
+      // Fill: show the full picture along the axis that fits and crop the
+      // other. A picture wider than the frame loses its sides; a taller one
+      // loses its top and bottom. Whole: the other way round. The axis that
+      // does not fit reads past the picture's edge, where the fit shader
+      // gives black, so the picture shrinks until all of it shows.
+      const limit = this.fits[slot] === 'whole' ? Math.max : Math.min;
       gl.uniform2f(
         gpu.fit.scale,
-        Math.min(1, frameAspect / mediaAspect),
-        Math.min(1, mediaAspect / frameAspect),
+        limit(1, frameAspect / mediaAspect),
+        limit(1, mediaAspect / frameAspect),
       );
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
@@ -729,6 +744,7 @@ function createSlotResources(
     texture: createTexture(gl),
     fitted: new RenderTarget(gl, width, height),
     uploaded: false,
+    revision: 0,
     stale: true,
     ready: false,
   };

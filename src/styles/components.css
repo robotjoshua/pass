@@ -178,6 +178,25 @@
   color: var(--color-text);
 }
 
+/* Text field: a few lines of typed text */
+
+.text-field {
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-ui);
+  font-size: var(--text-md);
+  line-height: var(--space-4);
+  resize: none;
+}
+
+.text-field:hover {
+  border-color: var(--color-text-faint);
+}
+
 /* Control row: a label on the left and its value on the right */
 
 .control {

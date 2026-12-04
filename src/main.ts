@@ -9,10 +9,12 @@ import { parseShaderErrors } from './editor/shader-errors';
 import { buildGraph, sourceOf, targetOf } from './graph/graph-model';
 import { createGraphView } from './graph/graph-view';
 import { watchFileDrops } from './media/drop-target';
-import { loadImageFromUrl, loadMediaFromFile, loadWebcam } from './media/load-media';
+import { loadImageFromUrl, loadMediaFromFiles, loadScreen, loadWebcam } from './media/load-media';
+import type { FitMode, InputSlot, TextSettings } from './media/media-input';
 import { MediaInputs } from './media/media-inputs';
 import { watchPointer } from './media/pointer';
 import { SAMPLES } from './media/samples';
+import { createTextInput, DEFAULT_TEXT } from './media/text-input';
 import { FrameTimer } from './perf/frame-timer';
 import type { ReadoutMode } from './perf/perf-settings';
 import { READOUT_MODES, loadPerfSettings, savePerfSettings } from './perf/perf-settings';
@@ -116,6 +118,10 @@ function start(): void {
   const edited = new Set<string>();
 
   // Left panel
+  /** How each input is placed in the frame, which an export has to match. */
+  const fits: Record<InputSlot, FitMode> = { a: 'fill', b: 'fill' };
+  /** The last text typed into each input, so choosing Text again brings it back. */
+  const texts: Record<InputSlot, TextSettings> = { a: DEFAULT_TEXT, b: DEFAULT_TEXT };
   const inputs = new MediaInputs(
     (slot, input) => {
       renderer.setInput(slot, input);
@@ -131,11 +137,27 @@ function start(): void {
     onPickSample: (slot, sample) => {
       void inputs.load(slot, loadImageFromUrl(sample.url, sample.label));
     },
-    onPickFile: (slot, file) => {
-      void inputs.load(slot, loadMediaFromFile(file));
+    onPickFiles: (slot, files) => {
+      void inputs.load(slot, loadMediaFromFiles(files));
+    },
+    onPickText: (slot) => {
+      void inputs.load(slot, Promise.resolve(createTextInput(texts[slot])));
     },
     onPickWebcam: (slot) => {
       void inputs.load(slot, loadWebcam());
+    },
+    onPickScreen: (slot) => {
+      void inputs.load(slot, loadScreen());
+    },
+    onFit: (slot, fit) => {
+      fits[slot] = fit;
+      renderer.setInputFit(slot, fit);
+    },
+    onTextChange: (slot, settings) => {
+      texts[slot] = settings;
+    },
+    onError: (message) => {
+      previewBar.setStatus(message);
     },
   });
   const stackPanel = createStackPanel(shell.addSection('stack', 'Stack', 'fill').body, {
@@ -412,6 +434,7 @@ function start(): void {
           layer: stack.selected,
           quality: perf.quality,
           progress: frame.progress,
+          fit: fits,
           media: { a: inputs.get('a'), b: inputs.get('b') },
         }),
       frame: () =>
@@ -619,18 +642,20 @@ function start(): void {
     frame.mouseY = y;
   });
 
-  // A dropped stack file is opened; any other file becomes input A.
-  watchFileDrops(shell.stage, (file) => {
-    if (isStackFile(file)) {
+  // A dropped stack file is opened; anything else becomes input A.
+  watchFileDrops(shell.stage, (files) => {
+    const [file] = files;
+    if (files.length === 1 && file && isStackFile(file)) {
       void openStack(file);
     } else {
-      void inputs.load('a', loadMediaFromFile(file));
+      void inputs.load('a', loadMediaFromFiles(files));
     }
   });
 
   startRenderLoop((seconds, now) => {
     frameTimer.tick(now);
     frame.time = seconds;
+    inputs.update(seconds, shell.canvas.width, shell.canvas.height);
     renderer.render(frame);
   });
 }

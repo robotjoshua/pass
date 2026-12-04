@@ -14,6 +14,15 @@ export class MediaInputs {
     private readonly onError: (message: string) => void,
   ) {}
 
+  /**
+   * Bring both inputs up to date before a frame is drawn: the frame of a
+   * sequence for this moment, or text and vector art at this frame size.
+   */
+  update(seconds: number, frameWidth: number, frameHeight: number): void {
+    this.current.a?.update?.(seconds, frameWidth, frameHeight);
+    this.current.b?.update?.(seconds, frameWidth, frameHeight);
+  }
+
   /** The media in a slot now, or null while it is empty. */
   get(slot: InputSlot): MediaInput | null {
     return this.current[slot];

@@ -23,7 +23,7 @@ export function createBlackTexture(gl: WebGL2RenderingContext): WebGLTexture {
   return texture;
 }
 
-/** Copy the current pixels of an image, video or webcam into a texture. */
+/** Copy the current pixels of a media input into a texture. */
 export function uploadMedia(
   gl: WebGL2RenderingContext,
   texture: WebGLTexture,
@@ -55,7 +55,9 @@ export function hasPixels(input: MediaInput): boolean {
     return false;
   }
   const { element } = input;
-  return element instanceof HTMLVideoElement
-    ? element.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
-    : element.complete;
+  if (element instanceof HTMLVideoElement) {
+    return element.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA;
+  }
+  // A canvas always has pixels; an image has them once it has loaded.
+  return element instanceof HTMLCanvasElement || element.complete;
 }

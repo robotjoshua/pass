@@ -1,5 +1,6 @@
 import { parseUniforms } from '../controls/uniform-parser';
 import { resolveBindings } from '../controls/uniform-values';
+import type { FitMode, InputSlot } from '../media/media-input';
 import blendShader from '../renderer/blend.frag?raw';
 import fitShader from '../renderer/fit.frag?raw';
 import { planFrame } from '../renderer/frame-plan';
@@ -86,6 +87,8 @@ export interface ExportModel {
   readonly output: number;
   /** Whether anything reads each media input. */
   readonly reads: { readonly a: boolean; readonly b: boolean };
+  /** Whether each media input fills the frame or shows whole. */
+  readonly fit: Readonly<Record<InputSlot, FitMode>>;
   /** The transition progress the stack starts at, 0–1. */
   readonly progress: number;
 }
@@ -94,6 +97,8 @@ export interface ExportSettings {
   readonly quality: Quality;
   /** The preview's transition progress, which the export starts from. */
   readonly progress: number;
+  /** How the preview places each media input in the frame. */
+  readonly fit: Readonly<Record<InputSlot, FitMode>>;
 }
 
 /** A name with everything but letters and digits removed, each word capitalised. */
@@ -195,6 +200,7 @@ export function buildExportModel(stack: StackDocument, settings: ExportSettings)
     targets: plan.targets,
     output: plan.output,
     reads: plan.reads,
+    fit: { a: settings.fit.a, b: settings.fit.b },
     progress: settings.progress,
   };
 }

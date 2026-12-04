@@ -276,12 +276,15 @@ function createPassPlayer(canvas, stack) {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, slot.texture);
       gl.uniform1i(gpu.fit.uMedia, 0);
-      // Cover the frame: show the whole picture along the axis that fits and
-      // crop the other, like CSS `object-fit: cover`.
+      // 'fill' shows the full picture along the axis that fits and crops the
+      // other, like CSS `object-fit: cover`. 'whole' does the reverse: the
+      // other axis reads past the picture's edge, where the fit shader gives
+      // black, so all of the picture shows, like `object-fit: contain`.
+      const limit = stack.fit[name] === 'whole' ? Math.max : Math.min;
       gl.uniform2f(
         gpu.fit.uScale,
-        Math.min(1, frameAspect / mediaAspect),
-        Math.min(1, mediaAspect / frameAspect),
+        limit(1, frameAspect / mediaAspect),
+        limit(1, mediaAspect / frameAspect),
       );
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       slot.stale = false;

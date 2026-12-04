@@ -1,15 +1,45 @@
-import type { MediaInput } from './media-input';
+import type { MediaInput, PictureInput } from './media-input';
+import { createAnimatedInput, createFileSequence } from './sequence-input';
+import { createSvgInput } from './svg-input';
 
-/** Load an image or video the user dropped or picked. */
-export async function loadMediaFromFile(file: File): Promise<MediaInput> {
+const SVG_TYPE = 'image/svg+xml';
+
+/** The kinds of image file that can hold an animation. */
+const ANIMATED_TYPES: readonly string[] = ['image/gif', 'image/webp', 'image/png'];
+
+/**
+ * Load what the user dropped or picked. One file is an image, an animation
+ * or a video. Several images together are the frames of a sequence.
+ */
+export async function loadMediaFromFiles(files: readonly File[]): Promise<MediaInput> {
+  const [file] = files;
+  if (!file) {
+    throw new Error('No file was chosen.');
+  }
+  if (files.length > 1) {
+    const images = files.filter((each) => each.type.startsWith('image/'));
+    if (images.length < 2) {
+      throw new Error('A sequence needs two or more image files.');
+    }
+    return createFileSequence(images);
+  }
+  if (ANIMATED_TYPES.includes(file.type)) {
+    const animated = await createAnimatedInput(file);
+    if (animated) {
+      return animated;
+    }
+  }
+
   const url = URL.createObjectURL(file);
   const revoke = (): void => {
     URL.revokeObjectURL(url);
   };
-
   try {
     if (file.type.startsWith('video/')) {
       return await createVideoInput(url, file.name, revoke);
+    }
+    if (file.type === SVG_TYPE) {
+      return await createSvgInput(url, file.name, revoke);
     }
     if (file.type.startsWith('image/')) {
       return await createImageInput(url, file.name, revoke);
@@ -25,7 +55,9 @@ export async function loadMediaFromFile(file: File): Promise<MediaInput> {
 
 /** Load an image that ships with PASS, such as a sample from `public/`. */
 export function loadImageFromUrl(url: string, label: string): Promise<MediaInput> {
-  return createImageInput(url, label, noop);
+  return url.endsWith('.svg')
+    ? createSvgInput(url, label, noop)
+    : createImageInput(url, label, noop);
 }
 
 /** Ask for the webcam and start streaming it. Rejects if access is refused. */
@@ -34,6 +66,31 @@ export async function loadWebcam(): Promise<MediaInput> {
     video: { width: { ideal: 1280 }, height: { ideal: 720 } },
     audio: false,
   });
+  return createLiveInput(stream, 'webcam', 'Webcam');
+}
+
+/**
+ * Ask the browser to share a screen, a window or a tab and start streaming
+ * it. The browser shows its own picker, and rejects if the user closes it.
+ */
+export async function loadScreen(): Promise<MediaInput> {
+  let stream: MediaStream;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+  } catch {
+    // Closing the picker is the usual reason, and the browser's own wording
+    // for it ("Permission denied") reads as a fault.
+    throw new Error('No screen or window was shared.');
+  }
+  return createLiveInput(stream, 'screen', 'Screen');
+}
+
+/** Play a camera or screen stream through a video element the renderer can read. */
+async function createLiveInput(
+  stream: MediaStream,
+  kind: 'webcam' | 'screen',
+  label: string,
+): Promise<PictureInput> {
   const stopTracks = (): void => {
     for (const track of stream.getTracks()) {
       track.stop();
@@ -50,10 +107,11 @@ export async function loadWebcam(): Promise<MediaInput> {
   }
 
   return {
-    kind: 'webcam',
-    label: 'Webcam',
+    kind,
+    label,
     element: video,
     dynamic: true,
+    revision: 0,
     get width() {
       return video.videoWidth;
     },
@@ -72,7 +130,7 @@ async function createImageInput(
   url: string,
   label: string,
   release: () => void,
-): Promise<MediaInput> {
+): Promise<PictureInput> {
   const image = new Image();
   image.src = url;
   // decode() resolves once the pixels are ready to upload, so the first frame
@@ -84,6 +142,7 @@ async function createImageInput(
     label,
     element: image,
     dynamic: false,
+    revision: 0,
     width: image.naturalWidth,
     height: image.naturalHeight,
     dispose: release,
@@ -94,7 +153,7 @@ async function createVideoInput(
   url: string,
   label: string,
   release: () => void,
-): Promise<MediaInput> {
+): Promise<PictureInput> {
   const video = createSilentVideo();
   video.loop = true;
   video.src = url;
@@ -105,6 +164,7 @@ async function createVideoInput(
     label,
     element: video,
     dynamic: true,
+    revision: 0,
     get width() {
       return video.videoWidth;
     },
