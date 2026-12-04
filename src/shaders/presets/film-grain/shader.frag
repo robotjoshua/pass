@@ -7,8 +7,10 @@
  *       cheap lens. A smooth falloff from the centre darkens the corners.
  *       Last, a hash function turns each pixel's position and the current
  *       frame number into a random brightness offset that changes 24 times a
- *       second.
- * @interview Film grain is per-pixel noise re-seeded every frame, layered
+ *       second. The offset is strongest in the middle tones and fades toward
+ *       black and white, which is where film shows its grain.
+ * @interview Film grain is per-pixel noise re-seeded every frame and scaled
+ *            by how bright the pixel is, so it sits in the midtones, layered
  *            with a radial vignette and a small per-channel offset for
  *            chromatic aberration.
  */
@@ -35,6 +37,13 @@ uniform float uFringeAmount; // @ui label="Amount" group="Fringe" min=0 max=0.02
 
 // How many times a second the grain changes: the frame rate of cinema film.
 const float GRAIN_FPS = 24.0;
+
+// How much each channel adds to perceived brightness.
+const vec3 LUMA_WEIGHTS = vec3(0.2126, 0.7152, 0.0722);
+
+// How much grain is left in pure black and pure white, against 1 in the
+// midtones. Film shows its grain most in the middle tones.
+const float GRAIN_FLOOR = 0.3;
 
 void main() {
   // The arrow from the centre of the frame to this pixel.
@@ -72,12 +81,23 @@ void main() {
   // every grain a new random value on each step.
   float frameNumber = floor(uTime * GRAIN_FPS);
 
-  // A random value for this grain and this frame, moved to run from -0.5 to
-  // 0.5 so grain lightens and darkens equally and the exposure does not shift.
-  float grain = hash(grainCell + frameNumber * 17.0) - 0.5;
+  // Two random values for this grain and this frame. Their sum, less 1, runs
+  // from -1 to 1 and is usually near 0, like real grain: mostly fine, with
+  // the odd strong speck. It lightens and darkens equally, so the exposure
+  // does not shift. The 0.75 keeps its typical size the same as one random
+  // value's, so the Amount slider means what it always did.
+  vec2 seed = grainCell + frameNumber * 17.0;
+  float grain = (hash(seed) + hash(seed + vec2(53.0, 29.0)) - 1.0) * 0.75;
+
+  // Luminance: the perceived brightness of this pixel as a single number.
+  float brightness = clamp(dot(color, LUMA_WEIGHTS), 0.0, 1.0);
+
+  // How strongly this tone shows grain: 1 at mid grey, falling to the floor
+  // at black and at white. 4 x b x (1 - b) is an arch that peaks at 0.5.
+  float response = mix(GRAIN_FLOOR, 1.0, 4.0 * brightness * (1.0 - brightness));
 
   // Add the grain to all three channels equally, so it has no colour.
-  color += grain * uGrainAmount;
+  color += grain * uGrainAmount * response;
 
   // Write the result, fully opaque.
   fragColor = vec4(color, 1.0);
