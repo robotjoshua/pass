@@ -670,6 +670,24 @@ compiled 300ms after typing pauses.
 - **Overlay mode** moves the editor over the preview on a translucent backing,
   so code and result are visible together.
 
+### The scratch
+
+The switch under the preview, or `S`, swaps the stack for the scratch: one
+shader written away from the stack ([scratch.ts](src/ui/scratch.ts)). It is
+the same kind of file as a library effect, with the prelude, `#include` and
+`@ui` controls, and the Controls, Code and Info tabs work on it as they do on
+a layer.
+
+- **The stack is not touched.** The scratch has a `Renderer` and a canvas of
+  its own over the preview's, fed the same inputs. Only the one on show is
+  drawn, so the stack keeps its feedback history while you try something.
+- **Work goes both ways.** Right-click a layer for "Open in scratch" to work
+  on its code there. Save to layer writes it back, as one edit in the Code
+  tab that undo takes back, and Add to stack puts the scratch in the stack as
+  a new layer. Neither runs while the scratch has an error.
+- **It stays.** The scratch, and the layer it came from, are kept in the
+  browser between visits (`pass.scratch`).
+
 ### Writing with Claude
 
 On the author's machine, a Claude tab sits beside Controls, Code and Info
@@ -775,7 +793,8 @@ rest of the app needs.
   ([model-options.ts](src/ui/model-options.ts), with [camera-options.ts](src/ui/camera-options.ts) for its camera and [shape-options.ts](src/ui/shape-options.ts) for its shape keys), and so does the sound ([audio-row.ts](src/ui/audio-row.ts)). Click an effect to add it
   after the selected layer. Drag the line above the library to give it more or
   less of the panel; the stack and the library scroll separately.
-- **Right panel**: Controls, Code and Info for the selected layer. The Info tab
+- **Right panel**: Controls, Code and Info for the selected layer, or for the
+  scratch while the preview shows it. The Info tab
   is read from the header comment of the shader itself
   ([shader-header.ts](src/shaders/shader-header.ts)).
 - **Top bar**: the quality switch, the render scale menu and the readout
@@ -784,7 +803,8 @@ rest of the app needs.
   shortcut sheet and the panel toggles.
 - **Preview**: the canvas, with the performance readout in its top-left corner
   ([perf-readout.ts](src/ui/perf-readout.ts)) and a strip beneath it for
-  messages, the progress slider and the frame size. The readout's figures sit
+  the Stack and Scratch switch with the scratch's actions, messages, the
+  progress slider and the frame size. The readout's figures sit
   straight on the picture with a thin outline, so they stay readable over
   light and dark frames alike. It is hidden while the editor is over the
   preview.
@@ -814,6 +834,7 @@ Every colour, size and duration comes from
 | `[`         | Toggle left panel           |
 | `]`         | Toggle right panel          |
 | `N`         | Toggle the graph view       |
+| `S`         | Show the stack or scratch   |
 | `P`         | Change the readout          |
 | `1` `2` `3` | Show Controls, Code or Info |
 | `Ctrl` `.`  | Toggle overlay mode         |
@@ -827,7 +848,7 @@ Every colour, size and duration comes from
 
 Sliders and the opacity number: drag to set, hold Shift for fine adjustment,
 double-click to reset. Drag a layer by the handle at its left edge to reorder
-it, and right-click a layer for Duplicate and Delete.
+it, and right-click a layer for Duplicate, Open in scratch and Delete.
 
 ## Project structure
 

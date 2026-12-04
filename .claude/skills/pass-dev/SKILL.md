@@ -50,6 +50,9 @@ author tests by hand.
 25. Save to library: a layer written by Claude or by hand becomes a library
     effect, with its folder, docs picture and docs entry written by the dev
     server
+26. The scratch: a shader written away from the stack, drawn by its own
+    renderer, which can come from a layer, be saved back to it or join the
+    stack
 
 Stage 8 was added on 2026-12-03 at the author's request. The decisions behind
 it:
@@ -388,6 +391,24 @@ author's own machine, and these rules keep it that way:
   Cover a new effect, a change, a compile error fixed by the loop and Stop.
   Saving can be tested without the API by setting `fetch` on the page's
   `client`; test it on a throwaway layer, since a save adds a real effect.
+
+## The scratch
+
+`src/ui/scratch.ts` is a shader written away from the stack. It is a layer
+with the id `scratch`, drawn as a stack of one (`stack/single-layer.ts`) by
+a second `Renderer` on a canvas of its own over the preview's.
+
+- **Two renderers, told the same things.** Whatever the preview's renderer
+  is told about the frame (an input, its fit, which end of depth is near,
+  quality, pass timing, size) the scratch's is told too, in `main.ts`. Only
+  the one on show draws a frame.
+- **The right panel follows the preview.** While the scratch shows, the
+  Controls, Code and Info tabs work on it, and the actions on the selected
+  layer (Bypass, Duplicate, Delete) do nothing. Selecting, adding or wiring
+  a layer, Export and a request to Claude bring the stack back first.
+- **It leaves through the editor.** Save to layer writes the code with
+  `replaceSource`, one edit undo takes back, never with `setSource` behind
+  the editor's back. Nothing that does not compile leaves the scratch.
 
 ## Dependencies
 

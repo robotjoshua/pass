@@ -311,7 +311,13 @@ everywhere; content still scrolls.
   the frame line when asked to, shows a dash for a figure it does not have,
   and is hidden while the editor is over the preview. The graph view docks under it on `--color-bg`, closed by
   default, with no title bar or toolbar of its own.
-- **Right panel**: tabs for Controls, Code and Info for the selected layer.
+- **Strip under the preview**: a Stack and Scratch text switch at the left;
+  while the scratch shows, two icon buttons follow it, Add to stack and
+  Save to the layer it was opened from (named in the tooltip, and absent
+  when there is none); then the message line, Progress and the frame size.
+  The scratch takes no step colour of its own.
+- **Right panel**: tabs for Controls, Code and Info for the selected layer,
+  or for the scratch while the preview shows it.
   The Code tab holds the editor and the read-only Compiled view. Under the
   dev server with a key, a fourth tab, Claude, holds a New effect or Change
   layer switch, a five-line text field, Add picture at the left and Write

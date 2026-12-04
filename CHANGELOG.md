@@ -142,6 +142,16 @@ All notable changes to PASS are recorded here. The format follows
   its place in the README's table and the new effect count. It never
   overwrites anything, and the layer becomes the library effect it was saved
   as.
+- The scratch: a shader written away from the stack. The switch under the
+  preview (or `S`) shows it in place of the stack, drawn over the same inputs
+  by a renderer and a canvas of its own, so the stack and its feedback
+  history are left alone. Controls, Code and Info work on it as they do on a
+  layer, with the Compiled view and the error list, and it is kept in the
+  browser between visits. It starts as a short shader that shows input A.
+  "Open in scratch" in a layer's right-click menu copies the layer in; Save
+  to layer writes it back as one edit that undo takes back, and Add to stack
+  puts it in the stack as a new layer, values and drives included. A shader
+  with an error stays in the scratch.
 - Wet Slate, the 31st effect and the first saved through PASS itself: a dark
   slate with pale veins and a slow film of water that catches soft
   highlights, written with Claude.
