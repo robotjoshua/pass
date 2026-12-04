@@ -52,9 +52,23 @@ export interface InputPanelOptions {
   readonly folds: FoldMemory;
 }
 
+/** A shot of the timeline as an input row shows it, while the timeline fills A and B. */
+export interface ShotOnShow {
+  readonly label: string;
+  /** Its place in the timeline, counting from 1. */
+  readonly place: number;
+}
+
 export interface InputPanel {
   /** Show which media a slot currently holds. */
   setInput(slot: InputSlot, input: MediaInput | null): void;
+  /**
+   * Show the timeline's shot in input A or B in place of the slot's own
+   * media, or with null show the media again. While a shot shows, the row's
+   * menu offers only how the picture is fitted, since the timeline's strip
+   * chooses the shots, and the media's settings are put away.
+   */
+  setShot(slot: 'a' | 'b', shot: ShotOnShow | null): void;
   /** Mark on each shape key that follows the sound where the sound has pushed it. */
   showBands(bands: Readonly<BandValues>): void;
 }
@@ -129,6 +143,9 @@ function foldId(slot: InputSlot): string {
 export function createInputPanel(container: HTMLElement, options: InputPanelOptions): InputPanel {
   const current: Record<InputSlot, MediaInput | null> = { a: null, b: null, depth: null };
   const fits: Record<InputSlot, FitMode> = { a: 'fill', b: 'fill', depth: 'fill' };
+  const shots: Record<InputSlot, ShotOnShow | null> = { a: null, b: null, depth: null };
+  /** Whether each slot has settings of its own to show under its row. */
+  const hasOptions: Record<InputSlot, boolean> = { a: false, b: false, depth: false };
   let depthWhite: DepthWhite = 'near';
   const rows: Readonly<Record<InputSlot, Row>> = {
     a: createRow('a'),
@@ -170,7 +187,32 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
       options.onDepthWhite(white);
     };
 
+    /** How the picture is placed in the frame, as menu items. */
+    const fitItems = (): MenuItem[] => [
+      {
+        label: 'Fill frame',
+        checked: fits[slot] === 'fill',
+        step: 'fit',
+        onSelect: () => {
+          setFit('fill');
+        },
+      },
+      {
+        label: 'Show whole picture',
+        checked: fits[slot] === 'whole',
+        step: 'fit',
+        onSelect: () => {
+          setFit('whole');
+        },
+      },
+    ];
+
     element.addEventListener('click', () => {
+      // A shot is chosen on the timeline's strip; only its fit is the slot's.
+      if (shots[slot]) {
+        openMenu(element, fitItems());
+        return;
+      }
       const input = current[slot];
       const samples = slot === 'depth' ? options.depthSamples : options.samples;
       const items: MenuItem[] = samples.map((sample) => ({
@@ -233,25 +275,7 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
       const drawn =
         input?.kind === 'text' || input?.kind === 'model' || input?.kind === 'model-depth';
       if (!drawn) {
-        items.push(
-          { separator: true },
-          {
-            label: 'Fill frame',
-            checked: fits[slot] === 'fill',
-            step: 'fit',
-            onSelect: () => {
-              setFit('fill');
-            },
-          },
-          {
-            label: 'Show whole picture',
-            checked: fits[slot] === 'whole',
-            step: 'fit',
-            onSelect: () => {
-              setFit('whole');
-            },
-          },
-        );
+        items.push({ separator: true }, ...fitItems());
       }
       // A model's depth is drawn by PASS, which knows which end is near.
       if (slot === 'depth' && input?.kind !== 'model-depth') {
@@ -278,8 +302,11 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
       openMenu(element, items);
     });
 
+    // A file dropped while a shot shows would change only what waits behind it.
     watchFileDrops(element, (files) => {
-      options.onPickFiles(slot, files);
+      if (!shots[slot]) {
+        options.onPickFiles(slot, files);
+      }
     });
 
     const settings = el('div');
@@ -362,19 +389,47 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
     return null;
   }
 
+  /** Write a row from the shot it shows, or from the slot's own media. */
+  function showRow(slot: InputSlot): void {
+    const row = rows[slot];
+    const shot = shots[slot];
+    const input = current[slot];
+    const name = shot ? shot.label : input ? nameOf(input) : 'None';
+    row.name.textContent = name;
+    row.kind.textContent = shot ? `Shot ${String(shot.place)}` : input ? describe(input) : '';
+    row.element.setAttribute(
+      'aria-label',
+      shot
+        ? `${SLOT_NAMES[slot]}: shot ${String(shot.place)}, ${name}`
+        : `${SLOT_NAMES[slot]}: ${name}`,
+    );
+    if (shot) {
+      row.element.setAttribute(
+        'data-tooltip',
+        'The timeline fills this input. Shots change on its strip.',
+      );
+    } else {
+      row.element.removeAttribute('data-tooltip');
+    }
+    row.fold.hidden = !hasOptions[slot] || shot !== null;
+    row.options.hidden = !hasOptions[slot] || shot !== null || options.folds.isFolded(foldId(slot));
+  }
+
   return {
     setInput: (slot, input) => {
       current[slot] = input;
-      const row = rows[slot];
-      const name = input ? nameOf(input) : 'None';
-      row.name.textContent = name;
-      row.kind.textContent = input ? describe(input) : '';
-      row.element.setAttribute('aria-label', `${SLOT_NAMES[slot]}: ${name}`);
-
       const controls = createOptions(slot, input);
-      row.fold.hidden = controls === null;
-      row.options.hidden = controls === null || options.folds.isFolded(foldId(slot));
-      row.options.replaceChildren(...(controls ? [controls] : []));
+      hasOptions[slot] = controls !== null;
+      rows[slot].options.replaceChildren(...(controls ? [controls] : []));
+      showRow(slot);
+    },
+    setShot: (slot, shot) => {
+      const shown = shots[slot];
+      if (shown?.label === shot?.label && shown?.place === shot?.place) {
+        return;
+      }
+      shots[slot] = shot;
+      showRow(slot);
     },
     showBands: (bands) => {
       models.a?.showBands(bands);

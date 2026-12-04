@@ -415,8 +415,11 @@ second brings the first transition. Until then, and in every stack saved
 before it, PASS works exactly as it did, with the Progress slider
 under the preview; while it plays that slider is hidden, because the timeline
 sets progress. Shots are the timeline's own media
-([timeline-player.ts](src/media/timeline-player.ts)), so the input rows keep
-what they had and come back when the timeline stops playing. The clock moves
+([timeline-player.ts](src/media/timeline-player.ts)). While the timeline
+plays, rows A and B name the shot each one shows, as "Shot 2", and follow
+the playhead; their menus offer only the fit, because the strip is where
+shots change. The media each row held is kept, and comes back when the
+timeline stops playing. The clock moves
 by the frame's time while playing and is separate from the time effects
 animate by, so pausing the timeline does not stop a noise from drifting.
 

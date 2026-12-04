@@ -218,6 +218,10 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
   "Depth of model B". A depth row linked to a model is named "Depth of A",
   reads "Model", and has no fit or white-is-near items, because that depth
   is always the frame's shape and always drawn the same way round.
+  While a timeline plays, rows A and B show its shots instead: the shot's
+  name, its kind as "Shot 3", and a tooltip saying the timeline fills the
+  input. Their menus list only the two fits and their settings fold away;
+  the strip is where shots change.
 - **Sound row.** The fourth input row. It has an icon where the others have a
   letter, the sound's name, and a 24px meter before the chevron: a 2px track
   in `--color-border` filled in `--color-text-muted` to the sound's level.

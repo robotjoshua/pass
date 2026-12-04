@@ -81,6 +81,7 @@ import { emptyState, iconButton } from './ui/dom';
 import type { ExportDialog } from './ui/export-dialog';
 import { chooseFile } from './ui/file-picker';
 import { renderInfoPanel } from './ui/info-panel';
+import type { ShotOnShow } from './ui/input-panel';
 import { createInputPanel } from './ui/input-panel';
 import type { PreviewView, RightTab } from './ui/layout-store';
 import { createLibraryPanel } from './ui/library-panel';
@@ -1247,6 +1248,32 @@ function start(): void {
     keysFrame = requestAnimationFrame(step);
   };
 
+  // Rows A and B name the shots on show, in frames of their own while the
+  // timeline plays, and their own media again once it stops. The panel
+  // writes a row only when its shot changes.
+  let shotsFrame = 0;
+  const shotOnShow = (index: number): ShotOnShow | null => {
+    const shot = stack.timeline.shots[index];
+    return shot ? { label: shot.source.label, place: index + 1 } : null;
+  };
+  const followShots = (): void => {
+    if (shotsFrame !== 0) {
+      return;
+    }
+    const step = (): void => {
+      if (!timelineActive) {
+        inputPanel.setShot('a', null);
+        inputPanel.setShot('b', null);
+        shotsFrame = 0;
+        return;
+      }
+      inputPanel.setShot('a', shotOnShow(timelinePlayer.moment.a));
+      inputPanel.setShot('b', shotOnShow(timelinePlayer.moment.b));
+      shotsFrame = requestAnimationFrame(step);
+    };
+    shotsFrame = requestAnimationFrame(step);
+  };
+
   /**
    * Follow the stack's timeline. When it starts to play, A and B and every
    * layer's progress are its; when it stops, they go back to the inputs and
@@ -1272,6 +1299,7 @@ function start(): void {
         showPicture('b', inputs.get('b'));
       }
     }
+    followShots();
     showTimeline();
   };
 

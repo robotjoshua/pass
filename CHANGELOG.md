@@ -197,6 +197,9 @@ All notable changes to PASS are recorded here. The format follows
   and every export plays them, number for number as in PASS.
 - The timeline plays from its first shot, so one shot is enough to animate
   controls over its hold.
+- While the timeline plays, input rows A and B name the shot each one shows,
+  as "Shot 2", following the playhead, and their menus offer only the fit.
+  The media each row held comes back when the timeline stops.
 
 ### Changed
 
