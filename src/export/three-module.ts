@@ -1,6 +1,13 @@
 import type { ExportModel } from './export-model';
 import type { ExportFile } from './export-text';
-import { blockComment, describeControls, describeLayers, fillTemplate } from './export-text';
+import {
+  blockComment,
+  describeAudio,
+  describeControls,
+  describeLayers,
+  fillTemplate,
+} from './export-text';
+import audioSource from './runtime-audio.js?raw';
 import threeTemplate from './runtime-three.js?raw';
 
 /**
@@ -30,12 +37,14 @@ export function exportThreeModule(model: ExportModel): ExportFile {
     '',
     'Also: effect.progress (0 to 1) for transitions, effect.mouse (a Vector2,',
     '0 to 1, origin bottom left) and effect.setSize(width, height).',
+    ...describeAudio(model, 'effect.setAudio(source)'),
   ]);
   // three.js has its own fit shader in the template, which can also convert
   // linear colour, so PASS's is left out.
   const { vertex, point, blend } = model.shaders;
   const script = fillTemplate(threeTemplate, {
     STACK: { literal: { ...model, shaders: { vertex, point, blend } } },
+    AUDIO: { code: audioSource },
   });
   return { name: 'pass-effect.three.js', type: 'text/javascript', text: `${notes}\n${script}` };
 }

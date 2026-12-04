@@ -1,3 +1,4 @@
+import type { AudioSettings } from '../media/audio-bands';
 import type { DepthWhite, FitMode, InputSlot, MediaInput } from '../media/media-input';
 import type { Quality } from '../renderer/prelude';
 import type { Layer, StackDocument } from '../stack/layer';
@@ -23,6 +24,8 @@ export interface ExportSource {
   readonly progress: number;
   readonly fit: Readonly<Record<InputSlot, FitMode>>;
   readonly depthWhite: DepthWhite;
+  /** How the preview measures its sound, which the export does the same way. */
+  readonly audio: AudioSettings;
   readonly media: Readonly<Record<InputSlot, MediaInput | null>>;
 }
 

@@ -1,5 +1,6 @@
 import { parseUniforms } from '../controls/uniform-parser';
 import { resolveBindings } from '../controls/uniform-values';
+import type { AudioBand, AudioSettings } from '../media/audio-bands';
 import type { DepthWhite, FitMode, InputSlot } from '../media/media-input';
 import blendShader from '../renderer/blend.frag?raw';
 import fitShader from '../renderer/fit.frag?raw';
@@ -26,6 +27,19 @@ export interface ExportUniform {
   readonly key: string;
   readonly type: UniformType;
   readonly value: number | boolean | readonly number[];
+}
+
+/** One control of an exported stack that follows the sound. */
+export interface ExportDrive {
+  /** The key of the control that is moved. */
+  readonly key: string;
+  /** The measurement of the sound it follows. */
+  readonly band: AudioBand;
+  /** How far it moves when the band is at its loudest, as a share of its range, -1 to 1. */
+  readonly amount: number;
+  /** The control's range, which the moved value is held inside. */
+  readonly min: number;
+  readonly max: number;
 }
 
 /** One layer of an exported stack: a shader and what it needs to run. */
@@ -93,6 +107,10 @@ export interface ExportModel {
   readonly depthWhite: DepthWhite;
   /** The transition progress the stack starts at, 0–1. */
   readonly progress: number;
+  /** How the sound is measured: the preview's Sensitivity and Smoothing. */
+  readonly audio: AudioSettings;
+  /** The controls that follow the sound. */
+  readonly drives: readonly ExportDrive[];
 }
 
 export interface ExportSettings {
@@ -103,6 +121,8 @@ export interface ExportSettings {
   readonly fit: Readonly<Record<InputSlot, FitMode>>;
   /** Which end of the preview's depth map is close to the camera. */
   readonly depthWhite: DepthWhite;
+  /** How the preview measures its sound. */
+  readonly audio: AudioSettings;
 }
 
 /** A name with everything but letters and digits removed, each word capitalised. */
@@ -166,13 +186,33 @@ export function buildExportModel(stack: StackDocument, settings: ExportSettings)
   const used = [...new Set(plan.steps.map((step) => step.layerId))].flatMap((id) =>
     stack.layers.filter((layer) => layer.id === id),
   );
-  const bindings = used.map((layer) => resolveBindings(parseUniforms(layer.source), layer.values));
+  const specs = used.map((layer) => parseUniforms(layer.source));
+  const bindings = used.map((layer, index) => resolveBindings(specs[index] ?? [], layer.values));
   const names = used.map((layer) => parseShaderHeader(layer.source).name);
   const keys = nameControls(
     used.map((_, index) => ({
       name: names[index] ?? '',
       uniforms: (bindings[index] ?? []).map((binding) => binding.name),
     })),
+  );
+
+  // A drive on a uniform the shader no longer has, or that is no longer a
+  // slider, is left out, as the preview leaves it out.
+  const drives = used.flatMap((layer, index) =>
+    (specs[index] ?? []).flatMap((spec, at): ExportDrive[] => {
+      const drive = layer.drives.get(spec.name);
+      return drive && spec.type === 'float'
+        ? [
+            {
+              key: keys[index]?.[at] ?? spec.name,
+              band: drive.band,
+              amount: drive.amount,
+              min: spec.min,
+              max: spec.max,
+            },
+          ]
+        : [];
+    }),
   );
 
   return {
@@ -207,5 +247,7 @@ export function buildExportModel(stack: StackDocument, settings: ExportSettings)
     fit: { a: settings.fit.a, b: settings.fit.b, depth: settings.fit.depth },
     depthWhite: settings.depthWhite,
     progress: settings.progress,
+    audio: { sensitivity: settings.audio.sensitivity, smoothing: settings.audio.smoothing },
+    drives,
   };
 }

@@ -104,6 +104,8 @@ function createPyramid(levels, width, height) {
   };
 }
 
+// __PASS_AUDIO__
+
 /**
  * Runs a PASS stack on a three.js renderer.
  *
@@ -157,6 +159,8 @@ export class PassEffect {
       uMode: { value: 0 },
     });
 
+    /** The sound the driven controls follow, measured once a frame. */
+    this.audio = createPassAudio(STACK.audio);
     /** Each control's uniform, by the control's key. */
     this.controls = new Map();
     this.layers = STACK.layers.map((layer) => {
@@ -233,6 +237,12 @@ export class PassEffect {
     this.scratch = createTarget(this.width, this.height);
     // Every picture of the frame being drawn, by number.
     this.pictures = [];
+    // The controls that follow the sound, each with its uniform and the
+    // value it was set to, which is what the sound moves it away from.
+    this.driven = STACK.drives.map((drive) => {
+      const uniform = this.controls.get(drive.key);
+      return { drive, uniform, base: uniform.value };
+    });
   }
 
   /** Change a control by its key. Colours and pairs are arrays of numbers. */
@@ -240,7 +250,21 @@ export class PassEffect {
     const uniform = this.controls.get(key);
     if (uniform) {
       uniform.value = value;
+      // A driven control moves around the value set here.
+      const driven = this.driven.find((each) => each.uniform === uniform);
+      if (driven) {
+        driven.base = value;
+      }
     }
+  }
+
+  /**
+   * Choose the sound the driven controls follow: an <audio> or <video>
+   * element, a MediaStream such as a microphone, an AnalyserNode, or null
+   * for none. Without a sound the controls stay where they are set.
+   */
+  setAudio(source) {
+    this.audio.connect(source);
   }
 
   /** Set the size of the frame in real pixels. Feedback effects start again. */
@@ -274,6 +298,15 @@ export class PassEffect {
     const previousAlpha = renderer.getClearAlpha();
     renderer.getClearColor(this.clearColor);
     renderer.autoClear = false;
+
+    // Measure the sound once, then move each driven control: the value it
+    // was set to, plus the band's loudness times the drive's share of the
+    // control's range, held inside that range.
+    this.audio.update(time);
+    for (const { drive, uniform, base } of this.driven) {
+      const moved = base + drive.amount * this.audio.values[drive.band] * (drive.max - drive.min);
+      uniform.value = Math.min(drive.max, Math.max(drive.min, moved));
+    }
 
     // Part 1: the inputs. With nothing given, input A is black, input B
     // shows input A, and the depth map is black, which reads as nearest.
@@ -319,6 +352,7 @@ export class PassEffect {
 
   /** Release every render target, material and geometry. */
   dispose() {
+    this.audio.connect(null);
     for (const target of this.targets()) {
       target.dispose();
     }

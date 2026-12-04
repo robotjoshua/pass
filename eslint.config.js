@@ -33,9 +33,12 @@ export default tseslint.config(
         ...Object.fromEntries(
           [
             'AbortController',
+            'AudioContext',
             'HTMLElement',
+            'HTMLMediaElement',
             'HTMLVideoElement',
             'Image',
+            'MediaStream',
             'cancelAnimationFrame',
             'customElements',
             'document',
@@ -45,7 +48,9 @@ export default tseslint.config(
             '__PASS_CONTROLS__',
             '__PASS_MEDIA__',
             '__PASS_STACK__',
-            // Defined in runtime-player.js, which is inlined beside its users.
+            // Defined in runtime-audio.js and runtime-player.js, which are
+            // inlined beside their users.
+            'createPassAudio',
             'createPassPlayer',
           ].map((name) => [name, 'readonly']),
         ),
@@ -55,7 +60,7 @@ export default tseslint.config(
       ...tseslint.configs.disableTypeChecked.rules,
       '@typescript-eslint/no-unused-vars': [
         'error',
-        { varsIgnorePattern: '^createPassPlayer$', argsIgnorePattern: '^_' },
+        { varsIgnorePattern: '^createPass(Audio|Player)$', argsIgnorePattern: '^_' },
       ],
       'no-redeclare': ['error', { builtinGlobals: false }],
     },

@@ -13,6 +13,8 @@
   // and the value it starts at.
   const CONTROLS = __PASS_CONTROLS__;
 
+  // __PASS_AUDIO__
+
   // __PASS_PLAYER__
 
   /** Read a control's value from attribute text, or return null if it is not one. */
@@ -99,6 +101,14 @@
     /** Use an <img> or <video> element as media input 'a', 'b' or 'depth'. */
     setInput(name, element) {
       this.#player?.setInput(name, element);
+    }
+
+    /**
+     * Choose the sound the driven controls follow: an <audio> or <video>
+     * element, a MediaStream such as a microphone, an AnalyserNode, or null.
+     */
+    setAudio(source) {
+      this.#player?.setAudio(source);
     }
 
     /** Bring the player in line with one attribute. `text` is null when it is absent. */

@@ -2,12 +2,14 @@ import type { ExportModel, ExportUniform } from './export-model';
 import type { ExportFile } from './export-text';
 import {
   blockComment,
+  describeAudio,
   describeControls,
   describeLayers,
   fillTemplate,
   printHexColor,
   printValue,
 } from './export-text';
+import audioSource from './runtime-audio.js?raw';
 import componentTemplate from './runtime-component.js?raw';
 import playerSource from './runtime-player.js?raw';
 import type { ExportMedia } from './web-page';
@@ -91,11 +93,13 @@ export function exportWebComponent(model: ExportModel, media: ExportMedia): Expo
     'From script: element.set(key, value) changes a control by its key, the',
     'attribute in camel case after a u, so grain-amount is uGrainAmount, and',
     "element.setInput('a', 'b' or 'depth', element) takes an <img> or <video>.",
+    ...describeAudio(model, 'element.setAudio(source)'),
   ]);
   const script = fillTemplate(componentTemplate, {
     STACK: { literal: model },
     MEDIA: { literal: { a: media.a, b: media.b, depth: media.depth } },
     CONTROLS: { literal: controls },
+    AUDIO: { code: audioSource },
     PLAYER: { code: playerSource },
   });
   return { name: 'pass-effect.js', type: 'text/javascript', text: `${notes}\n${script}` };

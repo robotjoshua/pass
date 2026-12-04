@@ -36,6 +36,11 @@ function createPassPlayer(canvas, stack) {
     }
   }
 
+  /** The sound the driven controls follow, measured once a frame. */
+  const audio = createPassAudio(stack.audio);
+  /** How each driven control follows the sound, by the control's key. */
+  const drives = new Map(stack.drives.map((drive) => [drive.key, drive]));
+
   /** The image or video element each media input reads from. */
   const media = { a: null, b: null, depth: null };
   let progress = stack.progress;
@@ -202,6 +207,7 @@ function createPassPlayer(canvas, stack) {
             key: uniform.key,
             type: uniform.type,
             location: locate(uniform.name),
+            drive: drives.get(uniform.key) ?? null,
           })),
           uFeedback: locate('uFeedback'),
           uPyramid: locate('uPyramid'),
@@ -301,12 +307,22 @@ function createPassPlayer(canvas, stack) {
     return slot.fitted.texture;
   }
 
+  /**
+   * A driven control's value for this frame: the value it was set to, moved
+   * by the band's loudness times the drive's share of the control's range,
+   * and held inside that range.
+   */
+  function follow(value, drive) {
+    const moved = value + drive.amount * audio.values[drive.band] * (drive.max - drive.min);
+    return Math.min(drive.max, Math.max(drive.min, moved));
+  }
+
   /** Send one control's value to the program in use. */
   function applyUniform(uniform) {
     const value = values.get(uniform.key);
     switch (uniform.type) {
       case 'float':
-        gl.uniform1f(uniform.location, value);
+        gl.uniform1f(uniform.location, uniform.drive ? follow(value, uniform.drive) : value);
         break;
       case 'int':
         gl.uniform1i(uniform.location, value);
@@ -453,6 +469,8 @@ function createPassPlayer(canvas, stack) {
       }
       const { pictures } = gpu;
       gl.bindVertexArray(gpu.triangle);
+      // Measure the sound once, so every layer sees the same moment of it.
+      audio.update(seconds);
 
       // Part 1: the media. With nothing in it, input A is black, input B
       // shows input A, and the depth map is black, which reads as nearest.
@@ -537,9 +555,19 @@ function createPassPlayer(canvas, stack) {
       progress = value;
     },
 
+    /**
+     * Choose the sound the driven controls follow: an <audio> or <video>
+     * element, a MediaStream such as a microphone, an AnalyserNode, or null
+     * for none. Without a sound the controls stay where they are set.
+     */
+    setAudio(source) {
+      audio.connect(source);
+    },
+
     /** Stop listening and release everything on the GPU. */
     dispose() {
       listeners.abort();
+      audio.connect(null);
       gpu = null;
       // Losing the context on purpose frees every texture and program at once.
       gl.getExtension('WEBGL_lose_context')?.loseContext();

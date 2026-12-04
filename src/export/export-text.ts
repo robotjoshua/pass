@@ -1,4 +1,5 @@
-import type { ExportModel, ExportUniform } from './export-model';
+import { AUDIO_BANDS } from '../media/audio-bands';
+import type { ExportDrive, ExportModel, ExportUniform } from './export-model';
 import { printLiteral } from './js-literal';
 
 /** A finished export: text ready to be saved or copied. */
@@ -90,10 +91,34 @@ export function describeLayers(model: ExportModel): string[] {
   return lines;
 }
 
+/** A drive as a note beside its control, such as "follows Bass by +0.5". */
+function printDrive(drive: ExportDrive): string {
+  const band = AUDIO_BANDS.find((each) => each.id === drive.band)?.label ?? '';
+  return `follows ${band} by ${drive.amount < 0 ? '' : '+'}${printNumber(drive.amount)}`;
+}
+
+/**
+ * What an opening comment says about sound, for a stack with controls that
+ * follow it. `call` is how the export is handed a sound, such as
+ * `player.setAudio(source)`. A stack with no such control gets no lines.
+ */
+export function describeAudio(model: ExportModel, call: string): string[] {
+  if (model.drives.length === 0) {
+    return [];
+  }
+  return [
+    '',
+    `Sound: ${call} gives the controls marked "follows" a sound to`,
+    'move with. It takes an <audio> or <video> element, a MediaStream such as a',
+    'microphone, or an AnalyserNode. Until then they stay where they are set.',
+  ];
+}
+
 /**
  * A table of the stack's controls for an opening comment, grouped under the
  * layer each belongs to: one line for each control, with the name it is set
- * by, its type and the value it starts at.
+ * by, its type and the value it starts at, and what it follows if the sound
+ * moves it.
  */
 export function describeControls(
   model: ExportModel,
@@ -105,15 +130,14 @@ export function describeControls(
     return ['  (none)'];
   }
   const width = Math.max(0, ...controls.map((uniform) => nameOf(uniform).length));
+  const line = (uniform: ExportUniform): string => {
+    const drive = model.drives.find((each) => each.key === uniform.key);
+    const text = `    ${nameOf(uniform).padEnd(width)}  ${uniform.type.padEnd(5)}  ${valueOf(uniform)}`;
+    return drive ? `${text}  (${printDrive(drive)})` : text;
+  };
   return model.layers
     .filter((layer) => layer.uniforms.length > 0)
-    .flatMap((layer) => [
-      `  ${layer.name}`,
-      ...layer.uniforms.map(
-        (uniform) =>
-          `    ${nameOf(uniform).padEnd(width)}  ${uniform.type.padEnd(5)}  ${valueOf(uniform)}`,
-      ),
-    ]);
+    .flatMap((layer) => [`  ${layer.name}`, ...layer.uniforms.map(line)]);
 }
 
 /** Wrap lines in a block comment. */

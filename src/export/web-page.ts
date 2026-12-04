@@ -1,6 +1,13 @@
 import type { ExportModel } from './export-model';
 import type { ExportFile } from './export-text';
-import { blockComment, describeControls, describeLayers, fillTemplate } from './export-text';
+import {
+  blockComment,
+  describeAudio,
+  describeControls,
+  describeLayers,
+  fillTemplate,
+} from './export-text';
+import audioSource from './runtime-audio.js?raw';
 import pageTemplate from './runtime-page.js?raw';
 import playerSource from './runtime-player.js?raw';
 
@@ -27,10 +34,12 @@ export function exportWebPage(model: ExportModel, media: ExportMedia): ExportFil
     '',
     'Also: player.setProgress(0 to 1) for transitions, and',
     "player.setInput('a', 'b' or 'depth', element) for your own <img> or <video>.",
+    ...describeAudio(model, 'player.setAudio(source)'),
   ]);
   const script = fillTemplate(pageTemplate, {
     STACK: { literal: model },
     MEDIA: { literal: { a: media.a, b: media.b, depth: media.depth } },
+    AUDIO: { code: audioSource },
     PLAYER: { code: playerSource },
   })
     // Text that looks like a closing script tag would end the script early.

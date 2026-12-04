@@ -579,6 +579,7 @@ function start(): void {
           progress: frame.progress,
           fit: fits,
           depthWhite,
+          audio: bands.settings,
           media: { a: inputs.get('a'), b: inputs.get('b'), depth: inputs.get('depth') },
         }),
       frame: () =>

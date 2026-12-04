@@ -6,6 +6,8 @@ const STACK = __PASS_STACK__;
 // with an <img> or a <video> element. The inputs are 'a', 'b' and 'depth'.
 const MEDIA = __PASS_MEDIA__;
 
+// __PASS_AUDIO__
+
 // __PASS_PLAYER__
 
 const canvas = document.querySelector('canvas');
