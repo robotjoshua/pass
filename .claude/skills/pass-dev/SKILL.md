@@ -37,6 +37,7 @@ author tests by hand.
     capture, and a fill or whole-picture fit
 15. A depth input and `uDepth`, with Fog, Focus Blur and Parallax
 16. A sound input measured into four bands, which can drive any slider
+17. 3D models as a media input: a glTF reader and a model pass with depth
 
 Stage 8 was added on 2026-12-03 at the author's request. The decisions behind
 it:
@@ -175,7 +176,8 @@ it. When the first real file lands in a folder, delete its `.gitkeep`.
   WebGL bugs.
 - **One draw per pass.** A pass is a full-screen triangle drawn into a
   framebuffer. The stack is a chain of such passes reading from one texture
-  and writing to another (ping-pong).
+  and writing to another (ping-pong). The model pass is the one exception
+  (see "3D models").
 - **Handle context loss.** Listen for `webglcontextlost` and
   `webglcontextrestored`, and rebuild GPU resources from the stack data.
 - **Time the GPU on the GPU.** A draw call only queues work, so a JavaScript
@@ -217,6 +219,49 @@ of source, add a file in `media/` that returns one, and keep to these rules:
   the nearest Depth output before it, and puts those wires right again when a
   layer is added, moved, duplicated or removed. A wire someone placed by hand
   is never touched. Keep that true when changing how the list rewires.
+
+## 3D models
+
+A model is a media input with no element. `media/gltf.ts` reads the file into
+plain data (`media/model.ts`), `media/model-input.ts` keeps the camera, and
+`renderer/model-pass.ts` draws it. Nothing is borrowed from a glTF library.
+
+- **The maths stays in `media/`, the GPU in `renderer/`.** The source hands
+  the renderer finished matrices and directions each frame
+  (`media/matrix.ts`), written into arrays made once. The model pass does no
+  matrix work and the source never sees `gl`.
+- **Raise `revision` only when the view changes.** A still camera in a frame
+  of the same size must leave it alone, so a model that does not spin costs
+  nothing after its first frame.
+- **Put back what you change.** Every other pass assumes the depth test, face
+  culling and blending are off, the depth mask on, and the full-screen
+  triangle's vertex array bound. The model pass sets them back before it
+  returns, and the renderer binds the triangle again after it.
+- **Solid first, see-through last.** Opaque and cut-out meshes are drawn in
+  any order with depth writes on. Blended ones follow, far to near, tested
+  against depth but not written to it. The sorting list is built when the
+  model is set, and sorted in place in the frame.
+- **Refuse what cannot be read.** A file that needs Draco, meshopt, Basis
+  textures or sparse accessors throws an error that names the feature. Check
+  every index and byte range against the data before using it: a model file
+  comes from outside PASS. A missing picture is not an error; the model is
+  drawn without it and the user is told.
+- **The file's numbers are amounts of light.** Colour factors and corner
+  colours are linear, and a base colour picture is uploaded as sRGB so the
+  GPU converts it on reading. `model.frag` adds light in linear and converts
+  to screen values once, at the end. The background colour is a screen value
+  and is written as it is.
+- **The model's shaders follow the commenting rule** in `pass-glsl`, though
+  they are internal and take no `@ui` annotations.
+- **Exports carry a still.** `Renderer.readInput` reads the slot's picture
+  back and `export/media-snapshot.ts` writes it as a PNG. The exported
+  players have no model code, so a change to how a model is drawn needs no
+  change to them.
+- **Test with files, not only the sample.** Build small glTF files in the
+  test (a quad is enough) for each feature and each refusal, export one scene
+  from Blender run from the command line, and check pixels: which colour is
+  where, that near hides far in either file order, and that the picture is
+  the same after a lost context.
 
 ## Sound
 

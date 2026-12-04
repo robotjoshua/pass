@@ -133,7 +133,11 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
   the picture is fitted, with a hairline between the groups and a check on
   the current choice. A source with settings shows them directly under its
   row as ordinary control rows, on the panel's left edge; there is no dialog
-  and no disclosure arrow. A text row is named by its first line. The depth
+  and no disclosure arrow. A text row is named by its first line. A 3D model
+  row reads "Model" and shows its camera: Spin, Rotate, Tilt, Distance, Lens
+  and Light as sliders, then a Background swatch. The model samples sit in a
+  group of their own under the picture samples, and a model, like text, has
+  no fit items. The depth
   input is the third row, lettered D. Its menu has the depth samples, "Choose
   files…" and "None", the two fits, and "White is near" or "White is far".
 - **Sound row.** The fourth input row. It has an icon where the others have a

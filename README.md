@@ -65,7 +65,9 @@ Then open the URL Vite prints (http://localhost:5173 by default).
 
 PASS draws with raw WebGL2. Every pass is one oversized triangle that covers
 the frame, so the fragment shader runs once per pixel
-([fullscreen.vert](src/renderer/fullscreen.vert)).
+([fullscreen.vert](src/renderer/fullscreen.vert)). The one exception is a 3D
+model used as an input, which is drawn as real geometry before the effects
+run ([model-pass.ts](src/renderer/model-pass.ts)).
 
 A frame has three parts ([renderer.ts](src/renderer/renderer.ts)):
 
@@ -93,6 +95,7 @@ be, and files can also be dropped on a row or on the preview.
 | Animation        | An animated GIF, WebP or PNG, played at the timing in the file     |
 | Image sequence   | Several stills chosen together, played in the order of their names |
 | Text             | Words you type, set in a font you pick                             |
+| 3D model         | A glTF file (`.glb` or `.gltf`), drawn live and turned by a camera |
 | Webcam           | The camera, live                                                   |
 | Screen or window | A screen, a window or a browser tab, live                          |
 
@@ -109,6 +112,13 @@ be, and files can also be dropped on a row or on the preview.
   the Font menu reads a TTF, OTF, WOFF or WOFF2 from disk. Size is the height
   of the letters as a share of the frame; a line too long for the frame
   shrinks the text until it fits.
+- **3D models.** Inputs A and B take a glTF 2.0 model: a `.glb`, or a `.gltf`
+  chosen together with the `.bin` and picture files beside it. This is the
+  way in for a model exported from Blender. The model is drawn at the frame's
+  size under a fixed studio light, and the row grows a camera: Spin (degrees
+  a second), Rotate, Tilt, Distance, Lens (the angle of view), Light (where
+  the lamp stands, relative to the camera) and Background. The Knot sample is
+  a model to try. See [What PASS reads from a model](#what-pass-reads-from-a-model).
 
 - **Depth.** Input D takes a depth map: a grey picture, the same shape as
   input A, in which brightness says how far away each pixel is. Fog, Focus
@@ -125,6 +135,38 @@ revision number when the canvas changes, and the renderer uploads a still
 source again only when that number moves. Video and live sources upload every
 frame. An exported page or component carries one still frame of each input;
 call `setInput` with your own `<img>` or `<video>` to replace it.
+
+A 3D model is the one source that is not an element. It has no pixels to
+upload, so the renderer draws it straight into the texture a picture would be
+fitted into, and draws it again only when its camera moves or the frame
+changes size.
+
+#### What PASS reads from a model
+
+[gltf.ts](src/media/gltf.ts) is a glTF reader written for PASS, with no
+library behind it.
+
+| Read                                                                 | Not read                                             |
+| -------------------------------------------------------------------- | ---------------------------------------------------- |
+| Meshes of triangles, strips and fans, with or without an index list  | Animation, skins and morph targets: the model stands |
+| The node tree: every mesh where the scene places it                  | The file's own cameras and lights                    |
+| Base colour: the factor, the texture and a colour for each corner    | Normal, roughness, occlusion and emissive textures   |
+| The metallic, roughness and emissive factors                         | A second set of UVs, and texture transforms          |
+| Opaque, cut-out and see-through materials, one-sided or two-sided    | Points and lines                                     |
+| Whole-number (quantized) attributes, and PNG, JPEG, WebP, AVIF files |                                                      |
+
+A mesh without normals is given flat ones. A file that uses Draco or meshopt
+compression, Basis textures or sparse accessors is refused with a message
+that says which, because drawing it wrongly would be worse. A model with a
+picture missing is drawn without it, and the line under the preview names the
+file.
+
+The model is lit in [model.frag](src/renderer/model.frag): one main light, a
+soft sky above and a dim ground below, worked out in amounts of light with
+the standard metallic-roughness sums (a GGX highlight over an even matt
+part) and converted to screen values at the end. It is drawn into buffers
+with a depth buffer and four samples a pixel, which are then averaged into
+the input's texture, so its edges are smooth before any effect reads them.
 
 ### Sound
 
@@ -464,6 +506,11 @@ player.setAudio(music);
 Until then the controls stay where they were set, so the export shows the
 stack at rest. The sound itself is not written into the file.
 
+A 3D model travels as a still: the page and the element carry the frame the
+preview is showing when you export, at the preview's size, and it stands
+where the camera left it. The exports do not carry the model or draw it. In
+three.js, render your own scene to a texture and pass that as `input`.
+
 - **One plan, drawn three ways.** The list of steps a frame runs is worked out
   by [frame-plan.ts](src/renderer/frame-plan.ts), a function with no GPU in
   it. The preview follows that list, and so does every export:
@@ -597,8 +644,8 @@ rest of the app needs.
   arrangement is remembered between visits. Stored data is validated on load.
 - **Left panel**: the media inputs A, B and D and the sound, then the effect
   stack, then the library, which lists every effect by category. An input set
-  to text or to an image sequence shows its controls under its row, and so
-  does the sound ([audio-row.ts](src/ui/audio-row.ts)). Click an effect to add it
+  to text, an image sequence or a 3D model shows its controls under its row
+  ([model-options.ts](src/ui/model-options.ts)), and so does the sound ([audio-row.ts](src/ui/audio-row.ts)). Click an effect to add it
   after the selected layer. Drag the line above the library to give it more or
   less of the panel; the stack and the library scroll separately.
 - **Right panel**: Controls, Code and Info for the selected layer. The Info tab
@@ -648,10 +695,10 @@ it, and right-click a layer for Duplicate and Delete.
 ## Project structure
 
 ```
-public/            static assets (sample images, video, favicon)
+public/            static assets (sample images and models, video, favicon)
 src/
   main.ts          app entry point
-  renderer/        WebGL2 context, programs, textures, ping-pong framebuffers, pass graph, render loop
+  renderer/        WebGL2 context, programs, textures, ping-pong framebuffers, pass graph, 3D model pass, render loop
   shaders/
     common/        shared GLSL (noise, color, math helpers)
     presets/       one folder per effect: shader.frag (or shader.vert) + meta.json
@@ -659,7 +706,7 @@ src/
   graph/           node graph view: nodes, sockets, wires, layout
   editor/          CodeMirror setup, GLSL error markers, compiled view
   controls/        uniform parser + auto-generated UI controls
-  media/           image, vector, video, sequence, text, webcam, screen and sound inputs
+  media/           image, vector, video, sequence, text, 3D model, webcam, screen and sound inputs
   export/          Three.js, plain WebGL, web component and GLSL exporters, PNG and WebM capture
   presets/         preset loading, saving, JSON import/export
   perf/            frame timing and per-pass cost estimates

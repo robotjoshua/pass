@@ -45,10 +45,10 @@ in its area:
 ## Structure
 
 ```
-public/            static assets (sample images, video, favicon)
+public/            static assets (sample images and models, video, favicon)
 src/
   main.ts          app entry point
-  renderer/        WebGL2 context, programs, textures, ping-pong framebuffers, pass graph, render loop
+  renderer/        WebGL2 context, programs, textures, ping-pong framebuffers, pass graph, 3D model pass, render loop
   shaders/
     common/        shared GLSL (noise, color, math helpers)
     presets/       one folder per effect: shader.frag + meta.json
@@ -56,7 +56,7 @@ src/
   graph/           node graph view: nodes, sockets, wires, layout
   editor/          CodeMirror setup, GLSL error markers, compiled view
   controls/        uniform parser + auto-generated UI controls
-  media/           image, vector, video, sequence, text, webcam, screen and sound inputs
+  media/           image, vector, video, sequence, text, 3D model, webcam, screen and sound inputs
   export/          Three.js, plain WebGL, web component and GLSL exporters
   presets/         preset loading, saving, JSON import/export
   perf/            frame timing and per-pass cost estimates

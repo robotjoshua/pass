@@ -152,6 +152,15 @@ value and calls `Renderer.render`
    through the same pass, which also turns a white-is-near depth map over, so
    that `uDepth` is 0 at the nearest point whichever way the file was drawn.
    A media input nothing reads is not uploaded, and an empty one reads black.
+   A 3D model skips the upload and the fit. Its source
+   ([model-input.ts](../src/media/model-input.ts)) works out the camera's
+   matrix before the frame, and [model-pass.ts](../src/renderer/model-pass.ts)
+   draws the meshes with it into buffers of its own, which have a depth
+   buffer and four samples a pixel, then averages those into the same render
+   target a picture would be fitted into. It is the only draw in PASS that is
+   not a full-screen triangle or a set of points, so it puts back every piece
+   of state it changes (the depth test, face culling, blending) before the
+   steps run. A model whose camera is still is not drawn again.
 2. **Run the steps.** For each step in the plan, the renderer binds the
    step's program and its framebuffer, sets the viewport, binds the input
    textures, sends the uniforms and draws one triangle that covers the frame
@@ -186,6 +195,7 @@ If the browser takes the WebGL context away, the renderer stops drawing. When
 the context comes back, everything on the GPU has gone with it, so the
 renderer makes its textures again and each pass compiles the last source that
 worked for it. That is why a pass keeps its source and not only the program.
+A model's meshes and pictures are sent again from the data its source holds.
 
 ## Measuring
 

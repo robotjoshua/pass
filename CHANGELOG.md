@@ -62,6 +62,21 @@ All notable changes to PASS are recorded here. The format follows
   `MediaStream` or an `AnalyserNode`. An export measures sound exactly as the
   preview does, so a driven control moves the same way outside PASS.
 
+- 3D models as a media input. Inputs A and B take a glTF 2.0 file, a `.glb`
+  or a `.gltf` with the files beside it, read by a loader written for PASS:
+  meshes, the node tree, base colour (factor, texture and corner colours),
+  the metallic, roughness and emissive factors, and opaque, cut-out,
+  see-through and two-sided materials. Draco, meshopt, Basis textures and
+  sparse accessors are refused with a message that names them.
+- A model is drawn with real geometry, a depth buffer and four samples a
+  pixel, under a fixed studio light worked out in linear light, straight
+  into the texture the effects read.
+- A camera under a model's row: Spin, Rotate, Tilt, Distance, Lens, Light and
+  Background.
+- A Knot sample model.
+- The page and web component exports carry a still of a model input, the
+  frame the preview shows at its size.
+
 ### Changed
 
 - A bypassed or deleted node with several outputs passes on, for each output,
