@@ -40,6 +40,14 @@
   overflow-y: auto;
 }
 
+/* The input is as tall as what it holds. When that is more than the panel
+   has room for, as with a model that has many shape keys, it gives way and
+   scrolls inside itself, so the stack and the library stay on screen. */
+.panel--left .section--content {
+  flex: 0 1 auto;
+  min-height: var(--size-section-min);
+}
+
 /* The stack takes the height the other sections leave. */
 .panel--left .section--fill {
   flex: 1 1 0;
