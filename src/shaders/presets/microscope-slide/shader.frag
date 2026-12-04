@@ -545,11 +545,17 @@ void drawBacteria(vec2 local, float size, float seed, float time, float softness
       vec2 jiggle = 0.07 * vec2(sin(time * (1.3 + pick * 2.1) + pick * 40.0),
                                 cos(time * (1.7 + pickTwo * 1.6) + pickTwo * 23.0));
 
-      // Where the cell sits, scattered within its square so no grid shows.
-      vec2 site = square + 0.5 + (vec2(pick, pickTwo) - 0.5) * 0.5 + jiggle;
+      // Where the cell rests, scattered within its square so no grid shows.
+      vec2 rest = square + 0.5 + (vec2(pick, pickTwo) - 0.5) * 0.5;
 
-      // The same place in the clump's own coordinates.
-      vec2 siteLocal = site * spacing;
+      // Where it is now, wobbling around that resting place.
+      vec2 site = rest + jiggle;
+
+      // The resting place in the clump's own coordinates. Whether a cell
+      // belongs to the clump is decided from here and not from where it has
+      // jiggled to, or cells near the rim would blink in and out as they
+      // wobble across the edge.
+      vec2 siteLocal = rest * spacing;
 
       // Which way it lies from the clump's middle.
       float siteAngle = atan(siteLocal.y, siteLocal.x);

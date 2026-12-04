@@ -240,6 +240,9 @@ All notable changes to PASS are recorded here. The format follows
 - Microscope Slide no longer shimmers in a small preview. Granules, hairs,
   ribs, stripes and chloroplasts finer than a few pixels fade to their
   average, and ciliates rock half as far as they swim.
+- Bacteria at the rim of a Microscope Slide clump no longer blink in and out
+  as they jiggle: whether a cell belongs to the clump is decided from where
+  it rests, not from where it has wobbled to.
 - Trails no longer leaves a faint ghost that never fades at high persistence.
 - Disposing a renderer gives its WebGL context back to the browser, rather
   than leaving it for the garbage collector.
