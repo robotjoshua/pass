@@ -1,5 +1,6 @@
 {
   "category": "Utility",
+  "tier": "common",
   "presets": [
     { "name": "Ember", "values": {} },
     {

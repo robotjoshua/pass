@@ -295,6 +295,35 @@
   color: var(--color-text-faint);
 }
 
+/* Each effect's tier is a dot in its row's gutter, centred under the
+   section's chevron, so the dots run in one column down the list. */
+.library__row {
+  position: relative;
+}
+
+.library__row > .tier-dot {
+  position: absolute;
+  top: calc(50% - var(--size-step-dot) / 2);
+  left: calc(var(--space-2) + var(--size-chevron) / 2 - var(--size-step-dot) / 2);
+}
+
+/* The key to the dots, on one line above the first category. */
+.library__key {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--size-control);
+  padding: 0 var(--space-3) 0 var(--space-6);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.library__key-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 /* The plus sign says what a click will do, and shows only on the row in use. */
 .library__add {
   opacity: 0;

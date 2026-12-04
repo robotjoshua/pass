@@ -1,5 +1,6 @@
 {
   "category": "Transition",
+  "tier": "common",
   "presets": [
     { "name": "Mosaic", "values": {} },
     {

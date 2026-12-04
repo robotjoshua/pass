@@ -1,5 +1,6 @@
 {
   "category": "Post",
+  "tier": "essential",
   "presets": [
     { "name": "Soft highlights", "values": {} },
     { "name": "Dreamy", "values": { "uThreshold": 0.45, "uIntensity": 1.6, "uSpread": 0.8 } },

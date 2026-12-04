@@ -1,5 +1,6 @@
 {
   "category": "Generative",
+  "tier": "common",
   "presets": [
     { "name": "Dusk", "values": {} },
     {

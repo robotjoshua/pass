@@ -1,5 +1,6 @@
 {
   "category": "Transition",
+  "tier": "essential",
   "presets": [
     { "name": "Burning paper", "values": {} },
     {

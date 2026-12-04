@@ -1,5 +1,6 @@
 {
   "category": "Utility",
+  "tier": "specialist",
   "presets": [
     { "name": "Unchanged", "values": {} },
     { "name": "Brighter", "values": { "uValue": 1.5 } },

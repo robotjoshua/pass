@@ -1,5 +1,6 @@
 {
   "category": "Utility",
+  "tier": "common",
   "presets": [
     { "name": "Crossfade", "values": {} },
     { "name": "Double exposure", "values": { "uMode": 3, "uFactor": 0.8 } },

@@ -1,4 +1,4 @@
-import type { Category, Preset } from '../presets/effect-meta';
+import type { Category, Preset, Tier } from '../presets/effect-meta';
 import { parseEffectMeta } from '../presets/effect-meta';
 import { parseShaderHeader } from './shader-header';
 
@@ -10,6 +10,8 @@ export interface Effect {
   readonly name: string;
   /** Where the library lists it. */
   readonly category: Category;
+  /** How much it matters, which orders it within its category. */
+  readonly tier: Tier;
   readonly source: string;
   /** Named sets of control values that ship with the effect. */
   readonly presets: readonly Preset[];

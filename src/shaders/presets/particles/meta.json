@@ -1,5 +1,6 @@
 {
   "category": "Particles",
+  "tier": "common",
   "presets": [
     { "name": "Dust", "values": {} },
     {

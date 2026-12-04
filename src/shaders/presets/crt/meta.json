@@ -1,5 +1,6 @@
 {
   "category": "Stylize",
+  "tier": "common",
   "presets": [
     { "name": "Living room set", "values": {} },
     {

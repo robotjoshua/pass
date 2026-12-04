@@ -1,5 +1,6 @@
 {
   "category": "Distort",
+  "tier": "common",
   "presets": [
     { "name": "Magnifier", "values": { "uRadius": 0.25, "uBulge": 0.55, "uFringe": 0.2 } },
     { "name": "Pinch", "values": { "uBulge": -0.6, "uRadius": 0.4 } },

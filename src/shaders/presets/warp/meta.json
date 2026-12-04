@@ -1,5 +1,6 @@
 {
   "category": "Transition",
+  "tier": "specialist",
   "presets": [
     { "name": "Sweep across", "values": {} },
     { "name": "Rise", "values": { "uWarpDirection": [0, 1], "uWarpSoftness": 0.8 } },

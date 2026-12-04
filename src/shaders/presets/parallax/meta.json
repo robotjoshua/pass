@@ -1,5 +1,6 @@
 {
   "category": "Distort",
+  "tier": "specialist",
   "presets": [
     { "name": "Window", "values": {} },
     {

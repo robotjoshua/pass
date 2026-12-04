@@ -35,6 +35,15 @@
   --color-step-effects: #ac93da;
   --color-step-output: #de8fa0;
 
+  /* How much a library effect matters, as one green stepped from bright to
+     dim, so the order reads at a glance: essential, common, specialist. A
+     hue of its own, apart from the accent and the steps, because it ranks
+     effects rather than placing them in the pipeline. Marks only, like the
+     step colours. The dimmest is still 3:1 against the panel. */
+  --color-tier-essential: #a6d987;
+  --color-tier-common: #739e5e;
+  --color-tier-specialist: #52703f;
+
   /* Type */
   --font-ui: 'Inter Variable', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;

@@ -1,5 +1,6 @@
 {
   "category": "Feedback",
+  "tier": "common",
   "presets": [
     { "name": "Soft echo", "values": { "uPersistence": 0.9 } },
     { "name": "Long exposure", "values": { "uPersistence": 0.98 } },

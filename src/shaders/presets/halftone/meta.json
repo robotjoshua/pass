@@ -1,5 +1,6 @@
 {
   "category": "Stylize",
+  "tier": "essential",
   "presets": [
     { "name": "Newspaper", "values": {} },
     { "name": "Magazine", "values": { "uInks": 1, "uDotSize": 6, "uSoftness": 0.8 } },

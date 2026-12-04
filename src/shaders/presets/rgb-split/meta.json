@@ -1,5 +1,6 @@
 {
   "category": "Distort",
+  "tier": "essential",
   "presets": [
     { "name": "Subtle fringe", "values": { "uSplitAmount": 0.003, "uTearEnabled": false } },
     {

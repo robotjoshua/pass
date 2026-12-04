@@ -1,5 +1,6 @@
 {
   "category": "Transition",
+  "tier": "common",
   "presets": [
     { "name": "Scroll up", "values": {} },
     {

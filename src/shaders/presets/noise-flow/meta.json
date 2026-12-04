@@ -1,5 +1,6 @@
 {
   "category": "Generative",
+  "tier": "essential",
   "presets": [
     { "name": "Deep water", "values": {} },
     {

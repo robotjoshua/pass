@@ -100,6 +100,27 @@
   border-radius: 50%;
 }
 
+/* A library effect's tier: a dot the same size as a step's, in the tier's
+   colour. See src/ui/library-panel.ts. */
+.tier-dot {
+  flex: none;
+  width: var(--size-step-dot);
+  height: var(--size-step-dot);
+  border-radius: 50%;
+}
+
+.tier-dot[data-tier='essential'] {
+  background: var(--color-tier-essential);
+}
+
+.tier-dot[data-tier='common'] {
+  background: var(--color-tier-common);
+}
+
+.tier-dot[data-tier='specialist'] {
+  background: var(--color-tier-specialist);
+}
+
 /* Section label */
 
 .label {

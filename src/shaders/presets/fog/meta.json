@@ -1,5 +1,6 @@
 {
   "category": "Post",
+  "tier": "specialist",
   "presets": [
     { "name": "Morning mist", "values": {} },
     {

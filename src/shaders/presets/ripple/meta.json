@@ -1,5 +1,6 @@
 {
   "category": "Distort",
+  "tier": "common",
   "presets": [
     {
       "name": "Still pond",

@@ -1,5 +1,6 @@
 {
   "category": "Utility",
+  "tier": "common",
   "presets": [
     { "name": "Clouds", "values": {} },
     { "name": "Marble", "values": { "uScale": 2.5, "uDistortion": 1.6, "uContrast": 2.4 } },

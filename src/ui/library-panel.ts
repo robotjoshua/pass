@@ -1,5 +1,6 @@
 import { Plus } from 'lucide';
-import { CATEGORIES } from '../presets/effect-meta';
+import type { Tier } from '../presets/effect-meta';
+import { CATEGORIES, TIERS } from '../presets/effect-meta';
 import type { Effect } from '../shaders/effects';
 import { el, icon } from './dom';
 
@@ -9,13 +10,39 @@ export interface LibraryPanelOptions {
   readonly onAdd: (effect: Effect) => void;
 }
 
+/** What each tier is called in the key and read out with each row. */
+const TIER_LABELS: Readonly<Record<Tier, string>> = {
+  essential: 'Essential',
+  common: 'Common',
+  specialist: 'Specialist',
+};
+
+/** A dot in a tier's colour. The colour comes from `data-tier` in the CSS. */
+function tierDot(tier: Tier): HTMLElement {
+  return el('span', { class: 'tier-dot', attrs: { 'data-tier': tier, 'aria-hidden': 'true' } });
+}
+
 /**
- * The effect library: every effect PASS ships with, under its category.
- * Clicking one adds it to the stack after the selected layer.
+ * The effect library: every effect PASS ships with, under its category, the
+ * essential ones first. A dot in the gutter of each row shows its tier, and a
+ * key at the top says what the dots mean. Clicking a row adds the effect to
+ * the stack after the selected layer.
  */
 export function createLibraryPanel(container: HTMLElement, options: LibraryPanelOptions): void {
+  const key = el(
+    'div',
+    { class: 'library__key', attrs: { 'aria-hidden': 'true' } },
+    TIERS.map((tier) =>
+      el('span', { class: 'library__key-item' }, [tierDot(tier), TIER_LABELS[tier]]),
+    ),
+  );
+
   const groups = CATEGORIES.flatMap((category) => {
-    const effects = options.effects.filter((effect) => effect.category === category);
+    // The effects arrive sorted by name, and the sort is stable, so each
+    // tier keeps that order within it.
+    const effects = options.effects
+      .filter((effect) => effect.category === category)
+      .sort((a, b) => TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier));
     if (effects.length === 0) {
       return [];
     }
@@ -25,8 +52,14 @@ export function createLibraryPanel(container: HTMLElement, options: LibraryPanel
       add.classList.add('row__chevron', 'library__add');
       const row = el(
         'button',
-        { class: 'row', attrs: { type: 'button', 'aria-label': `Add ${effect.name}` } },
-        [el('span', { class: 'row__name', text: effect.name }), add],
+        {
+          class: 'row library__row',
+          attrs: {
+            type: 'button',
+            'aria-label': `Add ${effect.name}, ${TIER_LABELS[effect.tier].toLowerCase()}`,
+          },
+        },
+        [tierDot(effect.tier), el('span', { class: 'row__name', text: effect.name }), add],
       );
       row.addEventListener('click', () => {
         options.onAdd(effect);
@@ -36,5 +69,5 @@ export function createLibraryPanel(container: HTMLElement, options: LibraryPanel
     return [el('div', { class: 'library__group' }, [heading, ...rows])];
   });
 
-  container.append(el('div', { class: 'library' }, groups));
+  container.append(el('div', { class: 'library' }, [key, ...groups]));
 }

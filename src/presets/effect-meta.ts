@@ -14,6 +14,16 @@ export const CATEGORIES = [
 
 export type Category = (typeof CATEGORIES)[number];
 
+/**
+ * How much an effect matters, most first: the library lists each category in
+ * this order and marks every row with its tier's colour. Essential effects
+ * are the ones most work starts from; specialist ones serve a narrow job,
+ * often as a node wired to others in the graph.
+ */
+export const TIERS = ['essential', 'common', 'specialist'] as const;
+
+export type Tier = (typeof TIERS)[number];
+
 /** A named set of control values for one effect. */
 export interface Preset {
   readonly name: string;
@@ -24,13 +34,14 @@ export interface Preset {
 /** The part of an effect that is not GLSL: the contents of its `meta.json`. */
 export interface EffectMeta {
   readonly category: Category;
+  readonly tier: Tier;
   readonly presets: readonly Preset[];
 }
 
 /**
  * Check the contents of a `meta.json`. A file that is missing or malformed
  * stops PASS from starting, with a message that names the effect, because an
- * effect without a valid category cannot be placed in the library.
+ * effect without a valid category and tier cannot be placed in the library.
  */
 export function parseEffectMeta(effectId: string, data: unknown): EffectMeta {
   if (!isRecord(data)) {
@@ -40,6 +51,10 @@ export function parseEffectMeta(effectId: string, data: unknown): EffectMeta {
   if (!category) {
     throw new Error(`Effect "${effectId}" has an unknown category in meta.json.`);
   }
+  const tier = TIERS.find((candidate) => candidate === data.tier);
+  if (!tier) {
+    throw new Error(`Effect "${effectId}" has an unknown tier in meta.json.`);
+  }
 
   const presets: Preset[] = [];
   const listed: unknown = data.presets;
@@ -48,5 +63,5 @@ export function parseEffectMeta(effectId: string, data: unknown): EffectMeta {
       presets.push({ name: entry.name, values: entry.values });
     }
   }
-  return { category, presets };
+  return { category, tier, presets };
 }

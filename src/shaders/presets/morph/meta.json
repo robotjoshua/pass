@@ -1,5 +1,6 @@
 {
   "category": "Transition",
+  "tier": "specialist",
   "presets": [
     { "name": "Gentle", "values": {} },
     { "name": "Molten", "values": { "uMorphStrength": 0.3 } },

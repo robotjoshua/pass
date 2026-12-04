@@ -1,5 +1,6 @@
 {
   "category": "Transition",
+  "tier": "common",
   "presets": [
     { "name": "Melt", "values": {} },
     { "name": "Deep swirl", "values": { "uStrength": 0.35, "uScale": 1.4, "uUnevenness": 0.45 } },

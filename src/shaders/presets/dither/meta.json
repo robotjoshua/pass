@@ -1,5 +1,6 @@
 {
   "category": "Stylize",
+  "tier": "common",
   "presets": [
     { "name": "One-bit", "values": {} },
     {
