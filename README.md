@@ -327,9 +327,11 @@ follow.
   [pyramid.glsl](src/shaders/common/pyramid.glsl).
 - **Iterate passes.** Some work is a loop: each step needs the whole picture
   the step before made. A shader whose header carries `@iterate 13` is drawn
-  13 times a frame, at the frame's size, into its own pair of textures in
-  turn, each draw reading the last through `uIterated`, and then once more
-  for its result ([effect-pass.ts](src/renderer/effect-pass.ts)). The first
+  13 times a frame into its own pair of textures in turn, each draw reading
+  the last through `uIterated`, and then once more for its result
+  ([effect-pass.ts](src/renderer/effect-pass.ts)). The pair is the frame's
+  size at high quality and half of it each way at low, where each draw
+  shades a quarter of the pixels; the result is always full size. The first
   draw reads the Image input in `uIterated`, and every wired input stays
   bound on every draw. `uIteration` counts the draws from 0 and equals
   `uIterations` on the result draw, the only one that leaves the node. The

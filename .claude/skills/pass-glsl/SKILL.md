@@ -125,7 +125,7 @@ solve, a sort. An effect that needs one adds a tag to its header after
 ```
 
 PASS then draws the shader N times a frame (at most 32) into a pair of
-frame-sized textures of the pass's own, in turn, and once more for the result:
+textures of the pass's own, in turn, and once more for the result:
 
 | Draws        | `uIteration` | `uIterated`                                    | Draws into                  |
 | ------------ | ------------ | ---------------------------------------------- | --------------------------- |
@@ -136,7 +136,14 @@ frame-sized textures of the pass's own, in turn, and once more for the result:
 uIterations`. Only the result draw leaves the node, and only it is blended.
 Every wired input (`uInput`, `uInputB`, `uDepth`, the effect's own samplers)
 is bound on every draw, so any draw can read the original pictures.
-`uResolution` is the frame's size throughout.
+
+The pair is the frame's size at high quality and half of it each way at low
+quality, where each iteration shades a quarter of the pixels; the result draw
+is always the frame's size. `uResolution` is the size of the texture being
+drawn into, so it is the pair's size in the iterations and the frame's in
+the result. Never assume the two match: read the pair's size with
+`textureSize(uIterated, 0)`, and in the result draw convert a frame pixel to
+the pair's pixels by that size over `uResolution`.
 
 The pair holds half floats (`RGBA16F`) where the browser can draw into them,
 which is nearly everywhere, so an iteration can store numbers such as pixel
@@ -149,11 +156,15 @@ effect, because the wires between nodes carry 8-bit pictures.
 `jump-flood.glsl` has a jump flood: `jumpFloodSeed(insideShape)` for draw 0,
 `jumpFloodStep()` for the draws after it, which jump from 2048 pixels down to
 1 when the effect asks for 13 draws, and `floodSignedDistance(uIterated,
-pixel)` in the result draw. Shape Wipe shows the whole pattern.
+position)` in the result draw, where `position` is a point in the field's
+pixels, not necessarily a pixel's centre. It answers in the field's pixels;
+divide by the same scale to get frame pixels. Shape Wipe shows the whole
+pattern, including the conversion.
 
 An iterate effect always has the Image input, cannot be a particle effect or
-a pyramid (a shader with both tags is a pyramid), and costs N full-frame
-draws more than an ordinary effect.
+a pyramid (a shader with both tags is a pyramid), and costs N draws more
+than an ordinary effect: N full frames at high quality, N quarter frames at
+low.
 
 ## Sockets
 
