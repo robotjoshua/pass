@@ -5,8 +5,10 @@
  *       one-colour print. The pattern can be a fine checker, clusters of
  *       dots, plain noise or blue noise, which is as even as a checker
  *       without its grid.
- * @how  The picture is first cut into square blocks. Each block's colour is
- *       then rounded to the nearest of a small number of levels, but before
+ * @how  The picture is first cut into square blocks, and the pixels in each
+ *       block are averaged, so a fine line moving across a block shifts its
+ *       shade a little at a time instead of all at once. Each block's colour
+ *       is then rounded to the nearest of a small number of levels, but before
  *       rounding, a small offset is added that depends on where the block
  *       is. That offset tips neighbouring blocks to round different ways, so
  *       an in-between shade becomes a pattern that mixes the two nearest
@@ -123,6 +125,72 @@ const int BLUE_ORDER[1024] = int[1024](
 // How much each channel adds to perceived brightness.
 const vec3 LUMA_WEIGHTS = vec3(0.2126, 0.7152, 0.0722);
 
+// The most reads across one side of a block. Each read takes in two pixels,
+// and Pixel size goes up to 12, so 6 reads cover the widest block.
+const int MAX_BLOCK_READS = 6;
+
+// The average colour of the block whose bottom-left corner is at `corner`,
+// in pixels, and which is `size` pixels across.
+//
+// Reading only the block's middle pixel would make a thin line, such as an
+// edge or a hair moving through the picture, count fully while it covers
+// that pixel and not at all a moment later, so whole rows of blocks would
+// flip at once. The average lets each pixel count for its share instead.
+//
+// A read halfway between two pixels returns their average for free, because
+// the texture is read with linear filtering. Reading at the shared corner of
+// four pixels therefore averages a 2 by 2 square in one read, which cuts the
+// cost to a quarter.
+//
+// The values averaged are display values, not amounts of light. The pattern
+// that replaces the block is judged by how many of its dots are light, so a
+// block that is half white pixels should become a pattern that is half white
+// dots, and averaging display values gives exactly that.
+vec3 blockAverage(vec2 corner, float size) {
+  // How many reads each side needs: one for every two pixels, rounded up.
+  int reads = int(ceil(size * 0.5));
+
+  // The colours added up, and how many pixels they stand for.
+  vec3 total = vec3(0.0);
+  float pixels = 0.0;
+
+  for (int row = 0; row < MAX_BLOCK_READS; row++) {
+    // Stop once the block's height is covered.
+    if (row >= reads) break;
+
+    // The first of the two pixel rows this read covers, from the block's bottom.
+    float rowStart = float(row) * 2.0;
+
+    // How many rows it covers: 2, or 1 for the last row of an odd-sized block.
+    float rowSpan = min(2.0, size - rowStart);
+
+    for (int column = 0; column < MAX_BLOCK_READS; column++) {
+      // Stop once the block's width is covered.
+      if (column >= reads) break;
+
+      // The first of the two pixel columns this read covers.
+      float columnStart = float(column) * 2.0;
+
+      // How many columns it covers, the same way as the rows.
+      float columnSpan = min(2.0, size - columnStart);
+
+      // The middle of the pixels this read covers: the corner they share, or
+      // the middle of a single pixel at an odd edge.
+      vec2 middle = corner + vec2(columnStart + columnSpan * 0.5, rowStart + rowSpan * 0.5);
+
+      // How many pixels the read stands for: 4, 2, or 1 in the last corner.
+      float weight = columnSpan * rowSpan;
+
+      // Add the read, counted once for each pixel it stands for.
+      total += texture(uInput, middle / uResolution).rgb * weight;
+      pixels += weight;
+    }
+  }
+
+  // Share the total out over the pixels.
+  return total / pixels;
+}
+
 // The Bayer threshold for the block at `place`, between 0 and 1. The grid
 // it repeats in has been doubled in size `doublings` times: once for 2 by 2,
 // twice for 4 by 4, three times for 8 by 8.
@@ -174,9 +242,9 @@ void main() {
   // real pixels, so blocks are the same size whatever the frame size.
   vec2 block = floor(gl_FragCoord.xy / uPixelSize);
 
-  // Read the picture once per block, at the block's centre, so every pixel
-  // in the block gets the same colour.
-  vec3 color = texture(uInput, (block + 0.5) * uPixelSize / uResolution).rgb;
+  // The block's average colour, worked out the same way by every pixel in
+  // it, so the whole block gets one colour.
+  vec3 color = blockAverage(block * uPixelSize, uPixelSize);
 
   // In two-colour mode, work with brightness alone. Luminance is the
   // perceived brightness as a single number.

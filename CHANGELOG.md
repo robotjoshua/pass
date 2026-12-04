@@ -248,6 +248,9 @@ All notable changes to PASS are recorded here. The format follows
   precision, which gave every cell a hard edge that snapped from place to
   place. Cells now have the soft edge and membrane ring the other organisms
   have.
+- Dither averages each block instead of reading the pixel at its middle, so
+  a thin line moving through the picture shifts a block's shade a little at
+  a time instead of making whole rows of blocks flip at once.
 - Trails no longer leaves a faint ghost that never fades at high persistence.
 - Disposing a renderer gives its WebGL context back to the browser, rather
   than leaving it for the garbage collector.
