@@ -1,0 +1,148 @@
+/* The timeline strip: transport and track on one row, the settings of what
+   is selected on the row under it. See src/ui/timeline-strip.ts. */
+
+.timeline {
+  flex: none;
+  background: var(--color-panel);
+  border-top: 1px solid var(--color-border);
+}
+
+.timeline__bar,
+.timeline__inspector {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--size-strip);
+  padding: 0 var(--space-3);
+}
+
+/* The transport sits on the left edge as the preview bar's switch does. */
+.timeline__bar > .icon-button:first-child,
+.timeline__bar > .icon-button:nth-child(2) {
+  margin-left: calc(-1 * var(--space-1));
+}
+
+.timeline__time {
+  flex: none;
+  min-width: 15ch;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The track: one block per shot and per transition, each as wide as the
+   time it takes, and the playhead over them. */
+.timeline__track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: var(--size-control);
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.timeline__blocks {
+  display: flex;
+  gap: 1px;
+  height: 100%;
+}
+
+.timeline__block {
+  flex: 1 1 0;
+  min-width: var(--space-4);
+  overflow: hidden;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: inherit;
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+/* A shot or a transition carries its step's rule on its left edge. */
+.timeline__block[data-step] {
+  border-left: var(--size-step-rule) solid var(--step);
+}
+
+.timeline__block:hover {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+
+.timeline__block.is-selected {
+  border-color: var(--color-text-faint);
+  border-left-color: var(--step, var(--color-text-faint));
+  background: var(--color-active);
+  color: var(--color-text);
+}
+
+/* A shot whose file has to be chosen again. */
+.timeline__block.is-missing {
+  color: var(--color-text-faint);
+}
+
+/* A cut takes no time: a narrow mark between two shots. */
+.timeline__block--cut {
+  flex: none;
+  width: var(--space-2);
+  min-width: 0;
+  padding: 0;
+}
+
+.timeline__empty {
+  align-self: center;
+  color: var(--color-text-faint);
+  font-size: var(--text-sm);
+}
+
+.timeline__playhead {
+  position: absolute;
+  top: calc(-1 * var(--space-1));
+  bottom: calc(-1 * var(--space-1));
+  left: 0;
+  width: 1px;
+  background: var(--color-text);
+  pointer-events: none;
+}
+
+.timeline__inspector {
+  border-top: 1px solid var(--color-border);
+}
+
+.timeline__caption {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+/* A caption after a control is clear of it by the gap between groups. */
+.timeline__inspector > * + .timeline__caption {
+  margin-left: var(--space-2);
+}
+
+.timeline__menu {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 24ch;
+  color: var(--color-text);
+}
+
+.timeline__menu > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timeline__spacer {
+  flex: 1;
+}

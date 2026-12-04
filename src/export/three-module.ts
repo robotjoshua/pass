@@ -5,10 +5,12 @@ import {
   describeAudio,
   describeControls,
   describeLayers,
+  describeTimeline,
   fillTemplate,
 } from './export-text';
 import audioSource from './runtime-audio.js?raw';
 import threeTemplate from './runtime-three.js?raw';
+import timelineSource from './runtime-timeline.js?raw';
 
 /**
  * Export a stack as an ES module for three.js. The module imports `three` as
@@ -38,6 +40,14 @@ export function exportThreeModule(model: ExportModel): ExportFile {
     'Also: effect.progress (0 to 1) for transitions, effect.mouse (a Vector2,',
     '0 to 1, origin bottom left) and effect.setSize(width, height).',
     ...describeAudio(model, 'effect.setAudio(source)'),
+    ...describeTimeline(model, 'effect'),
+    ...(model.timeline
+      ? [
+          'Give it the shots first, a texture for each, in order:',
+          '  effect.setShots([textureA, textureB, textureC]);',
+          'They then take the place of input and inputB in effect.render().',
+        ]
+      : []),
   ]);
   // three.js has its own fit shader in the template, which can also convert
   // linear colour, so PASS's is left out.
@@ -45,6 +55,8 @@ export function exportThreeModule(model: ExportModel): ExportFile {
   const script = fillTemplate(threeTemplate, {
     STACK: { literal: { ...model, shaders: { vertex, point, blend } } },
     AUDIO: { code: audioSource },
+    // The timeline's code goes in only for a stack that has one.
+    TIMELINE: { code: model.timeline ? timelineSource : '' },
   });
   return { name: 'pass-effect.three.js', type: 'text/javascript', text: `${notes}\n${script}` };
 }

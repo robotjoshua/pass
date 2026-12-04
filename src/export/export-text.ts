@@ -1,5 +1,5 @@
 import { AUDIO_BANDS } from '../media/audio-bands';
-import type { ExportDrive, ExportModel, ExportUniform } from './export-model';
+import type { ExportDrive, ExportModel, ExportTransition, ExportUniform } from './export-model';
 import { printLiteral } from './js-literal';
 
 /** A finished export: text ready to be saved or copied. */
@@ -112,6 +112,48 @@ export function describeAudio(model: ExportModel, call: string): string[] {
     'move with. It takes an <audio> or <video> element, a MediaStream such as a',
     'microphone, or an AnalyserNode. Until then they stay where they are set.',
   ];
+}
+
+/** A number of seconds as notes write it, such as "2.5 s". */
+function printSeconds(seconds: number): string {
+  return `${printNumber(seconds)} s`;
+}
+
+/** A transition as a line of notes: its layer, length and curve, or a cut. */
+function printTransition(model: ExportModel, transition: ExportTransition): string {
+  if (transition.length === 0) {
+    return 'Cut';
+  }
+  const name = model.layers[transition.layer]?.name ?? 'A layer that does not reach the output';
+  const curve = transition.curve.map(printNumber).join(', ');
+  return `${name}, ${printSeconds(transition.length)}, cubic-bezier(${curve})`;
+}
+
+/**
+ * What an opening comment says about the timeline: the shots and the
+ * transitions in the order they play, and how to steer it. `subject` is
+ * what the calls are made on, such as `player`. A stack with no timeline
+ * gets no lines.
+ */
+export function describeTimeline(model: ExportModel, subject: string): string[] {
+  const { timeline } = model;
+  if (!timeline) {
+    return [];
+  }
+  const lines = [
+    '',
+    `Timeline: ${timeline.holds.length} shots play through inputs A and B in turn,`,
+    `${timeline.loop ? 'looping' : 'once'}, from the start:`,
+  ];
+  timeline.holds.forEach((hold, index) => {
+    lines.push(`  Shot ${index + 1}, held ${printSeconds(hold)}`);
+    const transition = timeline.transitions[index];
+    if (transition) {
+      lines.push(`    ${printTransition(model, transition)}`);
+    }
+  });
+  lines.push(`${subject}.play(), ${subject}.pause() and ${subject}.seek(seconds) steer it.`);
+  return lines;
 }
 
 /**

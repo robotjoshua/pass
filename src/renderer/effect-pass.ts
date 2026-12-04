@@ -123,6 +123,8 @@ export class EffectPass {
   private pyramid: Pyramid | null = null;
   private iterate: Iterations | null = null;
   private names: readonly string[] = [];
+  /** This layer's own transition progress, or null to follow the frame's. */
+  private progress: number | null = null;
 
   constructor(private readonly gl: WebGL2RenderingContext) {}
 
@@ -324,6 +326,15 @@ export class EffectPass {
     }
   }
 
+  /**
+   * Give this layer a transition progress of its own, or pass null to follow
+   * the frame's again. A timeline runs one transition layer at a time and
+   * holds the others at 0, where they show their main input unchanged.
+   */
+  driveProgress(value: number | null): void {
+    this.progress = value;
+  }
+
   /** Match the frame size. The remembered frame of a feedback effect is cleared. */
   resize(width: number, height: number): void {
     this.feedback?.previous.resize(width, height);
@@ -399,7 +410,7 @@ export class EffectPass {
     gl.uniform1f(effect.uniforms.uTime, frame.time);
     gl.uniform1f(effect.uniforms.uDelta, delta);
     gl.uniform2f(effect.uniforms.uMouse, frame.mouseX, frame.mouseY);
-    gl.uniform1f(effect.uniforms.uProgress, frame.progress);
+    gl.uniform1f(effect.uniforms.uProgress, this.progress ?? frame.progress);
     gl.uniform1i(effect.uniforms.uOutput, output);
 
     for (const uniform of this.boundUniforms) {

@@ -2,9 +2,12 @@ import { parseUniforms } from '../controls/uniform-parser';
 import { AUDIO_BANDS } from '../media/audio-bands';
 import type { Drive } from '../media/audio-drive';
 import type { InputSlot } from '../media/media-input';
+import { SAMPLES } from '../media/samples';
 import type { BlendMode, FixedNode, Layer, Point, Source, StackDocument } from '../stack/layer';
 import { BLEND_MODES, MAIN_INPUT } from '../stack/layer';
 import { DEPTH_INPUT, SECOND_INPUT, parseSockets } from '../stack/sockets';
+import type { Curve, Shot, ShotSource, Timeline, Transition } from '../stack/timeline';
+import { CURVE_LIMITS, DURATION, EASINGS, EMPTY_TIMELINE, HOLD } from '../stack/timeline';
 import type { JsonValue } from './json-values';
 import { bindingsFromJson, isRecord, jsonFromBinding } from './json-values';
 
@@ -59,6 +62,7 @@ export function serializeStack(stack: StackDocument): string {
         position: writePoint(layer.position),
         source: layer.source,
       })),
+      timeline: writeTimeline(stack.timeline),
     },
     null,
     2,
@@ -118,6 +122,7 @@ export function parseStack(text: string): StackDocument | null {
   if (version === CHAIN_VERSION) {
     return chain(layers);
   }
+  // A stack saved before the timeline has none, and reads as an empty one.
   const nodes = isRecord(data.nodes) ? data.nodes : {};
   return {
     layers,
@@ -128,6 +133,7 @@ export function parseStack(text: string): StackDocument | null {
       depth: readPoint(nodes.depth),
       output: readPoint(nodes.output),
     },
+    timeline: readTimeline(data.timeline),
   };
 }
 
@@ -154,6 +160,7 @@ function chain(layers: readonly Layer[]): StackDocument {
     layers: wired,
     output: previous,
     fixed: { a: null, b: null, depth: null, output: null },
+    timeline: EMPTY_TIMELINE,
   };
 }
 
@@ -218,4 +225,99 @@ function readPoint(value: unknown): Point | null {
 
 function readBlendMode(value: unknown): BlendMode {
   return BLEND_MODES.find((mode) => mode.id === value)?.id ?? 'normal';
+}
+
+/** Write the timeline. A shot from a file keeps only its name, since the file is not saved. */
+function writeTimeline(timeline: Timeline): unknown {
+  return {
+    loop: timeline.loop,
+    shots: timeline.shots.map((shot) => ({
+      source:
+        shot.source.kind === 'sample' ? { sample: shot.source.url } : { file: shot.source.label },
+      hold: shot.hold,
+    })),
+    transitions: timeline.transitions.map((transition) => ({
+      layer: transition.layerId,
+      duration: transition.duration,
+      easing: transition.easing,
+      curve: transition.curve,
+    })),
+  };
+}
+
+/** A number from a file, held inside a range, or the fallback if it is not a number. */
+function readNumber(value: unknown, min: number, max: number, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(max, Math.max(min, value))
+    : fallback;
+}
+
+/**
+ * Read a shot's source. Only PASS's own samples are loaded from an address,
+ * so a stack file cannot make PASS fetch from anywhere else.
+ */
+function readShotSource(value: unknown): ShotSource | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const sample = SAMPLES.find((each) => each.url === value.sample);
+  if (sample) {
+    return { kind: 'sample', url: sample.url, label: sample.label };
+  }
+  return typeof value.file === 'string' && value.file !== ''
+    ? { kind: 'file', label: value.file }
+    : null;
+}
+
+function readCurve(value: unknown, fallback: Curve): Curve {
+  if (!Array.isArray(value) || value.length !== 4) {
+    return fallback;
+  }
+  const numbers: readonly unknown[] = value;
+  const [x1, y1, x2, y2] = numbers;
+  const { x, y } = CURVE_LIMITS;
+  return [
+    readNumber(x1, x.min, x.max, fallback[0]),
+    readNumber(y1, y.min, y.max, fallback[1]),
+    readNumber(x2, x.min, x.max, fallback[2]),
+    readNumber(y2, y.min, y.max, fallback[3]),
+  ];
+}
+
+/**
+ * Read a saved timeline. A shot that cannot be read is dropped, and the
+ * transitions are made to fit the shots that are left: one fewer than them,
+ * any missing one a cut.
+ */
+function readTimeline(value: unknown): Timeline {
+  if (!isRecord(value)) {
+    return EMPTY_TIMELINE;
+  }
+  const savedShots: readonly unknown[] = Array.isArray(value.shots) ? value.shots : [];
+  const shots = savedShots.flatMap((entry): Shot[] => {
+    const source = isRecord(entry) ? readShotSource(entry.source) : null;
+    return source && isRecord(entry)
+      ? [{ id: '', source, hold: readNumber(entry.hold, HOLD.min, HOLD.max, HOLD.initial) }]
+      : [];
+  });
+  const savedTransitions: readonly unknown[] = Array.isArray(value.transitions)
+    ? value.transitions
+    : [];
+  const custom = EASINGS.find((easing) => easing.id === 'custom')?.curve ?? [0, 0, 1, 1];
+  const transitions = shots.slice(1).map((_, index): Transition => {
+    const entry = savedTransitions[index];
+    const saved = isRecord(entry) ? entry : {};
+    return {
+      layerId: typeof saved.layer === 'string' ? saved.layer : null,
+      duration: readNumber(saved.duration, DURATION.min, DURATION.max, DURATION.initial),
+      easing: EASINGS.find((easing) => easing.id === saved.easing)?.id ?? 'ease-in-out',
+      curve: readCurve(saved.curve, custom),
+    };
+  });
+  return {
+    // Ids name loaded media for this visit only, so they are made afresh.
+    shots: shots.map((shot, index) => ({ ...shot, id: `saved-shot-${index}` })),
+    transitions,
+    loop: typeof value.loop === 'boolean' ? value.loop : true,
+  };
 }

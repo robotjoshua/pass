@@ -1,5 +1,6 @@
 import type { Layer } from '../stack/layer';
 import { singleOutput } from '../stack/single-layer';
+import { EMPTY_TIMELINE } from '../stack/timeline';
 import { parseStack, serializeStack } from './stack-file';
 
 const STORAGE_KEY = 'pass.scratch';
@@ -25,7 +26,12 @@ export function rememberScratch(scratch: SavedScratch): void {
   try {
     localStorage.setItem(
       STORAGE_KEY,
-      serializeStack({ layers: [layer], output: singleOutput(layer.id), fixed: NO_POSITIONS }),
+      serializeStack({
+        layers: [layer],
+        output: singleOutput(layer.id),
+        fixed: NO_POSITIONS,
+        timeline: EMPTY_TIMELINE,
+      }),
     );
     if (origin === null) {
       localStorage.removeItem(ORIGIN_KEY);

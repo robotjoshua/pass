@@ -6,6 +6,10 @@
   // is set.
   const MEDIA = __PASS_MEDIA__;
 
+  // The timeline's shots, in order, for a stack that has one. They play
+  // through inputs A and B in turn, in place of src and src-b.
+  const SHOTS = __PASS_SHOTS__;
+
   // The attribute that sets each media input.
   const MEDIA_ATTRIBUTES = { src: 'a', 'src-b': 'b', 'src-depth': 'depth' };
 
@@ -14,6 +18,8 @@
   const CONTROLS = __PASS_CONTROLS__;
 
   // __PASS_AUDIO__
+
+  // __PASS_TIMELINE__
 
   // __PASS_PLAYER__
 
@@ -63,6 +69,15 @@
 
       const player = createPassPlayer(canvas, STACK);
       this.#player = player;
+      SHOTS.forEach((url, index) => {
+        if (url) {
+          const image = new Image();
+          image.addEventListener('load', () => {
+            player.setShot(index, image);
+          });
+          image.src = url;
+        }
+      });
       for (const name of PassEffect.observedAttributes) {
         this.#apply(name, this.getAttribute(name));
       }
@@ -101,6 +116,36 @@
     /** Use an <img> or <video> element as media input 'a', 'b' or 'depth'. */
     setInput(name, element) {
       this.#player?.setInput(name, element);
+    }
+
+    /** Use an <img> or <video> element as one of the timeline's shots, counted from 0. */
+    setShot(index, element) {
+      this.#player?.setShot(index, element);
+    }
+
+    /** Play the timeline. A finished one starts again from the beginning. */
+    play() {
+      this.#player?.play();
+    }
+
+    /** Pause the timeline where it is. */
+    pause() {
+      this.#player?.pause();
+    }
+
+    /** Go to a moment of the timeline, in seconds from its start. */
+    seek(seconds) {
+      this.#player?.seek(seconds);
+    }
+
+    /** Seconds from the start of the timeline. */
+    get currentTime() {
+      return this.#player?.time ?? 0;
+    }
+
+    /** The timeline's length in seconds. */
+    get duration() {
+      return this.#player?.duration ?? 0;
     }
 
     /**

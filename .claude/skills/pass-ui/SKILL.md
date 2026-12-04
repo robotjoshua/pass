@@ -318,6 +318,14 @@ everywhere; content still scrolls.
   Save to the layer it was opened from (named in the tooltip, and absent
   when there is none); then the message line, Progress and the frame size.
   The scratch takes no step colour of its own.
+- **Timeline strip**: above that strip while open (`T`), two rows of 32px.
+  The top row: Play, Loop (pressed when on), the time in mono, a track of
+  ghost blocks as wide as the time each takes, and Add shot. A shot block
+  has a Load step rule on its left edge, a transition block an Effects rule,
+  and a cut is a narrow block with no text. The playhead is a 1px
+  `--color-text` line. The selected block takes `--color-active`, as a stack
+  row does. The row beneath edits the selected block with menus and
+  scrubbers, and holds a one-line muted hint when nothing is selected.
 - **Right panel**: tabs for Controls, Code and Info for the selected layer,
   or for the scratch while the preview shows it.
   The Code tab holds the editor and the read-only Compiled view. Under the

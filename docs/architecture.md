@@ -83,6 +83,15 @@ mentions it, and any `sampler2D` it declares for itself.
 [topology.ts](../src/stack/topology.ts) refuses a wire that would make a layer
 depend on itself, and sorts the layers into an order they can run in.
 
+A stack also holds a timeline ([timeline.ts](../src/stack/timeline.ts)): an
+ordered list of shots, each a picture source and how long it holds, a
+transition after each shot but the last (a layer, a duration and an easing
+curve, or no layer for a cut), and whether to loop. A transition names its
+layer by id, so removing the layer turns it into a cut and loading a file
+renames it with the layers. `sampleTimeline` turns a moment into what shows:
+the shot in A, the shot in B, which transition runs and its eased progress.
+It is a pure function, like `planFrame`, and allocates nothing.
+
 ## From an edit to the screen
 
 What happens when you type in the Code tab:
@@ -210,6 +219,16 @@ changes, never in the frame. The meter in the sound's row and the marks on the
 driven sliders are drawn by a separate `requestAnimationFrame` loop that runs
 only while there is a sound, so the render loop still never touches the page.
 
+While a timeline plays, [timeline-player.ts](../src/media/timeline-player.ts)
+moves its clock by the time since the last frame, at most a tenth of a
+second, and samples the timeline. When the shots on show change, main.ts
+hands them to the renderer as inputs A and B, which uploads and fits them
+like any picture. Then every layer gets a progress of its own with
+`driveProgress`: the running transition's layer the eased progress, and every
+other layer 0, so the transitions that are not running pass input A through.
+It is the same kind of override as `driveUniform`, a number the pass sends
+in place of the frame's, and it changes nothing in the stack or the plan.
+
 Nothing in the frame allocates memory, looks up a uniform location or touches
 the page. Each step sets all the state it needs and relies on nothing the step
 before it left behind.
@@ -246,7 +265,12 @@ The code that draws that data outside PASS is kept as ordinary files:
 [runtime-three.js](../src/export/runtime-three.js) for a three.js renderer.
 [runtime-audio.js](../src/export/runtime-audio.js) is inlined into all of
 them: it measures a sound the way `audio-bands.ts` does, number for number,
-and wires up whatever `setAudio` is given. An exporter reads these files as
+and wires up whatever `setAudio` is given.
+[runtime-timeline.js](../src/export/runtime-timeline.js) is inlined only when
+the stack has a timeline: it times and eases it the way `timeline.ts` does,
+number for number, and the player hands each layer its progress from it. The
+export model writes the timeline as holds, and for each transition the place
+of its layer in the plan, its length and its curve. An exporter reads these files as
 text and fills in the data. The export code is
 loaded the first time the Export dialog is opened, so it costs nothing at
 start-up.
@@ -269,7 +293,10 @@ Everything read back from storage or from a file is checked before it is
 used. Settings that belong to the machine, such as quality, are never written
 into a stack file. Which sliders follow the sound is part of the stack and is
 saved with it. The sound itself, and its Sensitivity and Smoothing, belong to
-the session and are not saved; an export writes the two settings in.
+the session and are not saved; an export writes the two settings in. The
+timeline is part of the stack. A sample shot is saved by its address, which
+must be one of PASS's own samples when it is read back; a shot from a file
+keeps only its name, and waits for the file to be chosen again.
 
 ## The screenshots
 

@@ -360,6 +360,14 @@ export class Renderer {
   }
 
   /**
+   * Give one layer a transition progress of its own for the frames to come,
+   * or pass null to let it follow the frame's progress again.
+   */
+  driveProgress(id: string, value: number | null): void {
+    this.passes.get(id)?.driveProgress(value);
+  }
+
+  /**
    * Choose between the full version of every effect and a cheaper one.
    * Quality is a compile-time switch, a `#define` in the prelude that shaders
    * branch on, so each layer is compiled again from the last source that

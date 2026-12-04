@@ -26,12 +26,17 @@ export interface PreviewBar {
    * back to, or pass null when there is none and the action goes.
    */
   setOrigin(name: string | null): void;
+  /**
+   * Show or hide the Progress slider. While a timeline plays, each
+   * transition's progress comes from it and the slider has nothing to set.
+   */
+  setProgressShown(shown: boolean): void;
 }
 
 /**
  * Fill the strip under the preview: the switch between the stack and the
  * scratch with the scratch's actions, a message area, the progress slider
- * that drives transitions, and the frame size, which is what the output
+ * that drives transitions when no timeline does, and the frame size, which is what the output
  * draws and so carries the Output step's dot.
  */
 export function createPreviewBar(container: HTMLElement, options: PreviewBarOptions): PreviewBar {
@@ -97,6 +102,9 @@ export function createPreviewBar(container: HTMLElement, options: PreviewBarOpti
     setOrigin: (name) => {
       origin = name;
       show();
+    },
+    setProgressShown: (shown) => {
+      progress.hidden = !shown;
     },
   };
 }

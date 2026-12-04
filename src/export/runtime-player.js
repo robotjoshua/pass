@@ -8,6 +8,9 @@
  *
  * Pictures are numbered: 0 is black, 1 and 2 are media A and B, 3 is the
  * depth map, and 4 onward are the results of the steps, in the order they run.
+ *
+ * A stack with a timeline plays its shots through media A and B, and gives
+ * each transition layer its progress in turn (see runtime-timeline.js).
  */
 function createPassPlayer(canvas, stack) {
   const gl = canvas.getContext('webgl2', {
@@ -44,6 +47,10 @@ function createPassPlayer(canvas, stack) {
   /** The image or video element each media input reads from. */
   const media = { a: null, b: null, depth: null };
   let progress = stack.progress;
+  /** Plays the shots and the transitions between them, or null for a stack without. */
+  const timeline = stack.timeline ? createPassTimeline(stack.timeline) : null;
+  /** Each shot's image or video element, in the timeline's order. */
+  const shots = [];
   let mouseX = 0.5;
   let mouseY = 0.5;
   /** The time of the frame drawn last, or null before the first. */
@@ -423,7 +430,7 @@ function createPassPlayer(canvas, stack) {
     gl.uniform1f(layer.uTime, seconds);
     gl.uniform1f(layer.uDelta, delta);
     gl.uniform2f(layer.uMouse, mouseX, mouseY);
-    gl.uniform1f(layer.uProgress, progress);
+    gl.uniform1f(layer.uProgress, progressOf(step.layer));
     gl.uniform1i(layer.uOutput, step.output);
     layer.uniforms.forEach(applyUniform);
 
@@ -507,6 +514,28 @@ function createPassPlayer(canvas, stack) {
     return target.texture;
   }
 
+  /**
+   * A layer's transition progress. With a timeline, the layer of the running
+   * transition has its eased progress and every other layer 0, where a
+   * transition shows its main input unchanged.
+   */
+  function progressOf(layerIndex) {
+    if (!timeline) {
+      return progress;
+    }
+    return layerIndex === timeline.moment.layer ? timeline.moment.progress : 0;
+  }
+
+  /** Point a media input at an element, uploading it afresh if it is a new one. */
+  function show(name, element) {
+    if (media[name] !== element) {
+      media[name] = element;
+      if (gpu) {
+        gpu.slots[name].uploaded = false;
+      }
+    }
+  }
+
   /** Lay a layer's output over the picture beneath it, into `target`. */
   function drawBlend(target, base, layer, blend) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
@@ -540,6 +569,12 @@ function createPassPlayer(canvas, stack) {
       const delta =
         shownSeconds === null ? 1 / 60 : Math.min(Math.max(seconds - shownSeconds, 0), 0.1);
       shownSeconds = seconds;
+      // A timeline moves its clock and puts the shots on show into A and B.
+      if (timeline) {
+        timeline.update(seconds);
+        show('a', shots[timeline.moment.a] ?? null);
+        show('b', shots[timeline.moment.b] ?? null);
+      }
 
       // Part 1: the media. With nothing in it, input A is black, input B
       // shows input A, and the depth map is black, which reads as nearest.
@@ -623,9 +658,44 @@ function createPassPlayer(canvas, stack) {
       }
     },
 
-    /** Set the transition progress, 0-1. */
+    /** Set the transition progress, 0-1. A stack with a timeline takes it from the timeline. */
     setProgress(value) {
       progress = value;
+    },
+
+    /** Use an image or video element as one of the timeline's shots, counted from 0. */
+    setShot(index, element) {
+      shots[index] = element;
+    },
+
+    /** Play the timeline. A finished one starts again from the beginning. */
+    play() {
+      timeline?.play();
+    },
+
+    /** Pause the timeline where it is. */
+    pause() {
+      timeline?.pause();
+    },
+
+    /** Go to a moment of the timeline, in seconds from its start. */
+    seek(seconds) {
+      timeline?.seek(seconds);
+    },
+
+    /** Choose whether the timeline starts again when it reaches its end. */
+    setLoop(loop) {
+      timeline?.setLoop(loop);
+    },
+
+    /** Seconds from the start of the timeline, or 0 without one. */
+    get time() {
+      return timeline ? timeline.time : 0;
+    },
+
+    /** The timeline's length in seconds, or 0 without one. */
+    get duration() {
+      return timeline ? timeline.duration : 0;
     },
 
     /**

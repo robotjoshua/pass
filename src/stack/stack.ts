@@ -3,6 +3,8 @@ import type { Drive } from '../media/audio-drive';
 import type { BlendMode, FixedNode, Layer, LayerData, Point, Source, StackDocument } from './layer';
 import { MAIN_INPUT } from './layer';
 import { DEPTH_INPUT, SECOND_INPUT, parseSockets, passedInput } from './sockets';
+import type { Timeline } from './timeline';
+import { EMPTY_TIMELINE } from './timeline';
 import { dependsOn, runOrder } from './topology';
 
 /** What changed in the stack, so listeners can do the least work needed. */
@@ -21,7 +23,9 @@ export type StackChange =
   | { readonly kind: 'drives'; readonly id: string }
   | { readonly kind: 'source'; readonly id: string }
   /** A node was moved in the graph view. Nothing about the picture changed. */
-  | { readonly kind: 'layout' };
+  | { readonly kind: 'layout' }
+  /** The shots or the transitions between them changed. */
+  | { readonly kind: 'timeline' };
 
 /** The near end of a wire: an input of a layer, or the finished picture. */
 export type Target =
@@ -101,6 +105,8 @@ export interface Stack extends StackDocument {
   readonly setValues: (id: string, values: ReadonlyMap<string, UniformBinding>) => void;
   /** Make a control follow the sound, or pass null to let it go. */
   readonly setDrive: (id: string, name: string, drive: Drive | null) => void;
+  /** Replace the timeline: its shots, the transitions between them, and whether it loops. */
+  readonly setTimeline: (timeline: Timeline) => void;
 }
 
 /** A layer as the stack holds it. The outside world sees it read-only. */
@@ -140,6 +146,7 @@ export function createStack(): Stack {
   const listeners: ((change: StackChange) => void)[] = [];
   const fixed: Record<FixedNode, Point | null> = { a: null, b: null, depth: null, output: null };
   let output: Source | null = INPUT_A;
+  let timeline: Timeline = EMPTY_TIMELINE;
   let selectedId: string | null = null;
   let created = 0;
 
@@ -329,6 +336,9 @@ export function createStack(): Stack {
     get fixed() {
       return fixed;
     },
+    get timeline() {
+      return timeline;
+    },
     get selected() {
       return layers.find((layer) => layer.id === selectedId) ?? null;
     },
@@ -362,6 +372,21 @@ export function createStack(): Stack {
       }
       output = document.output ? follow(document.output) : null;
       Object.assign(fixed, document.fixed);
+      // Transitions name their layers by id too. One whose layer is not in
+      // the document becomes a cut.
+      // Shot ids name the media loaded for them, so an opened stack's shots
+      // get new ones, and never share loaded media with the last stack's.
+      timeline = {
+        ...document.timeline,
+        shots: document.timeline.shots.map((shot) => {
+          created += 1;
+          return { ...shot, id: `shot-${created}` };
+        }),
+        transitions: document.timeline.transitions.map((transition) => ({
+          ...transition,
+          layerId: renamed.get(transition.layerId ?? '') ?? null,
+        })),
+      };
       // A freshly opened stack shows its first layer.
       selectedId = layers[0]?.id ?? null;
       settle();
@@ -426,6 +451,16 @@ export function createStack(): Stack {
       }
       unwire(layer);
       layers.splice(index, 1);
+      // A transition the layer played becomes a cut.
+      if (timeline.transitions.some((transition) => transition.layerId === id)) {
+        timeline = {
+          ...timeline,
+          transitions: timeline.transitions.map((transition) =>
+            transition.layerId === id ? { ...transition, layerId: null } : transition,
+          ),
+        };
+        emit({ kind: 'timeline' });
+      }
       if (selectedId === id) {
         // Select the layer that took its place, or the new last one.
         selectedId = (layers[index] ?? layers.at(-1))?.id ?? null;
@@ -565,6 +600,10 @@ export function createStack(): Stack {
         }
         emit({ kind: 'drives', id });
       }
+    },
+    setTimeline: (next) => {
+      timeline = next;
+      emit({ kind: 'timeline' });
     },
   };
 }

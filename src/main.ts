@@ -31,6 +31,7 @@ import { CAMERA_SLIDERS } from './media/model-camera';
 import { shapeRange } from './media/model-shapes';
 import { DEPTH_SAMPLES, MODEL_SAMPLES, SAMPLES } from './media/samples';
 import { createTextInput, DEFAULT_TEXT } from './media/text-input';
+import { TimelinePlayer } from './media/timeline-player';
 import { FrameTimer } from './perf/frame-timer';
 import type { ReadoutMode } from './perf/perf-settings';
 import { READOUT_MODES, loadPerfSettings, savePerfSettings } from './perf/perf-settings';
@@ -50,8 +51,20 @@ import { EFFECTS, FIRST_EFFECT_ID, findEffect } from './shaders/effects';
 import type { ShaderHeader } from './shaders/shader-header';
 import { parseShaderHeader } from './shaders/shader-header';
 import type { Layer } from './stack/layer';
-import { DEPTH_INPUT, parseSockets } from './stack/sockets';
+import { DEPTH_INPUT, SECOND_INPUT, parseSockets } from './stack/sockets';
 import { createStack } from './stack/stack';
+import type { Shot, ShotSource, Timeline } from './stack/timeline';
+import {
+  DURATION,
+  EASINGS,
+  HOLD,
+  addShot,
+  changeShot,
+  changeTransition,
+  moveShot,
+  removeShot,
+  transitionLength,
+} from './stack/timeline';
 import { createShell } from './ui/app-shell';
 import type { ScratchLink } from './assist/scratch-link';
 import type { AssistPanel } from './ui/assist-panel';
@@ -73,7 +86,12 @@ import { createShortcutSheet } from './ui/shortcut-sheet';
 import type { Shortcut } from './ui/shortcuts';
 import { formatModifier, installShortcuts } from './ui/shortcuts';
 import { createStackPanel } from './ui/stack-panel';
+import type { ShotChoice } from './ui/timeline-strip';
+import { createTimelineStrip } from './ui/timeline-strip';
 import { installTooltips } from './ui/tooltip';
+
+/** The files a shot can be made from: pictures, videos and the frames of a sequence. */
+const SHOT_FILE_TYPES = 'image/*,video/*';
 
 /** The inputs that can hold a 3D model. */
 const MODEL_SLOTS = ['a', 'b'] as const;
@@ -162,12 +180,17 @@ function start(): void {
 
   // One object reused every frame, so the render loop allocates nothing.
   const frame: FrameInputs = { time: 0, mouseX: 0.5, mouseY: 0.5, progress: 0 };
+  /** Where the Progress slider is, which transitions follow while no timeline plays. */
+  let sliderProgress = 0;
   const previewBar = createPreviewBar(shell.previewBar, {
     onView: (next) => {
       setView(next);
     },
     onProgress: (progress) => {
-      frame.progress = progress;
+      sliderProgress = progress;
+      if (!timelineActive) {
+        frame.progress = progress;
+      }
     },
     onAddToStack: () => {
       addScratchToStack();
@@ -213,10 +236,30 @@ function start(): void {
   let depthWhite: DepthWhite = 'near';
   /** The last text typed into each input, so choosing Text again brings it back. */
   const texts: Partial<Record<InputSlot, TextSettings>> = {};
+  /** Give both renderers a picture for an input. */
+  const showPicture = (slot: InputSlot, input: MediaInput | null): void => {
+    renderer.setInput(slot, input);
+    scratch?.renderer.setInput(slot, input);
+  };
+  // Timeline
+  /** Plays the timeline's shots through inputs A and B, and keeps its clock. */
+  const timelinePlayer = new TimelinePlayer(
+    () => {
+      showTimeline();
+    },
+    (message) => {
+      previewBar.setStatus(message);
+    },
+  );
+  /** Whether the timeline has the inputs and the transitions' progress. */
+  let timelineActive = false;
   const inputs = new MediaInputs(
     (slot, input) => {
-      renderer.setInput(slot, input);
-      scratch?.renderer.setInput(slot, input);
+      // While a timeline plays, A and B show its shots, and what is chosen
+      // for them waits until it stops.
+      if (slot === 'depth' || !timelineActive) {
+        showPicture(slot, input);
+      }
       inputPanel.setInput(slot, input);
       previewBar.setStatus((input?.kind === 'model' ? describeMissingTextures(input) : null) ?? '');
       if (slot !== 'depth') {
@@ -752,6 +795,7 @@ function start(): void {
   const showStack = (): void => {
     showGraph();
     showOrigin();
+    showTimeline();
     stackPanel.setLayers(
       stack.layers.map(({ id, bypass, opacity, blend }) => ({
         id,
@@ -841,8 +885,13 @@ function start(): void {
         }
         renderer.setStack(stack.layers, stack.output);
         collectDriven();
+        // A layer that came or went can turn a transition into a cut or back.
+        applyTimeline();
         showStack();
         showSelected();
+        break;
+      case 'timeline':
+        applyTimeline();
         break;
       case 'selection':
         showStack();
@@ -997,6 +1046,169 @@ function start(): void {
     showSelected();
   };
 
+  // Timeline
+  /** The ids of the stack's layers, which a transition must name to take time. */
+  let layerIds = new Set<string>();
+  const hasLayer = (id: string): boolean => layerIds.has(id);
+  /** The same ids in a list, which the render loop walks without making anything. */
+  let progressLayers: readonly string[] = [];
+  /** The shots each renderer was last given for A and B, while the timeline plays. */
+  let shownA: MediaInput | null | undefined;
+  let shownB: MediaInput | null | undefined;
+  /** Counts shots added in this visit, which gives each an id of its own. */
+  let shotsAdded = 0;
+
+  /** A layer's name as its shader's header gives it, or "Untitled" when it gives none. */
+  const layerName = (id: string): string => {
+    const name = compiles.get(id)?.header.name ?? '';
+    return name === '' ? 'Untitled' : name;
+  };
+
+  /** The layers that can play a transition: those that read input B. */
+  const transitionLayers = (): { id: string; name: string }[] =>
+    stack.layers
+      .filter((layer) =>
+        parseSockets(layer.source).inputs.some((input) => input.name === SECOND_INPUT),
+      )
+      .map((layer) => ({ id: layer.id, name: layerName(layer.id) }));
+
+  /** Draw the timeline strip from the stack's timeline. */
+  const showTimeline = (): void => {
+    const { timeline } = stack;
+    const layers = transitionLayers();
+    timelineStrip.setTimeline({
+      shots: timeline.shots.map((shot) => ({
+        label: shot.source.label,
+        hold: shot.hold,
+        missing: timelinePlayer.isMissing(shot),
+      })),
+      transitions: timeline.transitions.map((transition) => {
+        const length = transitionLength(transition, hasLayer);
+        return {
+          ...transition,
+          name: length === 0 ? 'Cut' : layerName(transition.layerId ?? ''),
+          length,
+        };
+      }),
+      loop: timeline.loop,
+      layers,
+    });
+  };
+
+  /**
+   * Follow the stack's timeline. When it starts to play, A and B and every
+   * layer's progress are its; when it stops, they go back to the inputs and
+   * the Progress slider.
+   */
+  const applyTimeline = (): void => {
+    layerIds = new Set(stack.layers.map((layer) => layer.id));
+    progressLayers = [...layerIds];
+    timelinePlayer.setTimeline(stack.timeline, hasLayer);
+    const active = timelinePlayer.active;
+    if (active !== timelineActive) {
+      timelineActive = active;
+      previewBar.setProgressShown(!active);
+      // The next frame gives the renderers the shots on show.
+      shownA = undefined;
+      shownB = undefined;
+      if (!active) {
+        for (const id of progressLayers) {
+          renderer.driveProgress(id, null);
+        }
+        frame.progress = sliderProgress;
+        showPicture('a', inputs.get('a'));
+        showPicture('b', inputs.get('b'));
+      }
+    }
+    showTimeline();
+  };
+
+  /** Change the timeline, which the stack saves and reports. */
+  const editTimeline = (edit: (timeline: Timeline) => Timeline): void => {
+    stack.setTimeline(edit(stack.timeline));
+  };
+
+  /** Where a shot chosen in the strip comes from. Several files are a sequence, named by the first. */
+  const shotSource = (choice: ShotChoice): ShotSource =>
+    choice.kind === 'sample'
+      ? { kind: 'sample', url: choice.sample.url, label: choice.sample.label }
+      : { kind: 'file', label: choice.files[0]?.name ?? 'File' };
+
+  const togglePlay = (): void => {
+    if (timelinePlayer.isPlaying) {
+      timelinePlayer.pause();
+    } else {
+      timelinePlayer.play();
+    }
+  };
+
+  const timelineStrip = createTimelineStrip(shell.timeline, {
+    clock: timelinePlayer,
+    samples: SAMPLES,
+    fileTypes: SHOT_FILE_TYPES,
+    onPlay: togglePlay,
+    onLoop: (loop) => {
+      editTimeline((timeline) => ({ ...timeline, loop }));
+    },
+    onSeek: (seconds) => {
+      timelinePlayer.seek(seconds);
+    },
+    onAddShot: (choice) => {
+      shotsAdded += 1;
+      const shot: Shot = {
+        id: `added-shot-${shotsAdded}`,
+        source: shotSource(choice),
+        hold: HOLD.initial,
+      };
+      // A file is loaded before the shot joins, so it never reads as missing.
+      if (choice.kind === 'files') {
+        timelinePlayer.loadFiles(shot, choice.files);
+      }
+      // A new transition plays the layer the one before it played, or the
+      // first transition in the stack, or is a cut when there is none.
+      const previous = stack.timeline.transitions.at(-1)?.layerId ?? null;
+      const layerId =
+        previous !== null && hasLayer(previous) ? previous : (transitionLayers()[0]?.id ?? null);
+      const custom = EASINGS.find((easing) => easing.id === 'custom')?.curve ?? [0, 0, 1, 1];
+      editTimeline((timeline) =>
+        addShot(timeline, shot, {
+          layerId,
+          duration: DURATION.initial,
+          easing: 'ease-in-out',
+          curve: custom,
+        }),
+      );
+      previewBar.setStatus('');
+    },
+    onShotSource: (index, choice) => {
+      const shot = stack.timeline.shots[index];
+      if (!shot) {
+        return;
+      }
+      const changed: Shot = { ...shot, source: shotSource(choice) };
+      if (choice.kind === 'files') {
+        timelinePlayer.loadFiles(changed, choice.files);
+      }
+      editTimeline((timeline) => changeShot(timeline, index, { source: changed.source }));
+    },
+    onHold: (index, hold) => {
+      editTimeline((timeline) => changeShot(timeline, index, { hold }));
+    },
+    onMoveShot: (index, by) => {
+      editTimeline((timeline) => moveShot(timeline, index, by));
+    },
+    onRemoveShot: (index) => {
+      editTimeline((timeline) => removeShot(timeline, index));
+    },
+    onTransition: (index, change) => {
+      editTimeline((timeline) => changeTransition(timeline, index, change));
+    },
+  });
+  timelineStrip.setShown(shell.timelineOpen());
+  shell.watchTimeline((open) => {
+    timelineStrip.setShown(open);
+  });
+
   // Start from the last visit's stack, or from one effect on a first visit.
   const recalled = recallStack();
   const firstEffect = findEffect(FIRST_EFFECT_ID);
@@ -1056,6 +1268,7 @@ function start(): void {
           layerName: selected ? (compiles.get(selected.id)?.header.name ?? '') : null,
           size,
           canRecord: recordingType() !== null,
+          timeline: timelineActive ? timelinePlayer.duration : null,
         };
       },
       code: (format) =>
@@ -1068,6 +1281,7 @@ function start(): void {
           depthWhite,
           audio: bands.settings,
           media: { a: inputs.get('a'), b: inputs.get('b'), depth: inputs.get('depth') },
+          shots: stack.timeline.shots.map((_, index) => timelinePlayer.inputOf(index)),
           readInput: (slot) => renderer.readInput(slot),
         }),
       frame: () =>
@@ -1075,6 +1289,23 @@ function start(): void {
           renderer.render(frame);
         }),
       record: ({ seconds, sweep, signal, onProgress }) => {
+        if (timelineActive) {
+          // The whole timeline is recorded from its start, and then left
+          // where it was.
+          const { time, isPlaying } = timelinePlayer;
+          timelinePlayer.seek(0);
+          timelinePlayer.play();
+          return recordCanvas(shell.canvas, {
+            seconds: timelinePlayer.duration,
+            signal,
+            onProgress,
+          }).finally(() => {
+            timelinePlayer.seek(time);
+            if (!isPlaying) {
+              timelinePlayer.pause();
+            }
+          });
+        }
         const progress = frame.progress;
         return recordCanvas(shell.canvas, {
           seconds,
@@ -1202,6 +1433,7 @@ function start(): void {
     { key: '[', group: 'Layout', description: 'Toggle left panel', run: shell.toggleLeft },
     { key: ']', group: 'Layout', description: 'Toggle right panel', run: shell.toggleRight },
     { key: 'n', group: 'Layout', description: 'Toggle graph', run: shell.toggleGraph },
+    { key: 't', group: 'Layout', description: 'Toggle timeline', run: shell.toggleTimeline },
     {
       key: 's',
       group: 'Layout',
@@ -1254,6 +1486,7 @@ function start(): void {
     { key: 'o', modifier: true, group: 'Stack', description: 'Open stack', run: chooseStack },
     { key: 's', modifier: true, group: 'Stack', description: 'Save stack', run: saveStack },
     { key: 'e', group: 'Stack', description: 'Export', run: openExport },
+    { key: 'k', group: 'Timeline', description: 'Play or pause', run: togglePlay },
   ];
   const sheet = createShortcutSheet(shortcuts);
   // Added after the sheet exists, because this shortcut opens the sheet itself.
@@ -1351,6 +1584,33 @@ function start(): void {
       );
     }
     inputs.update(seconds, shell.canvas.width, shell.canvas.height);
+    timelinePlayer.update(seconds, shell.canvas.width, shell.canvas.height);
+    if (timelineActive) {
+      // The shots on show go to A and B, handed over only when they change.
+      const { moment } = timelinePlayer;
+      const a = timelinePlayer.inputOf(moment.a);
+      const b = timelinePlayer.inputOf(moment.b);
+      if (a !== shownA) {
+        shownA = a;
+        showPicture('a', a);
+      }
+      if (b !== shownB) {
+        shownB = b;
+        showPicture('b', b);
+      }
+      // The running transition's layer gets its progress, and every other
+      // layer 0, where a transition shows its main input unchanged. The
+      // scratch follows the running transition, so one can be written
+      // against the timeline.
+      const running =
+        moment.transition < 0
+          ? null
+          : (stack.timeline.transitions[moment.transition]?.layerId ?? null);
+      for (const id of progressLayers) {
+        renderer.driveProgress(id, id === running ? moment.progress : 0);
+      }
+      frame.progress = moment.progress;
+    }
     for (const control of driven) {
       control.renderer.driveUniform(
         control.layerId,

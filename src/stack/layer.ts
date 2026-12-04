@@ -1,6 +1,7 @@
 import type { Drive } from '../media/audio-drive';
 import type { InputSlot } from '../media/media-input';
 import type { UniformBinding } from '../renderer/uniforms';
+import type { Timeline } from './timeline';
 
 /** How a layer's picture is combined with the picture beneath it. */
 export type BlendMode = 'normal' | 'add' | 'multiply' | 'screen' | 'overlay';
@@ -91,4 +92,6 @@ export interface StackDocument {
   readonly output: Source | null;
   /** Where the fixed nodes sit in the graph view, or null to be placed in line. */
   readonly fixed: Readonly<Record<FixedNode, Point | null>>;
+  /** Shots played through inputs A and B, and the transitions between them. */
+  readonly timeline: Timeline;
 }

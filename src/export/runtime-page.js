@@ -6,12 +6,28 @@ const STACK = __PASS_STACK__;
 // with an <img> or a <video> element. The inputs are 'a', 'b' and 'depth'.
 const MEDIA = __PASS_MEDIA__;
 
+// The timeline's shots, in order, for a stack that has one. They play
+// through inputs A and B in turn. `player.setShot(index, element)` swaps one.
+const SHOTS = __PASS_SHOTS__;
+
 // __PASS_AUDIO__
+
+// __PASS_TIMELINE__
 
 // __PASS_PLAYER__
 
 const canvas = document.querySelector('canvas');
 const player = createPassPlayer(canvas, STACK);
+
+SHOTS.forEach((url, index) => {
+  if (url) {
+    const image = new Image();
+    image.addEventListener('load', () => {
+      player.setShot(index, image);
+    });
+    image.src = url;
+  }
+});
 
 for (const [name, url] of Object.entries(MEDIA)) {
   if (url) {

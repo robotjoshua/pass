@@ -1,0 +1,163 @@
+/**
+ * Plays a PASS timeline: shots shown one after another through inputs A and
+ * B, with a transition layer blending each into the next.
+ *
+ * `timeline` holds each shot's hold, each transition's layer (as a place in
+ * the stack's list of layers, or -1 for one that draws nothing), its length
+ * in seconds (0 for a cut) and its easing curve, and whether to loop. While
+ * shot N holds, it is in A and shot N + 1 waits in B. Transition N then
+ * takes its layer's progress from 0 to 1, along the curve, and every other
+ * layer is held at 0. The timing and the easing are the same as in PASS,
+ * number for number, so the export plays as the preview did.
+ *
+ * The clock moves only while playing, by the time `update` is given, so it
+ * pauses, loops and seeks without touching the time effects animate by.
+ */
+function createPassTimeline(timeline) {
+  // The longest step the clock takes in one frame, so a page that was in the
+  // background does not come back further on.
+  const LONGEST_STEP = 0.1;
+  // Newton's method refines a guess this many times before bisection takes over.
+  const NEWTON_STEPS = 8;
+  // How close is close enough when solving a curve for time.
+  const EPSILON = 1e-6;
+
+  // Each shot's hold and the transition after it are added together first,
+  // as PASS does, so the sum comes out the same to the last digit.
+  const length = timeline.holds.reduce(
+    (sum, hold, index) => sum + (hold + (timeline.transitions[index]?.length ?? 0)),
+    0,
+  );
+  /** What the timeline shows now: the shots in A and B, and which layer runs how far. */
+  const moment = { a: 0, b: 0, layer: -1, progress: 0 };
+  let position = 0;
+  let playing = true;
+  let loop = timeline.loop;
+  /** The time `update` was last given, or null before the first. */
+  let lastSeconds = null;
+
+  /**
+   * Ease a share of time, 0-1, along a cubic Bezier curve [x1, y1, x2, y2]
+   * and return the share of progress. The curve gives x (time) and y
+   * (progress) for a parameter t, so the t whose x is the time asked for is
+   * found first: by Newton's method, which is fast, falling back to
+   * bisection, which always finishes.
+   */
+  function ease(curve, time) {
+    const [x1, y1, x2, y2] = curve;
+    if (time <= 0 || time >= 1) {
+      return time <= 0 ? 0 : 1;
+    }
+    // The curve's polynomial coefficients for x and y, from the handles.
+    const cx = 3 * x1;
+    const bx = 3 * (x2 - x1) - cx;
+    const ax = 1 - cx - bx;
+    const cy = 3 * y1;
+    const by = 3 * (y2 - y1) - cy;
+    const ay = 1 - cy - by;
+    const xAt = (t) => ((ax * t + bx) * t + cx) * t;
+    const slopeAt = (t) => (3 * ax * t + 2 * bx) * t + cx;
+
+    let t = time;
+    for (let step = 0; step < NEWTON_STEPS; step += 1) {
+      const error = xAt(t) - time;
+      if (Math.abs(error) < EPSILON) {
+        return ((ay * t + by) * t + cy) * t;
+      }
+      const slope = slopeAt(t);
+      if (Math.abs(slope) < EPSILON) {
+        break;
+      }
+      t -= error / slope;
+    }
+    // x rises from 0 to 1 as t does, so halving the range always closes in.
+    let low = 0;
+    let high = 1;
+    t = time;
+    while (high - low > EPSILON) {
+      if (xAt(t) < time) {
+        low = t;
+      } else {
+        high = t;
+      }
+      t = (low + high) / 2;
+    }
+    return ((ay * t + by) * t + cy) * t;
+  }
+
+  /** Work out what the timeline shows at the clock's position. */
+  function sample() {
+    const last = Math.max(0, timeline.holds.length - 1);
+    let start = 0;
+    for (let index = 0; index < timeline.holds.length; index += 1) {
+      moment.a = index;
+      moment.b = Math.min(index + 1, last);
+      moment.layer = -1;
+      moment.progress = 0;
+      start += timeline.holds[index];
+      if (position < start) {
+        return;
+      }
+      const transition = timeline.transitions[index];
+      if (transition && position < start + transition.length) {
+        moment.layer = transition.layer;
+        moment.progress = ease(transition.curve, (position - start) / transition.length);
+        return;
+      }
+      start += transition ? transition.length : 0;
+    }
+    // Past the end: the last shot, alone.
+    moment.a = last;
+    moment.b = last;
+  }
+
+  sample();
+
+  return {
+    moment,
+    /** The timeline's length in seconds. */
+    duration: length,
+    get time() {
+      return position;
+    },
+    get playing() {
+      return playing;
+    },
+    play() {
+      // Playing from the end starts again from the beginning.
+      if (position >= length) {
+        position = 0;
+      }
+      playing = true;
+    },
+    pause() {
+      playing = false;
+    },
+    /** Go to a moment of the timeline, in seconds from its start. */
+    seek(seconds) {
+      position = Math.min(length, Math.max(0, Number(seconds) || 0));
+      sample();
+    },
+    setLoop(value) {
+      loop = Boolean(value);
+    },
+    /** Move the clock by the time since the last call, if playing. Call once a frame. */
+    update(seconds) {
+      const step =
+        lastSeconds === null ? 0 : Math.min(Math.max(seconds - lastSeconds, 0), LONGEST_STEP);
+      lastSeconds = seconds;
+      if (playing) {
+        position += step;
+        if (position >= length) {
+          if (loop && length > 0) {
+            position %= length;
+          } else {
+            position = length;
+            playing = false;
+          }
+        }
+      }
+      sample();
+    },
+  };
+}

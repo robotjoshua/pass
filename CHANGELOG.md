@@ -183,6 +183,23 @@ All notable changes to PASS are recorded here. The format follows
   a shape held in a mask, such as a title from the Text input or an SVG
   logo, and grows out of it as a widening outline, with a lit edge. A jump
   flood of twelve draws builds the distance field it follows.
+- The timeline (stage 29): shots played through inputs A and B in turn, each
+  held for a set time, with a transition between each two. A transition is
+  one of the stack's transition layers, a duration and an easing (Linear,
+  Ease in, Ease out, Ease in and out, or a custom cubic Bézier), or a cut.
+  While one runs, its layer's progress goes from 0 to 1 along the curve and
+  every other layer stays at 0. A strip under the preview (`T`) has Play
+  (`K`), Loop, the time and a track to scrub, with a block for each shot and
+  transition to edit. With fewer than two shots PASS works as before, with
+  the Progress slider.
+- The timeline is saved with the stack. Sample shots are saved by address
+  and must be PASS's own samples; a shot from a file keeps its name and asks
+  for the file again. Stacks saved before the timeline open with none.
+- Every export plays the timeline with no edits, timed and eased number for
+  number as in PASS: the page and the element carry each shot inside the
+  file, and the three.js class takes a texture for each with `setShots`. All
+  three have `play()`, `pause()` and `seek(seconds)`. WebM records the whole
+  timeline.
 
 ### Changed
 
