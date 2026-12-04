@@ -98,9 +98,20 @@ All notable changes to PASS are recorded here. The format follows
 - Sparse accessors in a glTF file are read, which is how Blender stores a
   shape key that moves part of a mesh.
 - An Anemone sample model, bent by 72 bones and swollen by a shape key.
+- Shape key sliders. A model with morph targets gets a Shape keys row under
+  its input, with a slider for each key under the name the file gives it.
+  Keys that share a name on several meshes share a slider, a key the playing
+  clip animates is shown dimmed, and more than eight keys start folded.
+- A shape key can follow the sound, by a band and an amount, with the same
+  mark on its slider that a driven effect control has.
+- The Anemone sample has a second clip, Drift, which moves its bones and
+  leaves its shape key free.
 
 ### Changed
 
+- The Input section gives way and scrolls inside itself when it holds more
+  than the left panel has room for, where it used to push the library off
+  the foot of the panel.
 - A bypassed or deleted node with several outputs passes on, for each output,
   the input of the same name, where it used to pass its main input on all of
   them. A new layer takes over only the wires that carried the picture.

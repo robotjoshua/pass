@@ -40,6 +40,7 @@ author tests by hand.
 17. 3D models as a media input: a glTF reader and a model pass with depth
 18. A model's own depth map in input D, material textures, and node animation
 19. Skins and morph targets on a model, animated, and sparse accessors
+20. Shape key sliders on a model, which can follow the sound
 
 Stage 8 was added on 2026-12-03 at the author's request. The decisions behind
 it:
@@ -285,6 +286,16 @@ plain data (`media/model.ts`), `media/model-input.ts` keeps the camera, and
   by corner, morphed and skinned on the CPU, and a moving one by a ball round
   each bone's corners at several moments of each clip, widened by how far
   the morph targets can reach. The second is a little generous by design.
+- **Shape keys are part of the pose.** A model's settings hold a weight for
+  each key (`media/model-shapes.ts` groups targets into keys by name) and
+  the pose writes them before it samples the clip, so a clip that animates a
+  key wins and its slider is shown disabled. The sound moves a key through
+  `ModelInput.driveShape`, which changes the frame's weight and not the
+  setting, and raises `revision` only when the rounded weight differs.
+- **The frame grows with the keys, and only then.** `model.radius` is for the
+  file as it is. The input adds `shapeAllowance`: what the keys as set, or as
+  far as their drives can take them, add beyond the file's weights. With the
+  sliders untouched a model is framed exactly as before.
 - **Exports carry a still.** `Renderer.readInput` reads the slot's picture
   back and `export/media-snapshot.ts` writes it as a PNG. The exported
   players have no model code, so a change to how a model is drawn needs no
@@ -320,7 +331,12 @@ never sees it. It is measured into four numbers, and those move controls.
   the value the user set, and `setUniforms` puts it back when a drive is
   removed. Only `float` controls can be driven.
 - **The list of driven controls is built outside the frame**, when the stack,
-  a value or a drive changes. The frame only walks it.
+  a value or a drive changes. The frame only walks it. The same holds for
+  the list of a model's driven shape keys, which is rebuilt when an input or
+  a key changes.
+- **Drives on media stay with the media.** A drive on an effect's control is
+  part of the stack and is saved with it. A drive on a model's shape key is
+  part of that input's settings and goes when the model does.
 - **The meter and the marks have their own loop.** They are DOM, so they are
   drawn by a `requestAnimationFrame` loop in `main.ts` that runs only while a
   sound is in use or still falling back. The render loop still never touches

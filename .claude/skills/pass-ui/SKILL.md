@@ -113,7 +113,11 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
   left and the value sits right in mono. Dragging the row scrubs the value,
   shift-drag is ten times finer, and double-click resets to the default. A
   slider that follows the sound shows a `--color-text` segment on its track
-  from the value set to the value now. The number stays the value set.
+  from the value set to the value now. The number stays the value set. A
+  slider whose value something else sets, such as a shape key the playing
+  animation moves, is disabled: label, value and fill in
+  `--color-text-faint`, no thumb, no focus, and a tooltip that says what
+  sets it.
 - **Number fields and steppers.** Mono, right-aligned, no spinner arrows from
   the browser. Arrow keys step, shift steps by ten.
 - **Toggles.** A small switch, not a checkbox. Off is `--color-border`, on is
@@ -165,6 +169,12 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
 - **Choice rows.** An `int` uniform with named options uses the same row as
   the preset menu: label at the left, the current option and a chevron at the
   right, opening a menu.
+- **Fold rows.** A list that belongs to one input, such as a model's shape
+  keys, is folded by a row of the same build as a choice row: the name at the
+  left, how many there are in mono at the right, and a chevron that turns
+  sideways when the list is shut. It is not a section heading, which would
+  read as a sibling of Input and Stack. A list of more than eight starts
+  shut.
 - **Nodes.** A node in the graph view is a 160px panel-coloured box with a
   hairline border: a 28px title in 12px medium, then a 24px row for each
   output (label right) and each input (label left), in `--color-text-muted`.
@@ -211,8 +221,9 @@ everywhere; content still scrolls.
   (High, Low) and render scale a mono value that opens a menu, each after its
   name in the section label style; these sit in a group, 12px clear of the
   icon buttons.
-- **Left panel**: the stack list on top, the effect library below, split by a
-  draggable divider. The panel collapses to nothing. It opens 272px wide,
+- **Left panel**: the inputs, then the stack list, then the effect library,
+  the last two split by a draggable divider. An Input section too tall for
+  the panel scrolls inside itself, so the stack and the library stay in view. The panel collapses to nothing. It opens 272px wide,
   which is what the longest effect name needs beside a blend mode and an
   opacity; a new, longer name has to fit that row or the width moves with it.
 - **Centre**: the preview canvas, edge to edge in its area, with the FPS and

@@ -195,7 +195,9 @@ back slowly, by the time since the last frame. For every slider that follows a
 band, [main.ts](../src/main.ts) works out the value for this frame
 ([audio-drive.ts](../src/media/audio-drive.ts)) and hands it to the renderer with
 `driveUniform`, which changes the number the pass sends and leaves the value
-the user set where it is. The list of driven sliders is rebuilt when the stack
+the user set where it is. A model's shape key that follows a band is moved
+the same way, with the input's `driveShape`, before the inputs are brought up
+to date, so the model is posed with this frame's weight. The list of driven sliders is rebuilt when the stack
 changes, never in the frame. The meter in the sound's row and the marks on the
 driven sliders are drawn by a separate `requestAnimationFrame` loop that runs
 only while there is a sound, so the render loop still never touches the page.

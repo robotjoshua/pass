@@ -123,13 +123,21 @@ be, and files can also be dropped on a row or on the preview.
   bones (an armature in Blender) and blend its shape keys. One clip plays at
   a time, round and round, and the camera stands back far enough to hold the
   whole movement.
+  A model with shape keys also gets a Shape keys row, which says how many it
+  has and folds a slider for each, under the name the file gives it. Keys
+  with the same name on several meshes, as on a face and its lashes, share
+  one slider. A slider is dimmed while the playing clip animates its key,
+  because the clip sets it every frame; choose a clip that leaves the key
+  alone, or None, to set it by hand. "Drive a shape key" makes a key follow
+  the sound, by a band and an amount, the way an effect's slider does.
   Blender writes one clip for each animated object as it comes, and another
   for an object's shape keys. For one clip that moves everything, set its
   glTF exporter's Animation mode to Scene and turn off Split Animation by
   Object.
   The Knot, Gyro and Anemone samples are models to try. Gyro has material
   pictures and moving parts; Anemone is bent by bones and swollen by a shape
-  key. See
+  key. Its Sway clip moves both, and its Drift clip moves only the bones, so
+  the Swell key is free to set or to follow a sound. See
   [What PASS reads from a model](#what-pass-reads-from-a-model).
 
 - **Depth.** Input D takes a depth map: a grey picture, the same shape as
@@ -185,9 +193,11 @@ compression or Basis textures is refused with a message that says which,
 because drawing it wrongly would be worse. A model with a picture missing is
 drawn without it, and the line under the preview names the file. A clip that
 moves nothing PASS draws, such as one that only moves a camera, is left out
-of the Animation menu. Shape keys are set by the file and its clips: PASS has
-no sliders for them. A mesh can have any number of morph targets, and the 32
-strongest at each moment are the ones mixed in.
+of the Animation menu. A mesh can have any number of morph targets, and the
+32 strongest at each moment are the ones mixed in. glTF has no field for a
+target's name; PASS reads the names where Blender and most other programs
+write them (`extras.targetNames` on the mesh), and calls a target without
+one "Shape 1", "Shape 2" and so on.
 
 The model is lit in [model.frag](src/renderer/model.frag): one main light, a
 soft sky above and a dim ground below, worked out in amounts of light with
@@ -221,6 +231,13 @@ bones move the corner. Nothing is sent again for a new pose but the bone
 matrices and a few weights, so a bending mesh costs little more than a
 still one.
 
+A shape key set by its slider goes into the same pose, before the clip is
+read, so a clip that animates the key has the last word
+([model-shapes.ts](src/media/model-shapes.ts)). The camera keeps its aim and
+steps back only by as much as the keys, where they are set now, can push the
+surface out past the file's own shape. A key that follows the sound counts
+its whole swing, so the camera does not move with the beat.
+
 ### Sound
 
 The fourth row of the Input section is a sound, and any slider can follow it.
@@ -243,7 +260,10 @@ controls.
   row picks the band and the amount, from -1 to +1. The slider keeps the
   value you set and moves from there: at an amount of +0.50 a band at its
   loudest pushes it up by half its range, and a negative amount pulls it
-  down. A light mark on the slider's track shows where it is now.
+  down. A light mark on the slider's track shows where it is now. A 3D
+  model's shape keys can follow the sound in the same way, from the rows
+  under its Shape keys. Those drives belong to the model while it is loaded
+  and are not saved in a stack file, which never carries media.
 - **Sensitivity and Smoothing** sit under the row. Sensitivity scales every
   measurement, for quiet or loud material. Smoothing sets how slowly a
   measurement falls back after a peak, from a flicker to a slow swell; it
@@ -701,7 +721,7 @@ rest of the app needs.
 - **Left panel**: the media inputs A, B and D and the sound, then the effect
   stack, then the library, which lists every effect by category. An input set
   to text, an image sequence or a 3D model shows its controls under its row
-  ([model-options.ts](src/ui/model-options.ts)), and so does the sound ([audio-row.ts](src/ui/audio-row.ts)). Click an effect to add it
+  ([model-options.ts](src/ui/model-options.ts), with [shape-options.ts](src/ui/shape-options.ts) for its shape keys), and so does the sound ([audio-row.ts](src/ui/audio-row.ts)). Click an effect to add it
   after the selected layer. Drag the line above the library to give it more or
   less of the panel; the stack and the library scroll separately.
 - **Right panel**: Controls, Code and Info for the selected layer. The Info tab
