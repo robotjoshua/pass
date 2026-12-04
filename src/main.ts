@@ -15,10 +15,18 @@ import { loadAudioFile, loadBeat, loadMicrophone } from './media/audio-input';
 import { AudioSource } from './media/audio-source';
 import { watchFileDrops } from './media/drop-target';
 import { loadMediaFromUrl, loadMediaFromFiles, loadScreen, loadWebcam } from './media/load-media';
-import type { DepthWhite, FitMode, InputSlot, MediaInput, TextSettings } from './media/media-input';
+import type {
+  DepthWhite,
+  FitMode,
+  InputSlot,
+  MediaInput,
+  ModelInput,
+  TextSettings,
+} from './media/media-input';
 import { MediaInputs } from './media/media-inputs';
 import { watchPointer } from './media/pointer';
 import { createModelDepthInput, describeMissingTextures, isModelFile } from './media/model-input';
+import { shapeRange } from './media/model-shapes';
 import { DEPTH_SAMPLES, MODEL_SAMPLES, SAMPLES } from './media/samples';
 import { createTextInput, DEFAULT_TEXT } from './media/text-input';
 import { FrameTimer } from './perf/frame-timer';
@@ -61,6 +69,9 @@ import { formatModifier, installShortcuts } from './ui/shortcuts';
 import { createStackPanel } from './ui/stack-panel';
 import { installTooltips } from './ui/tooltip';
 
+/** The inputs that can hold a 3D model. */
+const MODEL_SLOTS = ['a', 'b'] as const;
+
 /** How long typing must pause before the shader is recompiled. */
 const COMPILE_DELAY_MS = 300;
 
@@ -80,6 +91,18 @@ interface DrivenControl {
   /** The uniform the slider sets. */
   readonly name: string;
   /** The value the user set, which the sound moves the slider away from. */
+  readonly base: number;
+  readonly min: number;
+  readonly max: number;
+  readonly drive: Drive;
+}
+
+/** A model's shape key that follows the sound, with what is needed to move it each frame. */
+interface DrivenShape {
+  readonly input: ModelInput;
+  /** The key, as a place in the model's list. */
+  readonly index: number;
+  /** The weight the user set, which the sound moves the key away from. */
   readonly base: number;
   readonly min: number;
   readonly max: number;
@@ -151,6 +174,7 @@ function start(): void {
       if (slot !== 'depth') {
         followModelDepth(slot, input);
       }
+      collectDrivenShapes();
     },
     (message) => {
       previewBar.setStatus(message);
@@ -210,6 +234,12 @@ function start(): void {
     onTextChange: (slot, settings) => {
       texts[slot] = settings;
     },
+    onShapes: (driveSet) => {
+      collectDrivenShapes();
+      if (driveSet && sound.input === null) {
+        previewBar.setStatus('Drives need a sound. Choose one under Input.');
+      }
+    },
     onError: (message) => {
       previewBar.setStatus(message);
     },
@@ -226,6 +256,7 @@ function start(): void {
     const { level, bass, mid, treble } = bands.values;
     audioRow.setLevel(level);
     controlsPanel.showBands(bands.values);
+    inputPanel.showBands(bands.values);
     // After the sound stops the values take a moment to fall back, and the
     // meter and marks follow them down before the frames end.
     const moving = sound.input !== null || level + bass + mid + treble > 0.001;
@@ -269,6 +300,21 @@ function start(): void {
   });
   /** Every slider in the stack that follows the sound. Rebuilt when one changes, never in a frame. */
   let driven: DrivenControl[] = [];
+  /** Every shape key of a model input that follows the sound, rebuilt the same way. */
+  let drivenShapes: DrivenShape[] = [];
+  const collectDrivenShapes = (): void => {
+    drivenShapes = MODEL_SLOTS.flatMap((slot) => {
+      const input = inputs.get(slot);
+      if (input?.kind !== 'model') {
+        return [];
+      }
+      return [...input.settings.shapeDrives].flatMap(([index, drive]): DrivenShape[] => {
+        const shape = input.model.shapes[index];
+        const base = input.settings.shapes[index] ?? shape?.rest ?? 0;
+        return shape ? [{ input, index, base, drive, ...shapeRange(shape) }] : [];
+      });
+    });
+  };
 
   const stackPanel = createStackPanel(shell.addSection('stack', 'Stack', 'fill').body, {
     onSelect: stack.select,
@@ -830,8 +876,15 @@ function start(): void {
   startRenderLoop((seconds, now) => {
     frameTimer.tick(now);
     frame.time = seconds;
-    inputs.update(seconds, shell.canvas.width, shell.canvas.height);
     bands.update(seconds);
+    // A shape key that follows the sound is set before its model is posed.
+    for (const shape of drivenShapes) {
+      shape.input.driveShape(
+        shape.index,
+        drivenValue(shape.base, shape.min, shape.max, shape.drive, bands.values),
+      );
+    }
+    inputs.update(seconds, shell.canvas.width, shell.canvas.height);
     for (const control of driven) {
       renderer.driveUniform(
         control.layerId,

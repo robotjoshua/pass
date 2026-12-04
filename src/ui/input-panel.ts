@@ -1,5 +1,6 @@
 import { ChevronDown } from 'lucide';
 import { createSlider } from '../controls/slider';
+import type { BandValues } from '../media/audio-bands';
 import { watchFileDrops } from '../media/drop-target';
 import type {
   DepthWhite,
@@ -13,6 +14,7 @@ import { el, icon } from './dom';
 import { chooseFiles } from './file-picker';
 import type { MenuItem } from './menu';
 import { openMenu } from './menu';
+import type { ModelOptions } from './model-options';
 import { createModelOptions } from './model-options';
 import { createTextOptions } from './text-options';
 
@@ -37,12 +39,19 @@ export interface InputPanelOptions {
   readonly onDepthWhite: (white: DepthWhite) => void;
   /** Called as a text input is edited, so its settings can be kept. */
   readonly onTextChange: (slot: InputSlot, settings: TextSettings) => void;
+  /**
+   * Called when a model's shape key is set, with true when it was set to
+   * follow the sound.
+   */
+  readonly onShapes: (driveSet: boolean) => void;
   readonly onError: (message: string) => void;
 }
 
 export interface InputPanel {
   /** Show which media a slot currently holds. */
   setInput(slot: InputSlot, input: MediaInput | null): void;
+  /** Mark on each shape key that follows the sound where the sound has pushed it. */
+  showBands(bands: Readonly<BandValues>): void;
 }
 
 /** The frame rate a sequence of files starts at, which a double-click returns to. */
@@ -284,8 +293,12 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
     ];
   }
 
+  /** The controls of the model in each slot that holds one. */
+  const models: Partial<Record<InputSlot, ModelOptions>> = {};
+
   /** The controls an input brings with it, or none. */
   function createOptions(slot: InputSlot, input: MediaInput | null): HTMLElement | null {
+    models[slot] = undefined;
     if (input?.kind === 'text') {
       return createTextOptions(input, {
         onChange: (settings) => {
@@ -296,7 +309,9 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
       });
     }
     if (input?.kind === 'model') {
-      return createModelOptions(input);
+      const made = createModelOptions(input, options.onShapes);
+      models[slot] = made;
+      return made.element;
     }
     // An animated image keeps its own timing; a set of files needs a rate.
     if (input?.kind === 'sequence' && input.frameRate !== null) {
@@ -329,6 +344,10 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
       const controls = createOptions(slot, input);
       row.options.hidden = controls === null;
       row.options.replaceChildren(...(controls ? [controls] : []));
+    },
+    showBands: (bands) => {
+      models.a?.showBands(bands);
+      models.b?.showBands(bands);
     },
   };
 }

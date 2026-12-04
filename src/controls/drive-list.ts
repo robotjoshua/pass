@@ -20,6 +20,8 @@ export interface DriveListOptions {
   readonly drives: ReadonlyMap<string, Drive>;
   /** A control was given a drive, its drive changed, or with null it was let go. */
   readonly onDrive: (name: string, drive: Drive | null) => void;
+  /** What the row that adds a drive says. "Drive a control" when left out. */
+  readonly addLabel?: string;
 }
 
 /** The amount as it is shown: always signed, so its direction is plain. */
@@ -45,7 +47,10 @@ export function createDriveList(options: DriveListOptions): HTMLElement[] {
         class: 'control drive-add',
         attrs: { type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
       },
-      [el('span', { class: 'control__label', text: 'Drive a control' }), icon(Plus, 'small')],
+      [
+        el('span', { class: 'control__label', text: options.addLabel ?? 'Drive a control' }),
+        icon(Plus, 'small'),
+      ],
     );
     add.addEventListener('click', () => {
       openMenu(

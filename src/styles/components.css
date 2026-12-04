@@ -171,6 +171,25 @@
   opacity: 1;
 }
 
+/* A slider whose value something else sets: it shows the value, dimmed, and
+   does not answer the pointer. */
+.slider[aria-disabled='true'] {
+  cursor: default;
+}
+
+.slider[aria-disabled='true'] .slider__label,
+.slider[aria-disabled='true'] .slider__value {
+  color: var(--color-text-faint);
+}
+
+.slider[aria-disabled='true'] .slider__fill {
+  background: var(--color-text-faint);
+}
+
+.slider[aria-disabled='true'] .slider__thumb {
+  display: none;
+}
+
 /* Scrubber: a number changed by dragging sideways on it */
 
 .scrubber {
@@ -248,6 +267,28 @@
 .choice:hover .row__chevron,
 .choice[aria-expanded='true'] .row__chevron {
   color: var(--color-text-muted);
+}
+
+/* The row that names a model's shape keys, says how many there are, and
+   folds the list of them under it. */
+.shape-toggle__count {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.shape-toggle .row__chevron {
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.shape-toggle[aria-expanded='false'] .row__chevron {
+  transform: rotate(-90deg);
+}
+
+.shape-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
 }
 
 /* Drive: a control that follows the sound, with its band, amount and a button

@@ -9,6 +9,11 @@ export interface SliderOptions {
   /** The value a double-click returns to. */
   readonly defaultValue: number;
   readonly onInput: (value: number) => void;
+  /**
+   * Why the slider cannot be moved, when something else sets its value. It
+   * is then shown dimmed, with this as its tooltip. Left out, it can be moved.
+   */
+  readonly disabledReason?: string | null;
 }
 
 /** With shift held, the pointer has to travel this many times further. */
@@ -69,6 +74,15 @@ export function createSlider(options: SliderOptions): HTMLElement {
     element.setAttribute('aria-valuenow', text);
     element.style.setProperty('--fraction', String(range === 0 ? 0 : (value - min) / range));
   };
+
+  if (options.disabledReason) {
+    // It shows its value and takes no input, from the pointer or the keys.
+    element.setAttribute('aria-disabled', 'true');
+    element.setAttribute('data-tooltip', options.disabledReason);
+    element.removeAttribute('tabindex');
+    render();
+    return element;
+  }
 
   const change = (candidate: number): void => {
     const next = snap(candidate);
