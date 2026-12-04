@@ -6,20 +6,22 @@
       "name": "Arcade cabinet",
       "values": {
         "uCurvature": 0.22,
+        "uCornerRadius": 0.08,
         "uScanlineCount": 180,
-        "uScanlineStrength": 0.6,
-        "uMaskStrength": 0.45,
-        "uMaskSize": 2,
-        "uBrightness": 1.5
+        "uScanlineStrength": 0.75,
+        "uMaskType": 1,
+        "uMaskStrength": 0.5,
+        "uBrightness": 1.2
       }
     },
     {
       "name": "Studio monitor",
       "values": {
         "uCurvature": 0.03,
+        "uCornerRadius": 0.015,
         "uScanlineCount": 480,
-        "uScanlineStrength": 0.25,
-        "uMaskStrength": 0.12,
+        "uScanlineStrength": 0.35,
+        "uMaskStrength": 0.15,
         "uVignette": 0.1,
         "uFlicker": 0
       }
