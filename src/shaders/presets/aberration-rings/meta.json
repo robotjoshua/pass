@@ -1,0 +1,27 @@
+{
+  "category": "Distort",
+  "tier": "specialist",
+  "presets": [
+    { "name": "Glass Pond", "values": {} },
+    {
+      "name": "Shockwave",
+      "values": {
+        "uRingStrength": 0.03,
+        "uRingFrequency": 4,
+        "uRingSharpness": 10,
+        "uRingReach": 1.2,
+        "uRingSpeed": 0.25
+      }
+    },
+    {
+      "name": "Fine Ripples",
+      "values": {
+        "uRingStrength": 0.006,
+        "uRingFrequency": 22,
+        "uRingSharpness": 1.5,
+        "uRingReach": 0.4,
+        "uRingSpeed": -0.04
+      }
+    }
+  ]
+}

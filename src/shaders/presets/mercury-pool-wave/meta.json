@@ -1,0 +1,28 @@
+{
+  "category": "Generative",
+  "tier": "specialist",
+  "presets": [
+    { "name": "Still Chrome", "values": {} },
+    {
+      "name": "Rolling Storm",
+      "values": {
+        "uRelief": 1.6,
+        "uWaveHeight": 0.8,
+        "uWaveSpeed": 1.8,
+        "uSwirl": 1.5,
+        "uFlowSpeed": 0.3
+      }
+    },
+    {
+      "name": "Golden Mirror",
+      "values": {
+        "uMetalTint": "#f0d9a8",
+        "uLightColor": "#ffb060",
+        "uSparkleAmount": 1.5,
+        "uPictureReflection": 0.5,
+        "uTilt": 0.4,
+        "uEdgeSoftness": 0.12
+      }
+    }
+  ]
+}

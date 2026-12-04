@@ -1,0 +1,28 @@
+{
+  "category": "Generative",
+  "tier": "specialist",
+  "presets": [
+    { "name": "Brightfield", "values": {} },
+    {
+      "name": "Crowded Pond Drop",
+      "values": {
+        "uOrganismCount": 14,
+        "uMagnification": 0.7,
+        "uParticleDensity": 0.7,
+        "uCurrentStrength": 0.5,
+        "uVariation": 23
+      }
+    },
+    {
+      "name": "Fluorescent Stain",
+      "values": {
+        "uOrganismCount": 6,
+        "uMagnification": 1.5,
+        "uFluorescence": 0.7,
+        "uLampColor": "#5a6070",
+        "uIridescence": 0.4,
+        "uDepthOfField": 0.8
+      }
+    }
+  ]
+}

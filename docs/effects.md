@@ -1,6 +1,6 @@
 # The effects of PASS
 
-PASS ships with 31 effects. Each one is a single shader, commented line by
+PASS ships with 34 effects. Each one is a single shader, commented line by
 line, in its own folder under [src/shaders/presets/](../src/shaders/presets/).
 The description and the interview line under each picture are read from the
 header comment at the top of that shader, which is also what the app's Info
@@ -119,6 +119,21 @@ Shown: default settings, on the Shapes sample.
 
 Effects that move where each pixel reads the picture from.
 
+### Aberration Rings
+
+![Aberration Rings](screenshots/aberration-rings.webp)
+
+Rings of rainbow colour fringing ripple outward from the pointer, as if the
+picture were seen through a pond of glass with waves on it. Between the rings
+the picture stays sharp.
+
+> Chromatic aberration is reading red, green and blue from slightly different
+> places; here the amount of that split comes from a travelling cosine wave of
+> distance from the pointer, so it forms rings that radiate outward.
+
+Source: [aberration-rings/shader.frag](../src/shaders/presets/aberration-rings/shader.frag).
+Written with Claude.
+
 ### Mouse Displacement
 
 ![Mouse Displacement](screenshots/mouse-displacement.webp)
@@ -190,6 +205,40 @@ the layer beneath.
 > result so the smooth gradients do not show bands.
 
 Source: [gradient-mesh/shader.frag](../src/shaders/presets/gradient-mesh/shader.frag).
+
+### Mercury Pool Wave
+
+![Mercury Pool Wave](screenshots/mercury-pool-wave.webp)
+
+Makes a pool of liquid chrome seen at a low angle, its surface folded into
+slow swirls and rolling waves, with hard white and black reflections and small
+warm glints along the edges.
+
+> Liquid metal is a domain-warped noise height field shaded as a perfect
+> mirror: each pixel's reflected ray reads a high-contrast environment, so
+> gentle changes in slope become hard black and white swirls.
+
+Source: [mercury-pool-wave/shader.frag](../src/shaders/presets/mercury-pool-wave/shader.frag).
+Written with Claude.
+
+### Microscope Slide
+
+![Microscope Slide](screenshots/microscope-slide.webp)
+
+Paints a living drop of pond water under a brightfield microscope: pale
+amoebae flow and reach toward their neighbours, slipper-shaped ciliates swim
+with beating hairs and flinch when crowded, green euglenas squirm and whip a
+single flagellum, glassy boat-shaped diatoms glide back and forth, clumps of
+bacteria jiggle, and specks of debris drift in a slow current, some of it soft
+with shallow focus.
+
+> It is a brightfield microscope image built from signed distance shapes: each
+> organism is an outline bent by noise and its own clock, and the lamp light
+> passing through it is dimmed by its thickness, darkened at its membrane and
+> blurred by its distance from the focal plane.
+
+Source: [microscope-slide/shader.frag](../src/shaders/presets/microscope-slide/shader.frag).
+Written with Claude.
 
 ### Noise Flow
 
