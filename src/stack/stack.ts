@@ -1,7 +1,7 @@
 import type { UniformBinding } from '../renderer/uniforms';
 import type { BlendMode, FixedNode, Layer, LayerData, Point, Source, StackDocument } from './layer';
 import { MAIN_INPUT } from './layer';
-import { SECOND_INPUT, parseSockets } from './sockets';
+import { DEPTH_INPUT, SECOND_INPUT, parseSockets } from './sockets';
 import { dependsOn, runOrder } from './topology';
 
 /** What changed in the stack, so listeners can do the least work needed. */
@@ -100,19 +100,26 @@ interface StoredLayer {
 
 const INPUT_A: Source = { kind: 'media', slot: 'a' };
 const INPUT_B: Source = { kind: 'media', slot: 'b' };
+const INPUT_DEPTH: Source = { kind: 'media', slot: 'depth' };
+
+/** The inputs that start on a media input of their own, whatever the layer is added to. */
+const MEDIA_WIRES: ReadonlyMap<string, Source> = new Map([
+  [SECOND_INPUT, INPUT_B],
+  [DEPTH_INPUT, INPUT_DEPTH],
+]);
 
 const outputOf = (id: string): Source => ({ kind: 'layer', id, output: 0 });
 
-const hasSecondInput = (source: string): boolean =>
-  parseSockets(source).inputs.some((input) => input.name === SECOND_INPUT);
+const hasInput = (source: string, name: string): boolean =>
+  parseSockets(source).inputs.some((input) => input.name === name);
 
 const isFixedNode = (node: string): node is FixedNode =>
-  node === 'a' || node === 'b' || node === 'output';
+  node === 'a' || node === 'b' || node === 'depth' || node === 'output';
 
 export function createStack(): Stack {
   let layers: StoredLayer[] = [];
   const listeners: ((change: StackChange) => void)[] = [];
-  const fixed: Record<FixedNode, Point | null> = { a: null, b: null, output: null };
+  const fixed: Record<FixedNode, Point | null> = { a: null, b: null, depth: null, output: null };
   let output: Source | null = INPUT_A;
   let selectedId: string | null = null;
   let created = 0;
@@ -243,10 +250,11 @@ export function createStack(): Stack {
       const feed = selected ? outputOf(selected.id) : (output ?? INPUT_A);
       const inputs = new Map<string, Source>();
       for (const input of parseSockets(source).inputs) {
-        // Transitions read the second media input. Every other input starts
-        // on the picture the layer is added to, so a new node shows that
-        // picture until its inputs are wired elsewhere.
-        inputs.set(input.name, input.name === SECOND_INPUT ? INPUT_B : feed);
+        // Transitions read the second media input, and depth effects the
+        // depth input. Every other input starts on the picture the layer is
+        // added to, so a new node shows that picture until its inputs are
+        // wired elsewhere.
+        inputs.set(input.name, MEDIA_WIRES.get(input.name) ?? feed);
       }
       const layer = insert(selected ? layers.indexOf(selected) + 1 : layers.length, {
         effectId,
@@ -359,12 +367,18 @@ export function createStack(): Stack {
     setSource: (id, source) => {
       const layer = find(id);
       if (layer && layer.source !== source) {
-        // A shader that starts reading the second input gets it wired to
-        // input B, as a newly added one would.
-        const gainsSecondInput = !hasSecondInput(layer.source) && hasSecondInput(source);
+        // A shader that starts reading the second input or the depth input
+        // gets it wired to that media input, as a newly added one would.
+        const before = layer.source;
         layer.source = source;
-        if (gainsSecondInput && !layer.inputs.has(SECOND_INPUT)) {
-          layer.inputs.set(SECOND_INPUT, INPUT_B);
+        let rewired = false;
+        for (const [name, media] of MEDIA_WIRES) {
+          if (!hasInput(before, name) && hasInput(source, name) && !layer.inputs.has(name)) {
+            layer.inputs.set(name, media);
+            rewired = true;
+          }
+        }
+        if (rewired) {
           emit({ kind: 'layers' });
         }
         emit({ kind: 'source', id });

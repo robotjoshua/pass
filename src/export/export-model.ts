@@ -1,6 +1,6 @@
 import { parseUniforms } from '../controls/uniform-parser';
 import { resolveBindings } from '../controls/uniform-values';
-import type { FitMode, InputSlot } from '../media/media-input';
+import type { DepthWhite, FitMode, InputSlot } from '../media/media-input';
 import blendShader from '../renderer/blend.frag?raw';
 import fitShader from '../renderer/fit.frag?raw';
 import { planFrame } from '../renderer/frame-plan';
@@ -86,9 +86,11 @@ export interface ExportModel {
   /** The picture that is shown, numbered as a step's inputs are. */
   readonly output: number;
   /** Whether anything reads each media input. */
-  readonly reads: { readonly a: boolean; readonly b: boolean };
+  readonly reads: Readonly<Record<InputSlot, boolean>>;
   /** Whether each media input fills the frame or shows whole. */
   readonly fit: Readonly<Record<InputSlot, FitMode>>;
+  /** Which end of the depth map is close to the camera. */
+  readonly depthWhite: DepthWhite;
   /** The transition progress the stack starts at, 0–1. */
   readonly progress: number;
 }
@@ -99,6 +101,8 @@ export interface ExportSettings {
   readonly progress: number;
   /** How the preview places each media input in the frame. */
   readonly fit: Readonly<Record<InputSlot, FitMode>>;
+  /** Which end of the preview's depth map is close to the camera. */
+  readonly depthWhite: DepthWhite;
 }
 
 /** A name with everything but letters and digits removed, each word capitalised. */
@@ -200,7 +204,8 @@ export function buildExportModel(stack: StackDocument, settings: ExportSettings)
     targets: plan.targets,
     output: plan.output,
     reads: plan.reads,
-    fit: { a: settings.fit.a, b: settings.fit.b },
+    fit: { a: settings.fit.a, b: settings.fit.b, depth: settings.fit.depth },
+    depthWhite: settings.depthWhite,
     progress: settings.progress,
   };
 }

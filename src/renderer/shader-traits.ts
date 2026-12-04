@@ -1,12 +1,12 @@
 import { MAIN_INPUT } from '../stack/layer';
-import { SECOND_INPUT, parseSamplers } from '../stack/sockets';
+import { DEPTH_INPUT, SECOND_INPUT, parseSamplers } from '../stack/sockets';
 
 /** What a shader's text says about how its pass has to be run. */
 export interface ShaderTraits {
   /**
-   * The names of the pictures the shader reads: `uInput` and `uInputB` if it
-   * mentions them, then each sampler it declares for itself. A pass is given
-   * one texture for each, in this order.
+   * The names of the pictures the shader reads: `uInput`, `uInputB` and
+   * `uDepth` if it mentions them, then each sampler it declares for itself.
+   * A pass is given one texture for each, in this order.
    */
   readonly inputNames: readonly string[];
   /**
@@ -48,7 +48,7 @@ export function readShaderTraits(source: string, particles: boolean): ShaderTrai
     inputNames: [
       // A pyramid starts from the Image input whether or not the shader
       // reads it by name, so it is always among the pass's inputs.
-      ...[MAIN_INPUT, SECOND_INPUT].filter(
+      ...[MAIN_INPUT, SECOND_INPUT, DEPTH_INPUT].filter(
         (name) => mentions(source, name) || (name === MAIN_INPUT && pyramidLevels > 0),
       ),
       ...parseSamplers(source).map((sampler) => sampler.name),

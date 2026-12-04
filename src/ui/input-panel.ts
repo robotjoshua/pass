@@ -1,7 +1,13 @@
 import { ChevronDown } from 'lucide';
 import { createSlider } from '../controls/slider';
 import { watchFileDrops } from '../media/drop-target';
-import type { FitMode, InputSlot, MediaInput, TextSettings } from '../media/media-input';
+import type {
+  DepthWhite,
+  FitMode,
+  InputSlot,
+  MediaInput,
+  TextSettings,
+} from '../media/media-input';
 import type { Sample } from '../media/samples';
 import { el, icon } from './dom';
 import { chooseFiles } from './file-picker';
@@ -11,6 +17,8 @@ import { createTextOptions } from './text-options';
 
 export interface InputPanelOptions {
   readonly samples: readonly Sample[];
+  /** The depth maps offered in the depth input's menu. */
+  readonly depthSamples: readonly Sample[];
   readonly onPickSample: (slot: InputSlot, sample: Sample) => void;
   /** One file, or several images to play as a sequence. */
   readonly onPickFiles: (slot: InputSlot, files: readonly File[]) => void;
@@ -18,6 +26,10 @@ export interface InputPanelOptions {
   readonly onPickWebcam: (slot: InputSlot) => void;
   readonly onPickScreen: (slot: InputSlot) => void;
   readonly onFit: (slot: InputSlot, fit: FitMode) => void;
+  /** Empty an input. Only the depth input offers this. */
+  readonly onClear: (slot: InputSlot) => void;
+  /** Say which end of the depth map is close to the camera. */
+  readonly onDepthWhite: (white: DepthWhite) => void;
   /** Called as a text input is edited, so its settings can be kept. */
   readonly onTextChange: (slot: InputSlot, settings: TextSettings) => void;
   readonly onError: (message: string) => void;
@@ -30,6 +42,16 @@ export interface InputPanel {
 
 /** The frame rate a sequence of files starts at, which a double-click returns to. */
 const DEFAULT_FRAME_RATE = 24;
+
+/** The letter each input's row starts with. */
+const SLOT_LETTERS: Readonly<Record<InputSlot, string>> = { a: 'A', b: 'B', depth: 'D' };
+
+/** What a screen reader calls each input. */
+const SLOT_NAMES: Readonly<Record<InputSlot, string>> = {
+  a: 'Input A',
+  b: 'Input B',
+  depth: 'Depth input',
+};
 
 /** The word beside an input's name that says what kind of thing it is. */
 function describe(input: MediaInput): string {
@@ -62,15 +84,20 @@ interface Row {
 }
 
 /**
- * The two media inputs, A and B. Each row opens a menu to pick a sample, a
- * file, text or a live picture, and accepts dropped files. An input with
- * settings of its own, such as text, shows them under its row.
+ * The media inputs: A, B and the depth map. Each row opens a menu to pick
+ * what the input is and how it is placed, and accepts dropped files. An
+ * input with settings of its own, such as text, shows them under its row.
  */
 export function createInputPanel(container: HTMLElement, options: InputPanelOptions): InputPanel {
-  const current: Record<InputSlot, MediaInput | null> = { a: null, b: null };
-  const fits: Record<InputSlot, FitMode> = { a: 'fill', b: 'fill' };
-  const rows = { a: createRow('a'), b: createRow('b') };
-  container.append(rows.a.element, rows.a.options, rows.b.element, rows.b.options);
+  const current: Record<InputSlot, MediaInput | null> = { a: null, b: null, depth: null };
+  const fits: Record<InputSlot, FitMode> = { a: 'fill', b: 'fill', depth: 'fill' };
+  let depthWhite: DepthWhite = 'near';
+  const rows: Readonly<Record<InputSlot, Row>> = {
+    a: createRow('a'),
+    b: createRow('b'),
+    depth: createRow('depth'),
+  };
+  container.append(...Object.values(rows).flatMap((row) => [row.element, row.options]));
 
   function createRow(slot: InputSlot): Row {
     const name = el('span', { class: 'row__name', text: 'None' });
@@ -82,9 +109,16 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
       'button',
       {
         class: 'row',
-        attrs: { type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
+        attrs: {
+          type: 'button',
+          'aria-haspopup': 'menu',
+          'aria-expanded': 'false',
+          // An input that is never loaded, as the depth input often is not,
+          // keeps this name.
+          'aria-label': `${SLOT_NAMES[slot]}: None`,
+        },
       },
-      [el('span', { class: 'row__slot', text: slot.toUpperCase() }), name, kind, chevron],
+      [el('span', { class: 'row__slot', text: SLOT_LETTERS[slot] }), name, kind, chevron],
     );
 
     const setFit = (fit: FitMode): void => {
@@ -92,9 +126,15 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
       options.onFit(slot, fit);
     };
 
+    const setDepthWhite = (white: DepthWhite): void => {
+      depthWhite = white;
+      options.onDepthWhite(white);
+    };
+
     element.addEventListener('click', () => {
       const input = current[slot];
-      const items: MenuItem[] = options.samples.map((sample) => ({
+      const samples = slot === 'depth' ? options.depthSamples : options.samples;
+      const items: MenuItem[] = samples.map((sample) => ({
         label: sample.label,
         checked: input?.kind === 'image' && input.label === sample.label,
         onSelect: () => {
@@ -111,28 +151,20 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
             });
           },
         },
-        {
-          label: 'Text',
-          checked: input?.kind === 'text',
-          onSelect: () => {
-            options.onPickText(slot);
-          },
-        },
-        {
-          label: 'Webcam',
-          checked: input?.kind === 'webcam',
-          onSelect: () => {
-            options.onPickWebcam(slot);
-          },
-        },
-        {
-          label: 'Screen or window',
-          checked: input?.kind === 'screen',
-          onSelect: () => {
-            options.onPickScreen(slot);
-          },
-        },
       );
+      if (slot === 'depth') {
+        // A depth map is a file or nothing: text and live pictures say
+        // nothing about distance.
+        items.push({
+          label: 'None',
+          checked: input === null,
+          onSelect: () => {
+            options.onClear(slot);
+          },
+        });
+      } else {
+        items.push(...liveItems(slot, input));
+      }
       // Text is drawn at the size of the frame, so it has nothing to fit.
       if (input?.kind !== 'text') {
         items.push(
@@ -153,6 +185,25 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
           },
         );
       }
+      if (slot === 'depth') {
+        items.push(
+          { separator: true },
+          {
+            label: 'White is near',
+            checked: depthWhite === 'near',
+            onSelect: () => {
+              setDepthWhite('near');
+            },
+          },
+          {
+            label: 'White is far',
+            checked: depthWhite === 'far',
+            onSelect: () => {
+              setDepthWhite('far');
+            },
+          },
+        );
+      }
       openMenu(element, items);
     });
 
@@ -161,6 +212,33 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
     });
 
     return { element, name, kind, options: el('div') };
+  }
+
+  /** The menu items for the sources that are not files: text and live pictures. */
+  function liveItems(slot: InputSlot, input: MediaInput | null): MenuItem[] {
+    return [
+      {
+        label: 'Text',
+        checked: input?.kind === 'text',
+        onSelect: () => {
+          options.onPickText(slot);
+        },
+      },
+      {
+        label: 'Webcam',
+        checked: input?.kind === 'webcam',
+        onSelect: () => {
+          options.onPickWebcam(slot);
+        },
+      },
+      {
+        label: 'Screen or window',
+        checked: input?.kind === 'screen',
+        onSelect: () => {
+          options.onPickScreen(slot);
+        },
+      },
+    ];
   }
 
   /** The controls an input brings with it, or none. */
@@ -200,7 +278,7 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
       const name = input ? nameOf(input) : 'None';
       row.name.textContent = name;
       row.kind.textContent = input ? describe(input) : '';
-      row.element.setAttribute('aria-label', `Input ${slot.toUpperCase()}: ${name}`);
+      row.element.setAttribute('aria-label', `${SLOT_NAMES[slot]}: ${name}`);
 
       const controls = createOptions(slot, input);
       row.options.hidden = controls === null;

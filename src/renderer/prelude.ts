@@ -5,6 +5,7 @@ export type Quality = 'high' | 'low';
 export type BuiltinUniform =
   | 'uInput'
   | 'uInputB'
+  | 'uDepth'
   | 'uFeedback'
   | 'uPyramid'
   | 'uPyramidDown'
@@ -64,7 +65,8 @@ function createPrelude(quality: Quality, particles: boolean): string {
 precision highp float;
 #define PASS_QUALITY ${quality === 'high' ? 1 : 0}          // 1 = high, 0 = low
 uniform sampler2D uInput;       // the picture wired to the node's Image input
-uniform sampler2D uInputB;      // the picture wired to its B input, for transitions`;
+uniform sampler2D uInputB;      // the picture wired to its B input, for transitions
+uniform sampler2D uDepth;       // the depth map wired to its Depth input: 0 nearest, 1 farthest`;
   const frame = `
 uniform sampler2D uFeedback;    // this pass's own output from the last frame
 uniform sampler2D uPyramid;     // pyramid effects: the picture from the draw before this one

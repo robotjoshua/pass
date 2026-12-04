@@ -1,5 +1,15 @@
-/** The two media inputs: A is the main picture, B is the transition target. */
-export type InputSlot = 'a' | 'b';
+/**
+ * The media inputs: A is the main picture, B is the transition target, and
+ * depth is a grey picture that says how far away each part of a scene is.
+ */
+export type InputSlot = 'a' | 'b' | 'depth';
+
+/**
+ * Which end of a depth map is close to the camera. Depth maps from phones
+ * and from depth-estimating software draw near things white. A mist or Z
+ * pass rendered in Blender draws far things white.
+ */
+export type DepthWhite = 'near' | 'far';
 
 /**
  * How a picture that is not the frame's shape is placed in it. `fill` crops

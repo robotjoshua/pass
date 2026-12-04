@@ -14,7 +14,7 @@ export const BLEND_MODES: readonly { readonly id: BlendMode; readonly label: str
 ];
 
 /**
- * Where a picture comes from: one of the two media inputs, or one of the
+ * Where a picture comes from: one of the media inputs, or one of the
  * outputs of a layer. This is the far end of a wire in the graph view.
  */
 export type Source =
@@ -71,8 +71,8 @@ export interface Layer {
 /** Everything that describes a layer apart from the id the stack gives it. */
 export type LayerData = Omit<Layer, 'id'>;
 
-/** The nodes of the graph that are not layers: the two media inputs and the result. */
-export type FixedNode = 'a' | 'b' | 'output';
+/** The nodes of the graph that are not layers: the media inputs and the result. */
+export type FixedNode = InputSlot | 'output';
 
 /**
  * A whole stack as plain data: what is saved to a file and read back. Wires

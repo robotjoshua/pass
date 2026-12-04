@@ -8,6 +8,7 @@ import playerSource from './runtime-player.js?raw';
 export interface ExportMedia {
   readonly a: string | null;
   readonly b: string | null;
+  readonly depth: string | null;
 }
 
 /**
@@ -25,11 +26,11 @@ export function exportWebPage(model: ExportModel, media: ExportMedia): ExportFil
     ...describeControls(model, (uniform) => uniform.key),
     '',
     'Also: player.setProgress(0 to 1) for transitions, and',
-    "player.setInput('a' or 'b', element) for your own <img> or <video>.",
+    "player.setInput('a', 'b' or 'depth', element) for your own <img> or <video>.",
   ]);
   const script = fillTemplate(pageTemplate, {
     STACK: { literal: model },
-    MEDIA: { literal: { a: media.a, b: media.b } },
+    MEDIA: { literal: { a: media.a, b: media.b, depth: media.depth } },
     PLAYER: { code: playerSource },
   })
     // Text that looks like a closing script tag would end the script early.

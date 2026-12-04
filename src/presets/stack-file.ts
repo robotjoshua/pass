@@ -1,7 +1,8 @@
 import { parseUniforms } from '../controls/uniform-parser';
+import type { InputSlot } from '../media/media-input';
 import type { BlendMode, FixedNode, Layer, Point, Source, StackDocument } from '../stack/layer';
 import { BLEND_MODES, MAIN_INPUT } from '../stack/layer';
-import { SECOND_INPUT, parseSockets } from '../stack/sockets';
+import { DEPTH_INPUT, SECOND_INPUT, parseSockets } from '../stack/sockets';
 import type { JsonValue } from './json-values';
 import { bindingsFromJson, isRecord, jsonFromBinding } from './json-values';
 
@@ -17,11 +18,11 @@ const VERSION = 2;
  */
 const CHAIN_VERSION = 1;
 
-/** A wire's far end as it is saved: `{"media":"a"}` or `{"layer":"layer-3","output":0}`. */
+/** A wire's far end as it is saved: `{"media":"a"}`, `{"media":"depth"}` or `{"layer":"layer-3","output":0}`. */
 type SavedSource =
-  { readonly media: 'a' | 'b' } | { readonly layer: string; readonly output: number };
+  { readonly media: InputSlot } | { readonly layer: string; readonly output: number };
 
-const FIXED_NODES: readonly FixedNode[] = ['a', 'b', 'output'];
+const FIXED_NODES: readonly FixedNode[] = ['a', 'b', 'depth', 'output'];
 
 /**
  * Write a stack as JSON text. Each layer carries its full shader source, so a
@@ -117,7 +118,12 @@ export function parseStack(text: string): StackDocument | null {
   return {
     layers,
     output: readSource(data.output),
-    fixed: { a: readPoint(nodes.a), b: readPoint(nodes.b), output: readPoint(nodes.output) },
+    fixed: {
+      a: readPoint(nodes.a),
+      b: readPoint(nodes.b),
+      depth: readPoint(nodes.depth),
+      output: readPoint(nodes.output),
+    },
   };
 }
 
@@ -130,13 +136,21 @@ function chain(layers: readonly Layer[]): StackDocument {
   let previous: Source = { kind: 'media', slot: 'a' };
   const wired = layers.map((layer): Layer => {
     const inputs = new Map<string, Source>([[MAIN_INPUT, previous]]);
-    if (parseSockets(layer.source).inputs.some((input) => input.name === SECOND_INPUT)) {
+    const names = parseSockets(layer.source).inputs.map((input) => input.name);
+    if (names.includes(SECOND_INPUT)) {
       inputs.set(SECOND_INPUT, { kind: 'media', slot: 'b' });
+    }
+    if (names.includes(DEPTH_INPUT)) {
+      inputs.set(DEPTH_INPUT, { kind: 'media', slot: 'depth' });
     }
     previous = { kind: 'layer', id: layer.id, output: 0 };
     return { ...layer, inputs };
   });
-  return { layers: wired, output: previous, fixed: { a: null, b: null, output: null } };
+  return {
+    layers: wired,
+    output: previous,
+    fixed: { a: null, b: null, depth: null, output: null },
+  };
 }
 
 function writeSource(source: Source): SavedSource {
@@ -150,7 +164,7 @@ function readSource(value: unknown): Source | null {
     return null;
   }
   const { media, layer, output } = value;
-  if (media === 'a' || media === 'b') {
+  if (media === 'a' || media === 'b' || media === 'depth') {
     return { kind: 'media', slot: media };
   }
   if (typeof layer === 'string') {

@@ -60,6 +60,7 @@ export const OUTPUT_INPUT = 'image';
 const MEDIA_NODES: readonly { readonly id: FixedNode; readonly title: string }[] = [
   { id: 'a', title: 'Input A' },
   { id: 'b', title: 'Input B' },
+  { id: 'depth', title: 'Depth' },
 ];
 
 const OUTPUT_NODE: FixedNode = 'output';
@@ -73,7 +74,7 @@ function refOf(source: Source): OutputRef {
 
 /** The source an output socket stands for in the stack. */
 export function sourceOf(ref: OutputRef): Source {
-  return ref.node === 'a' || ref.node === 'b'
+  return ref.node === 'a' || ref.node === 'b' || ref.node === 'depth'
     ? { kind: 'media', slot: ref.node }
     : { kind: 'layer', id: ref.node, output: ref.output };
 }

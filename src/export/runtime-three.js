@@ -18,6 +18,10 @@ uniform vec2 uScale;
 // Whether the picture holds linear colour, as a three.js render target does.
 uniform bool uLinear;
 
+// Whether to turn the picture into its negative. Set for a depth map that
+// draws near things white, so that layers read 0 as nearest and 1 as farthest.
+uniform bool uInvert;
+
 // Position of this pixel across the frame, 0-1.
 in vec2 vUv;
 
@@ -31,8 +35,14 @@ void main() {
   // 1 where that position is on the picture and 0 where it is past an edge.
   vec2 within = step(vec2(0.0), uv) * step(uv, vec2(1.0));
 
+  // The picture at that position, or its negative where asked for.
+  vec4 picture = texture(uMedia, uv);
+  if (uInvert) {
+    picture.rgb = 1.0 - picture.rgb;
+  }
+
   // The picture where there is some, and opaque black around it.
-  vec4 color = mix(vec4(0.0, 0.0, 0.0, 1.0), texture(uMedia, uv), within.x * within.y);
+  vec4 color = mix(vec4(0.0, 0.0, 0.0, 1.0), picture, within.x * within.y);
 
   if (uLinear) {
     // PASS effects work on colour as a screen shows it. This is the standard
@@ -49,7 +59,8 @@ void main() {
 const BLACK = 0;
 const MEDIA_A = 1;
 const MEDIA_B = 2;
-const FIRST_STEP = 3;
+const MEDIA_DEPTH = 3;
+const FIRST_STEP = 4;
 
 /** three.js writes the `#version` line itself, so the one PASS wrote is taken off. */
 function withoutVersion(source) {
@@ -101,8 +112,8 @@ function createPyramid(levels, width, height) {
  * earlier steps made. Last, the finished picture is copied to the screen or
  * to a render target of yours.
  *
- * Pictures are numbered: 0 is black, 1 and 2 are inputs A and B, and 3 onward
- * are the results of the steps, in the order they run.
+ * Pictures are numbered: 0 is black, 1 and 2 are inputs A and B, 3 is the
+ * depth map, and 4 onward are the results of the steps, in the order they run.
  */
 export class PassEffect {
   /**
@@ -137,6 +148,7 @@ export class PassEffect {
       uMedia: { value: null },
       uScale: { value: new THREE.Vector2(1, 1) },
       uLinear: { value: false },
+      uInvert: { value: false },
     });
     this.blend = createMaterial(STACK.shaders.vertex, STACK.shaders.blend, {
       uBase: { value: null },
@@ -212,6 +224,7 @@ export class PassEffect {
     this.fitted = {
       a: createTarget(this.width, this.height),
       b: createTarget(this.width, this.height),
+      depth: createTarget(this.width, this.height),
     };
     // The targets steps draw into. Each step was given one that nothing still
     // needs, so a straight chain of any length uses only two.
@@ -249,10 +262,11 @@ export class PassEffect {
 
   /**
    * Draw one frame. `input` and `inputB` are the textures for inputs A and B,
-   * `time` is the time in seconds the effects animate by, and `target` is the
-   * render target to draw into, or null for the screen.
+   * `depth` is the depth map, `time` is the time in seconds the effects
+   * animate by, and `target` is the render target to draw into, or null for
+   * the screen.
    */
-  render({ input = null, inputB = null, time = 0, target = null } = {}) {
+  render({ input = null, inputB = null, depth = null, time = 0, target = null } = {}) {
     const { renderer, pictures } = this;
     // The renderer is borrowed, so what this changes is put back at the end.
     const previousTarget = renderer.getRenderTarget();
@@ -261,12 +275,15 @@ export class PassEffect {
     renderer.getClearColor(this.clearColor);
     renderer.autoClear = false;
 
-    // Part 1: the inputs. With nothing given, input A is black and input B
-    // shows input A.
+    // Part 1: the inputs. With nothing given, input A is black, input B
+    // shows input A, and the depth map is black, which reads as nearest.
     const mediaA = input ? this.crop(input, this.fitted.a, STACK.fit.a) : this.black;
     pictures[BLACK] = this.black;
     pictures[MEDIA_A] = mediaA;
     pictures[MEDIA_B] = inputB ? this.crop(inputB, this.fitted.b, STACK.fit.b) : mediaA;
+    pictures[MEDIA_DEPTH] = depth
+      ? this.crop(depth, this.fitted.depth, STACK.fit.depth, true)
+      : this.black;
 
     // Part 2: the steps.
     STACK.steps.forEach((step, index) => {
@@ -292,6 +309,7 @@ export class PassEffect {
     this.fit.uniforms.uMedia.value = pictures[STACK.output];
     this.fit.uniforms.uScale.value.set(1, 1);
     this.fit.uniforms.uLinear.value = false;
+    this.fit.uniforms.uInvert.value = false;
     this.draw(this.fit, target);
 
     renderer.setRenderTarget(previousTarget);
@@ -319,6 +337,7 @@ export class PassEffect {
     return [
       this.fitted.a,
       this.fitted.b,
+      this.fitted.depth,
       ...this.pool,
       this.scratch,
       ...this.layers.flatMap((layer) =>
@@ -337,8 +356,13 @@ export class PassEffect {
     this.renderer.render(this.screen, this.camera);
   }
 
-  /** Place a texture in the frame, filling it or showing whole, and return the result. */
-  crop(texture, target, fit) {
+  /**
+   * Place a texture in the frame, filling it or showing whole, and return the
+   * result. A depth map holds distances and not colours, so it is never
+   * converted from linear colour, and it is turned into its negative if it
+   * draws near things white.
+   */
+  crop(texture, target, fit, isDepth = false) {
     const image = texture.image ?? {};
     const mediaWidth = image.videoWidth || image.naturalWidth || image.width || 1;
     const mediaHeight = image.videoHeight || image.naturalHeight || image.height || 1;
@@ -352,7 +376,8 @@ export class PassEffect {
       limit(1, frameAspect / mediaAspect),
       limit(1, mediaAspect / frameAspect),
     );
-    this.fit.uniforms.uLinear.value = this.linearInput;
+    this.fit.uniforms.uLinear.value = this.linearInput && !isDepth;
+    this.fit.uniforms.uInvert.value = isDepth && STACK.depthWhite === 'near';
     this.draw(this.fit, target);
     return target.texture;
   }

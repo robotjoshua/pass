@@ -16,6 +16,11 @@ uniform sampler2D uMedia;
 // the CPU from the two aspect ratios.
 uniform vec2 uScale;
 
+// Whether to turn the picture into its negative, swapping black and white.
+// PASS sets this for a depth map that draws near things white, so that an
+// effect always reads 0 as the nearest point and 1 as the farthest.
+uniform bool uInvert;
+
 // Position of this pixel across the frame, 0-1.
 in vec2 vUv;
 
@@ -31,6 +36,14 @@ void main() {
   // Each step() is 1 inside the 0-1 range on its side.
   vec2 within = step(vec2(0.0), uv) * step(uv, vec2(1.0));
 
+  // The picture at that position.
+  vec4 picture = texture(uMedia, uv);
+
+  // The negative, where asked for: each colour becomes 1 minus itself.
+  if (uInvert) {
+    picture.rgb = 1.0 - picture.rgb;
+  }
+
   // The picture where there is some, and opaque black around it.
-  fragColor = mix(vec4(0.0, 0.0, 0.0, 1.0), texture(uMedia, uv), within.x * within.y);
+  fragColor = mix(vec4(0.0, 0.0, 0.0, 1.0), picture, within.x * within.y);
 }

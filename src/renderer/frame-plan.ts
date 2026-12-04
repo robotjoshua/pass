@@ -5,14 +5,22 @@ import type { ShaderTraits } from './shader-traits';
 
 /**
  * Where a step reads a picture from: a place in the frame's list of pictures.
- * The list starts with the three pictures every frame has, and the result of
+ * The list starts with the four pictures every frame has, and the result of
  * each step follows in the order the steps run.
  */
 export type PictureRef = number;
 export const BLACK: PictureRef = 0;
 export const MEDIA_A: PictureRef = 1;
 export const MEDIA_B: PictureRef = 2;
-export const FIRST_STEP: PictureRef = 3;
+export const MEDIA_DEPTH: PictureRef = 3;
+export const FIRST_STEP: PictureRef = 4;
+
+/** Where each media input sits in the frame's list of pictures. */
+const MEDIA_REFS: Readonly<Record<InputSlot, PictureRef>> = {
+  a: MEDIA_A,
+  b: MEDIA_B,
+  depth: MEDIA_DEPTH,
+};
 
 /** The number each blend mode goes by in `blend.frag`. */
 const BLEND_MODE_INDEX: Readonly<Record<BlendMode, number>> = {
@@ -81,7 +89,7 @@ export function planFrame(
   const steps: PlannedStep[] = [];
   /** Whether each step keeps feedback, in step order. */
   const keeps: boolean[] = [];
-  const reads = { a: false, b: false };
+  const reads = { a: false, b: false, depth: false };
   /** The step that draws each output of each node, by "id:output". */
   const drawn = new Map<string, PictureRef>();
 
@@ -92,7 +100,7 @@ export function planFrame(
     }
     if (source.kind === 'media') {
       reads[source.slot] = true;
-      return source.slot === 'a' ? MEDIA_A : MEDIA_B;
+      return MEDIA_REFS[source.slot];
     }
     const layer = layers.find((candidate) => candidate.id === source.id);
     if (!layer) {

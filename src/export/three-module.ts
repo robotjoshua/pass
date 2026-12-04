@@ -19,6 +19,8 @@ export function exportThreeModule(model: ExportModel): ExportFile {
     '  const effect = new PassEffect(renderer);',
     '  effect.render({ input: texture, time: clock.getElapsedTime() });',
     '',
+    'A stack that reads a depth map also takes { depth: texture }.',
+    '',
     'PASS works on colour as a screen shows it. Give it textures whose',
     'colorSpace is NoColorSpace, or pass { linearInput: true } when the input',
     'is a scene drawn into a render target.',

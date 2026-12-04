@@ -3,7 +3,7 @@ const STACK = __PASS_STACK__;
 
 // The pictures the stack was designed on, one for each media input it reads.
 // To use your own, put a URL here, or call `player.setInput('a', element)`
-// with an <img> or a <video> element.
+// with an <img> or a <video> element. The inputs are 'a', 'b' and 'depth'.
 const MEDIA = __PASS_MEDIA__;
 
 // __PASS_PLAYER__

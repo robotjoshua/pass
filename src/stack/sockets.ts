@@ -18,10 +18,14 @@ export interface Sockets {
 /** The name of the second built-in input. */
 export const SECOND_INPUT = 'uInputB';
 
+/** The name of the built-in input that carries a depth map. */
+export const DEPTH_INPUT = 'uDepth';
+
 /** Samplers PASS declares itself. A shader cannot declare them again. */
 const BUILT_IN_SAMPLERS: readonly string[] = [
   MAIN_INPUT,
   SECOND_INPUT,
+  DEPTH_INPUT,
   'uFeedback',
   'uPyramid',
   'uPyramidDown',
@@ -56,14 +60,17 @@ export function parseSamplers(source: string): InputSocket[] {
  * Read a node's sockets from its shader. Every node has the main input, even
  * if its shader never reads it, because that is what the node's opacity and
  * blend mode mix over and what a bypassed node passes on. The second built-in
- * input becomes a socket when the shader mentions it, each sampler the shader
- * declares for itself becomes one more, and an `@outputs` tag in the header
- * names the outputs.
+ * input and the depth input each become a socket when the shader mentions
+ * them, each sampler the shader declares for itself becomes one more, and an
+ * `@outputs` tag in the header names the outputs.
  */
 export function parseSockets(source: string): Sockets {
   const inputs: InputSocket[] = [{ name: MAIN_INPUT, label: 'Image' }];
   if (/\buInputB\b/.test(source)) {
     inputs.push({ name: SECOND_INPUT, label: 'B' });
+  }
+  if (/\buDepth\b/.test(source)) {
+    inputs.push({ name: DEPTH_INPUT, label: 'Depth' });
   }
   inputs.push(...parseSamplers(source));
 

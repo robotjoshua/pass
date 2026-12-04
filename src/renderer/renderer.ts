@@ -1,4 +1,4 @@
-import type { FitMode, InputSlot, MediaInput } from '../media/media-input';
+import type { DepthWhite, FitMode, InputSlot, MediaInput } from '../media/media-input';
 import type { Layer, Source } from '../stack/layer';
 import blendFragmentSource from './blend.frag?raw';
 import type { PassEnvironment, ShaderResult } from './effect-pass';
@@ -6,7 +6,7 @@ import { EffectPass } from './effect-pass';
 import fitFragmentSource from './fit.frag?raw';
 import type { FrameInputs } from './frame-inputs';
 import type { PictureRef, PlannedStep } from './frame-plan';
-import { BLACK, FIRST_STEP, MEDIA_A, MEDIA_B, planFrame } from './frame-plan';
+import { BLACK, FIRST_STEP, MEDIA_A, MEDIA_B, MEDIA_DEPTH, planFrame } from './frame-plan';
 import fullscreenVertexSource from './fullscreen.vert?raw';
 import { GpuTimer } from './gpu-timer';
 import pointFragmentSource from './point.frag?raw';
@@ -21,6 +21,7 @@ interface FitProgram {
   readonly program: WebGLProgram;
   readonly media: WebGLUniformLocation | null;
   readonly scale: WebGLUniformLocation | null;
+  readonly invert: WebGLUniformLocation | null;
 }
 
 /** The internal program that lays a layer over the picture beneath it. */
@@ -140,7 +141,7 @@ const EMPTY_PLAN: FramePlan = {
   steps: [],
   pictures: [],
   output: BLACK,
-  reads: { a: false, b: false },
+  reads: { a: false, b: false, depth: false },
   samples: new Float32Array(SAMPLES).fill(Number.NaN),
   cursors: new Uint8Array(1),
 };
@@ -168,8 +169,13 @@ export class Renderer {
   static readonly pointSource: string = pointFragmentSource;
 
   private gpu: GpuResources;
-  private readonly inputs: Record<InputSlot, MediaInput | null> = { a: null, b: null };
-  private readonly fits: Record<InputSlot, FitMode> = { a: 'fill', b: 'fill' };
+  private readonly inputs: Record<InputSlot, MediaInput | null> = {
+    a: null,
+    b: null,
+    depth: null,
+  };
+  private readonly fits: Record<InputSlot, FitMode> = { a: 'fill', b: 'fill', depth: 'fill' };
+  private depthWhite: DepthWhite = 'near';
   private readonly listeners = new AbortController();
   private quality: Quality = 'high';
   /** One pass per layer, by layer id. */
@@ -250,6 +256,16 @@ export class Renderer {
   setInputFit(slot: InputSlot, fit: FitMode): void {
     this.fits[slot] = fit;
     this.gpu.slots[slot].stale = true;
+  }
+
+  /**
+   * Say which end of the depth map is close to the camera. Effects always
+   * read `uDepth` as distance, 0 nearest and 1 farthest, so a map that draws
+   * near things white is turned into its negative as it is fitted.
+   */
+  setDepthWhite(white: DepthWhite): void {
+    this.depthWhite = white;
+    this.gpu.slots.depth.stale = true;
   }
 
   /**
@@ -417,11 +433,13 @@ export class Renderer {
     gl.bindVertexArray(gpu.triangle);
 
     // Part 1: bring each media input the frame reads up to date. With no
-    // media in it, input A shows black, and input B shows input A.
+    // media in it, input A shows black, input B shows input A, and the depth
+    // input reads black, which says everything is as near as can be.
     const mediaA = (reads.a || reads.b ? this.prepareInput('a') : null) ?? gpu.black;
     pictures[BLACK] = gpu.black;
     pictures[MEDIA_A] = mediaA;
     pictures[MEDIA_B] = (reads.b ? this.prepareInput('b') : null) ?? mediaA;
+    pictures[MEDIA_DEPTH] = (reads.depth ? this.prepareInput('depth') : null) ?? gpu.black;
 
     // Part 2: run the steps. Each one finds its inputs among the media and
     // the results of earlier steps, and leaves its own result for later ones.
@@ -607,6 +625,7 @@ export class Renderer {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, resources.texture);
       gl.uniform1i(gpu.fit.media, 0);
+      gl.uniform1i(gpu.fit.invert, slot === 'depth' && this.depthWhite === 'near' ? 1 : 0);
       // Fill: show the full picture along the axis that fits and crop the
       // other. A picture wider than the frame loses its sides; a taller one
       // loses its top and bottom. Whole: the other way round. The axis that
@@ -669,6 +688,7 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.uniform1i(fit.media, 0);
     gl.uniform2f(fit.scale, 1, 1);
+    gl.uniform1i(fit.invert, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -716,6 +736,7 @@ function createGpuResources(
       program: fit.program,
       media: gl.getUniformLocation(fit.program, 'uMedia'),
       scale: gl.getUniformLocation(fit.program, 'uScale'),
+      invert: gl.getUniformLocation(fit.program, 'uInvert'),
     },
     blend: {
       program: blend.program,
@@ -728,6 +749,7 @@ function createGpuResources(
     slots: {
       a: createSlotResources(gl, width, height),
       b: createSlotResources(gl, width, height),
+      depth: createSlotResources(gl, width, height),
     },
     pool: [],
     scratch: new RenderTarget(gl, width, height),

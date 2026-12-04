@@ -13,7 +13,18 @@ import playerSource from './runtime-player.js?raw';
 import type { ExportMedia } from './web-page';
 
 /** Attribute names the element or HTML itself already gives a meaning. */
-const RESERVED = ['src', 'src-b', 'progress', 'id', 'class', 'style', 'title', 'hidden', 'slot'];
+const RESERVED = [
+  'src',
+  'src-b',
+  'src-depth',
+  'progress',
+  'id',
+  'class',
+  'style',
+  'title',
+  'hidden',
+  'slot',
+];
 
 /**
  * The attribute a control is set by: its key without the leading `u`, in
@@ -66,6 +77,7 @@ export function exportWebComponent(model: ExportModel, media: ExportMedia): Expo
     'Attributes:',
     '  src       the picture for input A (an image URL)',
     '  src-b     the picture for input B',
+    '  src-depth the depth map, for a stack that reads one',
     '  progress  transition progress, 0 to 1',
     ...describeControls(
       model,
@@ -78,11 +90,11 @@ export function exportWebComponent(model: ExportModel, media: ExportMedia): Expo
     '',
     'From script: element.set(key, value) changes a control by its key, the',
     'attribute in camel case after a u, so grain-amount is uGrainAmount, and',
-    "element.setInput('a' or 'b', element) takes an <img> or <video>.",
+    "element.setInput('a', 'b' or 'depth', element) takes an <img> or <video>.",
   ]);
   const script = fillTemplate(componentTemplate, {
     STACK: { literal: model },
-    MEDIA: { literal: { a: media.a, b: media.b } },
+    MEDIA: { literal: { a: media.a, b: media.b, depth: media.depth } },
     CONTROLS: { literal: controls },
     PLAYER: { code: playerSource },
   });

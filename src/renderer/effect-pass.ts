@@ -35,10 +35,10 @@ export interface PassEnvironment {
 }
 
 /**
- * The built-in uniforms a pass fills in by itself. The two wired inputs are
- * left out: they are looked up together with the shader's own samplers.
+ * The built-in uniforms a pass fills in by itself. The wired inputs are left
+ * out: they are looked up together with the shader's own samplers.
  */
-type OwnUniform = Exclude<BuiltinUniform, 'uInput' | 'uInputB'>;
+type OwnUniform = Exclude<BuiltinUniform, 'uInput' | 'uInputB' | 'uDepth'>;
 
 /** One picture an effect reads: a sampler uniform and where it lives in the program. */
 interface InputSampler {

@@ -1,4 +1,4 @@
-import type { FitMode, InputSlot, MediaInput } from '../media/media-input';
+import type { DepthWhite, FitMode, InputSlot, MediaInput } from '../media/media-input';
 import type { Quality } from '../renderer/prelude';
 import type { Layer, StackDocument } from '../stack/layer';
 import { buildExportModel } from './export-model';
@@ -22,6 +22,7 @@ export interface ExportSource {
   /** The preview's transition progress, which the export starts from. */
   readonly progress: number;
   readonly fit: Readonly<Record<InputSlot, FitMode>>;
+  readonly depthWhite: DepthWhite;
   readonly media: Readonly<Record<InputSlot, MediaInput | null>>;
 }
 
@@ -45,6 +46,10 @@ export function exportCode(format: CodeFormat, source: ExportSource): ExportFile
   // input A when it is empty, so then A is needed in its place.
   const b = model.reads.b ? snapshotMedia(source.media.b) : null;
   const needsA = model.reads.a || (model.reads.b && b === null);
-  const media: ExportMedia = { a: needsA ? snapshotMedia(source.media.a) : null, b };
+  const media: ExportMedia = {
+    a: needsA ? snapshotMedia(source.media.a) : null,
+    b,
+    depth: model.reads.depth ? snapshotMedia(source.media.depth) : null,
+  };
   return format === 'page' ? exportWebPage(model, media) : exportWebComponent(model, media);
 }

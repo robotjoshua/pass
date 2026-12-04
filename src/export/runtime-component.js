@@ -2,8 +2,12 @@
   // The stack: every shader as text, and the list of steps a frame runs.
   const STACK = __PASS_STACK__;
 
-  // The pictures the stack was designed on, shown until `src` or `src-b` is set.
+  // The pictures the stack was designed on, each shown until its attribute
+  // is set.
   const MEDIA = __PASS_MEDIA__;
+
+  // The attribute that sets each media input.
+  const MEDIA_ATTRIBUTES = { src: 'a', 'src-b': 'b', 'src-depth': 'depth' };
 
   // The attribute each control is set by, with the control's key, its type
   // and the value it starts at.
@@ -35,7 +39,11 @@
    * the page.
    */
   class PassEffect extends HTMLElement {
-    static observedAttributes = ['src', 'src-b', 'progress', ...Object.keys(CONTROLS)];
+    static observedAttributes = [
+      ...Object.keys(MEDIA_ATTRIBUTES),
+      'progress',
+      ...Object.keys(CONTROLS),
+    ];
 
     #root = this.attachShadow({ mode: 'open' });
     #player = null;
@@ -88,7 +96,7 @@
       this.#player?.set(key, value);
     }
 
-    /** Use an <img> or <video> element as media input 'a' or 'b'. */
+    /** Use an <img> or <video> element as media input 'a', 'b' or 'depth'. */
     setInput(name, element) {
       this.#player?.setInput(name, element);
     }
@@ -99,8 +107,8 @@
       if (!player) {
         return;
       }
-      if (name === 'src' || name === 'src-b') {
-        const slot = name === 'src' ? 'a' : 'b';
+      if (name in MEDIA_ATTRIBUTES) {
+        const slot = MEDIA_ATTRIBUTES[name];
         const url = text ?? MEDIA[slot];
         if (url) {
           const image = new Image();

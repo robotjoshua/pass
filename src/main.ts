@@ -10,10 +10,10 @@ import { buildGraph, sourceOf, targetOf } from './graph/graph-model';
 import { createGraphView } from './graph/graph-view';
 import { watchFileDrops } from './media/drop-target';
 import { loadImageFromUrl, loadMediaFromFiles, loadScreen, loadWebcam } from './media/load-media';
-import type { FitMode, InputSlot, TextSettings } from './media/media-input';
+import type { DepthWhite, FitMode, InputSlot, TextSettings } from './media/media-input';
 import { MediaInputs } from './media/media-inputs';
 import { watchPointer } from './media/pointer';
-import { SAMPLES } from './media/samples';
+import { DEPTH_SAMPLES, SAMPLES } from './media/samples';
 import { createTextInput, DEFAULT_TEXT } from './media/text-input';
 import { FrameTimer } from './perf/frame-timer';
 import type { ReadoutMode } from './perf/perf-settings';
@@ -34,7 +34,7 @@ import { EFFECTS, FIRST_EFFECT_ID, findEffect } from './shaders/effects';
 import type { ShaderHeader } from './shaders/shader-header';
 import { parseShaderHeader } from './shaders/shader-header';
 import type { Layer } from './stack/layer';
-import { parseSockets } from './stack/sockets';
+import { DEPTH_INPUT, parseSockets } from './stack/sockets';
 import { createStack } from './stack/stack';
 import { createShell } from './ui/app-shell';
 import { createCodePanel } from './ui/code-panel';
@@ -119,9 +119,11 @@ function start(): void {
 
   // Left panel
   /** How each input is placed in the frame, which an export has to match. */
-  const fits: Record<InputSlot, FitMode> = { a: 'fill', b: 'fill' };
+  const fits: Record<InputSlot, FitMode> = { a: 'fill', b: 'fill', depth: 'fill' };
+  /** Which end of the depth map is near, which an export has to match too. */
+  let depthWhite: DepthWhite = 'near';
   /** The last text typed into each input, so choosing Text again brings it back. */
-  const texts: Record<InputSlot, TextSettings> = { a: DEFAULT_TEXT, b: DEFAULT_TEXT };
+  const texts: Partial<Record<InputSlot, TextSettings>> = {};
   const inputs = new MediaInputs(
     (slot, input) => {
       renderer.setInput(slot, input);
@@ -134,6 +136,7 @@ function start(): void {
   );
   const inputPanel = createInputPanel(shell.addSection('input', 'Input').body, {
     samples: SAMPLES,
+    depthSamples: DEPTH_SAMPLES,
     onPickSample: (slot, sample) => {
       void inputs.load(slot, loadImageFromUrl(sample.url, sample.label));
     },
@@ -141,7 +144,7 @@ function start(): void {
       void inputs.load(slot, loadMediaFromFiles(files));
     },
     onPickText: (slot) => {
-      void inputs.load(slot, Promise.resolve(createTextInput(texts[slot])));
+      void inputs.load(slot, Promise.resolve(createTextInput(texts[slot] ?? DEFAULT_TEXT)));
     },
     onPickWebcam: (slot) => {
       void inputs.load(slot, loadWebcam());
@@ -152,6 +155,13 @@ function start(): void {
     onFit: (slot, fit) => {
       fits[slot] = fit;
       renderer.setInputFit(slot, fit);
+    },
+    onClear: (slot) => {
+      inputs.clear(slot);
+    },
+    onDepthWhite: (white) => {
+      depthWhite = white;
+      renderer.setDepthWhite(white);
     },
     onTextChange: (slot, settings) => {
       texts[slot] = settings;
@@ -173,6 +183,13 @@ function start(): void {
     effects: EFFECTS,
     onAdd: (effect) => {
       stack.add(effect.id, effect.source);
+      // A depth effect shows next to nothing without a depth map, so say why.
+      const readsDepth = parseSockets(effect.source).inputs.some(
+        (input) => input.name === DEPTH_INPUT,
+      );
+      if (readsDepth && inputs.get('depth') === null) {
+        previewBar.setStatus(`${effect.name} needs a depth map in input D.`);
+      }
     },
   });
 
@@ -435,7 +452,8 @@ function start(): void {
           quality: perf.quality,
           progress: frame.progress,
           fit: fits,
-          media: { a: inputs.get('a'), b: inputs.get('b') },
+          depthWhite,
+          media: { a: inputs.get('a'), b: inputs.get('b'), depth: inputs.get('depth') },
         }),
       frame: () =>
         captureFrame(shell.canvas, () => {

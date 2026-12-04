@@ -6,8 +6,8 @@
  * frame. Then each step draws one layer into a texture, reading the pictures
  * earlier steps made. Last, the finished picture is copied to the canvas.
  *
- * Pictures are numbered: 0 is black, 1 and 2 are media A and B, and 3 onward
- * are the results of the steps, in the order they run.
+ * Pictures are numbered: 0 is black, 1 and 2 are media A and B, 3 is the
+ * depth map, and 4 onward are the results of the steps, in the order they run.
  */
 function createPassPlayer(canvas, stack) {
   const gl = canvas.getContext('webgl2', {
@@ -25,7 +25,8 @@ function createPassPlayer(canvas, stack) {
   const BLACK = 0;
   const MEDIA_A = 1;
   const MEDIA_B = 2;
-  const FIRST_STEP = 3;
+  const MEDIA_DEPTH = 3;
+  const FIRST_STEP = 4;
 
   /** The current value of every control, by its key. */
   const values = new Map();
@@ -36,7 +37,7 @@ function createPassPlayer(canvas, stack) {
   }
 
   /** The image or video element each media input reads from. */
-  const media = { a: null, b: null };
+  const media = { a: null, b: null, depth: null };
   let progress = stack.progress;
   let mouseX = 0.5;
   let mouseY = 0.5;
@@ -173,6 +174,7 @@ function createPassPlayer(canvas, stack) {
         program: fit,
         uMedia: gl.getUniformLocation(fit, 'uMedia'),
         uScale: gl.getUniformLocation(fit, 'uScale'),
+        uInvert: gl.getUniformLocation(fit, 'uInvert'),
       },
       blend: {
         program: blend,
@@ -220,7 +222,11 @@ function createPassPlayer(canvas, stack) {
           pyramid: layer.pyramid > 0 ? createPyramid(layer.pyramid, width, height) : null,
         };
       }),
-      slots: { a: createSlot(width, height), b: createSlot(width, height) },
+      slots: {
+        a: createSlot(width, height),
+        b: createSlot(width, height),
+        depth: createSlot(width, height),
+      },
       // The textures steps draw into. Each step was given one that nothing
       // still needs, so a straight chain of any length uses only two.
       pool: Array.from({ length: stack.targets }, () => createTarget(width, height)),
@@ -276,6 +282,9 @@ function createPassPlayer(canvas, stack) {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, slot.texture);
       gl.uniform1i(gpu.fit.uMedia, 0);
+      // The layers read depth as distance, 0 nearest and 1 farthest, so a
+      // depth map that draws near things white is turned into its negative.
+      gl.uniform1i(gpu.fit.uInvert, name === 'depth' && stack.depthWhite === 'near' ? 1 : 0);
       // 'fill' shows the full picture along the axis that fits and crops the
       // other, like CSS `object-fit: cover`. 'whole' does the reverse: the
       // other axis reads past the picture's edge, where the fit shader gives
@@ -445,12 +454,13 @@ function createPassPlayer(canvas, stack) {
       const { pictures } = gpu;
       gl.bindVertexArray(gpu.triangle);
 
-      // Part 1: the media. With nothing in it, input A is black and input B
-      // shows input A.
+      // Part 1: the media. With nothing in it, input A is black, input B
+      // shows input A, and the depth map is black, which reads as nearest.
       const mediaA = (stack.reads.a || stack.reads.b ? prepare('a') : null) ?? gpu.black;
       pictures[BLACK] = gpu.black;
       pictures[MEDIA_A] = mediaA;
       pictures[MEDIA_B] = (stack.reads.b ? prepare('b') : null) ?? mediaA;
+      pictures[MEDIA_DEPTH] = (stack.reads.depth ? prepare('depth') : null) ?? gpu.black;
 
       // Part 2: the steps.
       stack.steps.forEach((step, index) => {
@@ -476,6 +486,7 @@ function createPassPlayer(canvas, stack) {
       gl.bindTexture(gl.TEXTURE_2D, pictures[stack.output]);
       gl.uniform1i(gpu.fit.uMedia, 0);
       gl.uniform2f(gpu.fit.uScale, 1, 1);
+      gl.uniform1i(gpu.fit.uInvert, 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
 
@@ -513,7 +524,7 @@ function createPassPlayer(canvas, stack) {
       }
     },
 
-    /** Use an image or video element as media input 'a' or 'b'. */
+    /** Use an image or video element as media input 'a', 'b' or 'depth'. */
     setInput(name, element) {
       media[name] = element;
       if (gpu) {
