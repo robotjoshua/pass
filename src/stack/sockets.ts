@@ -31,6 +31,18 @@ const BUILT_IN_SAMPLERS: readonly string[] = [
   'uPyramidDown',
 ];
 
+/**
+ * The input a node hands on in place of one of its outputs when the node is
+ * skipped or taken out: the input with the same name as the output, or the
+ * main input when there is none. So a bypassed node with Image and Depth
+ * outputs passes its picture on as the picture and its depth map as the
+ * depth map.
+ */
+export function passedInput(sockets: Sockets, output: number): string {
+  const name = sockets.outputs[output];
+  return sockets.inputs.find((input) => input.label === name)?.name ?? MAIN_INPUT;
+}
+
 /** A sampler a shader declares for itself: `uniform sampler2D uMask; // @ui label="Mask"`. */
 const SAMPLER_LINE = /^\s*uniform\s+sampler2D\s+([A-Za-z_]\w*)\s*;\s*(?:\/\/(.*))?$/;
 

@@ -1,6 +1,7 @@
 import type { InputSlot } from '../media/media-input';
 import type { BlendMode, Layer, Source } from '../stack/layer';
 import { MAIN_INPUT } from '../stack/layer';
+import { parseSockets, passedInput } from '../stack/sockets';
 import type { ShaderTraits } from './shader-traits';
 
 /**
@@ -79,7 +80,8 @@ export interface PlannedFrame {
  * The plan is built backward from the output: a node is drawn only if the
  * output depends on it, and always after the nodes that feed it. A bypassed
  * layer, or one `traitsOf` returns null for because its shader cannot run, is
- * skipped by reading its main input in its place.
+ * skipped: each of its outputs carries the input of the same name, which for
+ * most nodes is the main input.
  */
 export function planFrame(
   layers: readonly Layer[],
@@ -108,7 +110,7 @@ export function planFrame(
     }
     const traits = layer.bypass ? null : traitsOf(layer);
     if (!traits) {
-      return follow(layer.inputs.get(MAIN_INPUT));
+      return follow(layer.inputs.get(passedInput(parseSockets(layer.source), source.output)));
     }
     // A feedback effect can be drawn only once a frame, so every wire from
     // it carries the same picture.

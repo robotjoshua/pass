@@ -1,7 +1,7 @@
 import type { UniformBinding } from '../renderer/uniforms';
 import type { BlendMode, FixedNode, Layer, LayerData, Point, Source, StackDocument } from './layer';
 import { MAIN_INPUT } from './layer';
-import { DEPTH_INPUT, SECOND_INPUT, parseSockets } from './sockets';
+import { DEPTH_INPUT, SECOND_INPUT, parseSockets, passedInput } from './sockets';
 import { dependsOn, runOrder } from './topology';
 
 /** What changed in the stack, so listeners can do the least work needed. */
@@ -33,6 +33,11 @@ export type Target =
  * moving a layer in the list rewires its neighbours around it, so a stack
  * built only through the list is a straight chain from input A to the output.
  *
+ * A depth map travels down the same chain. A layer that reads depth is wired
+ * to the nearest layer before it that has a Depth output, or to the depth
+ * input when there is none, so an effect placed after one that moves the
+ * picture reads a depth map that was moved the same way.
+ *
  * This is plain data. It knows nothing about the page or the GPU; the
  * interface and the renderer both read from it and listen for its changes.
  * Its actions are plain functions, so they can be handed out as callbacks.
@@ -46,13 +51,16 @@ export interface Stack extends StackDocument {
   readonly load: (document: StackDocument) => void;
   /**
    * Add a layer and select it. It is wired in after the selected layer, so
-   * everything that read that layer now reads the new one; with nothing
-   * selected it goes on the end, in front of the output.
+   * everything that read that layer's picture now reads the new one; with
+   * nothing selected it goes on the end, in front of the output.
    */
   readonly add: (effectId: string | null, source: string) => void;
   /** Copy a layer, with its settings and values, and wire the copy in after it. */
   readonly duplicate: (id: string) => void;
-  /** Remove a layer. Whatever read it reads its main input instead. */
+  /**
+   * Remove a layer. Whatever read one of its outputs reads the input of the
+   * same name instead, which for most layers is the main input.
+   */
   readonly remove: (id: string) => void;
   /**
    * Move a layer to a gap between layers in the list: 0 is before the first
@@ -102,13 +110,13 @@ const INPUT_A: Source = { kind: 'media', slot: 'a' };
 const INPUT_B: Source = { kind: 'media', slot: 'b' };
 const INPUT_DEPTH: Source = { kind: 'media', slot: 'depth' };
 
-/** The inputs that start on a media input of their own, whatever the layer is added to. */
-const MEDIA_WIRES: ReadonlyMap<string, Source> = new Map([
-  [SECOND_INPUT, INPUT_B],
-  [DEPTH_INPUT, INPUT_DEPTH],
-]);
-
 const outputOf = (id: string): Source => ({ kind: 'layer', id, output: 0 });
+
+/** Whether two wires come from the same place. */
+const sameSource = (one: Source, other: Source): boolean =>
+  one.kind === 'media'
+    ? other.kind === 'media' && other.slot === one.slot
+    : other.kind === 'layer' && other.id === one.id && other.output === one.output;
 
 const hasInput = (source: string, name: string): boolean =>
   parseSockets(source).inputs.some((input) => input.name === name);
@@ -157,18 +165,24 @@ export function createStack(): Stack {
   };
 
   /**
-   * Move every wire that comes from one layer to a new source, or unplug it
-   * when there is none. `except` is a layer whose own inputs are left alone.
+   * Move every wire that comes from one layer. `to` is asked, for each of the
+   * layer's outputs, where its readers should read from now; null unplugs
+   * them. `except` is a layer whose own inputs are left alone.
    */
-  const rewire = (fromId: string, to: Source | null, except?: StoredLayer): void => {
+  const rewire = (
+    fromId: string,
+    to: (output: number) => Source | null,
+    except?: StoredLayer,
+  ): void => {
     for (const layer of layers) {
       if (layer === except) {
         continue;
       }
       for (const [input, source] of layer.inputs) {
         if (source.kind === 'layer' && source.id === fromId) {
-          if (to) {
-            layer.inputs.set(input, to);
+          const moved = to(source.output);
+          if (moved) {
+            layer.inputs.set(input, moved);
           } else {
             layer.inputs.delete(input);
           }
@@ -176,14 +190,111 @@ export function createStack(): Stack {
       }
     }
     if (output?.kind === 'layer' && output.id === fromId) {
-      output = to;
+      output = to(output.output);
     }
+  };
+
+  /**
+   * Take a layer out of the wires: whatever read one of its outputs reads
+   * what the layer was reading on the input of the same name.
+   */
+  const unwire = (layer: StoredLayer): void => {
+    const sockets = parseSockets(layer.source);
+    rewire(layer.id, (index) => layer.inputs.get(passedInput(sockets, index)) ?? null);
+  };
+
+  /**
+   * Hand the readers of one layer's picture over to another layer. Wires
+   * from an output that carries something else, such as a depth map, stay
+   * where they are.
+   */
+  const takeOver = (previous: StoredLayer, layer: StoredLayer): void => {
+    const sockets = parseSockets(previous.source);
+    rewire(
+      previous.id,
+      (index) =>
+        passedInput(sockets, index) === MAIN_INPUT
+          ? outputOf(layer.id)
+          : { kind: 'layer', id: previous.id, output: index },
+      layer,
+    );
   };
 
   /** Wire a layer in directly after another: it reads that layer, and takes over its readers. */
   const wireAfter = (layer: StoredLayer, previous: StoredLayer): void => {
-    rewire(previous.id, outputOf(layer.id), layer);
+    takeOver(previous, layer);
     layer.inputs.set(MAIN_INPUT, outputOf(previous.id));
+  };
+
+  /** Which of a layer's outputs carries its depth map onward, or -1 if none does. */
+  const depthOutput = (layer: StoredLayer): number => {
+    const sockets = parseSockets(layer.source);
+    return sockets.outputs.findIndex((_, index) => passedInput(sockets, index) === DEPTH_INPUT);
+  };
+
+  /**
+   * The depth map that goes with a picture: the Depth output of the nearest
+   * layer the picture has been through that has one, or the depth input.
+   */
+  const depthFor = (picture: Source | undefined): Source => {
+    // Walk back up the chain of main inputs. The wires hold no loops, so
+    // this ends at a media input or an unplugged socket.
+    for (let source = picture; source?.kind === 'layer';) {
+      const layer = find(source.id);
+      if (!layer) {
+        break;
+      }
+      const index = depthOutput(layer);
+      if (index !== -1) {
+        return { kind: 'layer', id: layer.id, output: index };
+      }
+      source = layer.inputs.get(MAIN_INPUT);
+    }
+    return INPUT_DEPTH;
+  };
+
+  /**
+   * Whether a wire is one the stack made by itself to carry depth down the
+   * chain. A depth input someone wired to anything else is theirs, and is
+   * left alone.
+   */
+  const followsChain = (source: Source | undefined): boolean => {
+    if (source?.kind !== 'layer') {
+      return source?.slot === 'depth';
+    }
+    const layer = find(source.id);
+    return layer !== undefined && depthOutput(layer) === source.output;
+  };
+
+  /**
+   * Put the depth wires right around a layer that has just been wired into
+   * its place. The layer reads the depth map that goes with its picture, and
+   * if it hands a depth map on, the layers after it that were reading the
+   * same one read the layer's own.
+   */
+  const settleDepth = (layer: StoredLayer): void => {
+    if (!hasInput(layer.source, DEPTH_INPUT)) {
+      return;
+    }
+    if (followsChain(layer.inputs.get(DEPTH_INPUT))) {
+      layer.inputs.set(DEPTH_INPUT, depthFor(layer.inputs.get(MAIN_INPUT)));
+    }
+    const reading = layer.inputs.get(DEPTH_INPUT);
+    const index = depthOutput(layer);
+    if (!reading || index === -1) {
+      return;
+    }
+    for (const later of layers) {
+      // Only layers that come after this one. An earlier layer reading this
+      // one's depth would close a loop.
+      if (later !== layer && dependsOn(layers, later.id, layer.id)) {
+        for (const [input, source] of later.inputs) {
+          if (sameSource(source, reading)) {
+            later.inputs.set(input, { kind: 'layer', id: layer.id, output: index });
+          }
+        }
+      }
+    }
   };
 
   /** Put the list back into an order it can run in, and report the change. */
@@ -251,10 +362,16 @@ export function createStack(): Stack {
       const inputs = new Map<string, Source>();
       for (const input of parseSockets(source).inputs) {
         // Transitions read the second media input, and depth effects the
-        // depth input. Every other input starts on the picture the layer is
-        // added to, so a new node shows that picture until its inputs are
-        // wired elsewhere.
-        inputs.set(input.name, MEDIA_WIRES.get(input.name) ?? feed);
+        // depth map that goes with the picture. Every other input starts on
+        // the picture the layer is added to, so a new node shows that
+        // picture until its inputs are wired elsewhere.
+        if (input.name === SECOND_INPUT) {
+          inputs.set(input.name, INPUT_B);
+        } else if (input.name === DEPTH_INPUT) {
+          inputs.set(input.name, depthFor(feed));
+        } else {
+          inputs.set(input.name, feed);
+        }
       }
       const layer = insert(selected ? layers.indexOf(selected) + 1 : layers.length, {
         effectId,
@@ -267,11 +384,12 @@ export function createStack(): Stack {
         position: null,
       });
       if (selected) {
-        // Everything that read the selected layer reads the new one.
-        rewire(selected.id, outputOf(layer.id), layer);
+        // Everything that read the selected layer's picture reads the new one.
+        takeOver(selected, layer);
       } else {
         output = outputOf(layer.id);
       }
+      settleDepth(layer);
       selectedId = layer.id;
       settle();
     },
@@ -282,6 +400,7 @@ export function createStack(): Stack {
         // beside the original.
         const copy = insert(layers.indexOf(original) + 1, { ...original, position: null });
         wireAfter(copy, original);
+        settleDepth(copy);
         selectedId = copy.id;
         settle();
       }
@@ -292,7 +411,7 @@ export function createStack(): Stack {
       if (!layer) {
         return;
       }
-      rewire(id, layer.inputs.get(MAIN_INPUT) ?? null);
+      unwire(layer);
       layers.splice(index, 1);
       if (selectedId === id) {
         // Select the layer that took its place, or the new last one.
@@ -308,7 +427,7 @@ export function createStack(): Stack {
         return;
       }
       // Take it out of the wires: its readers read what it was reading.
-      rewire(id, layer.inputs.get(MAIN_INPUT) ?? null);
+      unwire(layer);
       layers.splice(from, 1);
       // Taking the layer out shifts every later gap down by one.
       const to = Math.min(layers.length, Math.max(0, gap > from ? gap - 1 : gap));
@@ -322,6 +441,7 @@ export function createStack(): Stack {
         next.inputs.set(MAIN_INPUT, outputOf(id));
       }
       layers.splice(to, 0, layer);
+      settleDepth(layer);
       settle();
     },
     connect: (target, source) => {
@@ -368,17 +488,20 @@ export function createStack(): Stack {
       const layer = find(id);
       if (layer && layer.source !== source) {
         // A shader that starts reading the second input or the depth input
-        // gets it wired to that media input, as a newly added one would.
+        // gets it wired as a newly added one would.
         const before = layer.source;
         layer.source = source;
-        let rewired = false;
-        for (const [name, media] of MEDIA_WIRES) {
-          if (!hasInput(before, name) && hasInput(source, name) && !layer.inputs.has(name)) {
-            layer.inputs.set(name, media);
-            rewired = true;
-          }
+        const starts = (name: string): boolean =>
+          !hasInput(before, name) && hasInput(source, name) && !layer.inputs.has(name);
+        const second = starts(SECOND_INPUT);
+        const depth = starts(DEPTH_INPUT);
+        if (second) {
+          layer.inputs.set(SECOND_INPUT, INPUT_B);
         }
-        if (rewired) {
+        if (depth) {
+          layer.inputs.set(DEPTH_INPUT, depthFor(layer.inputs.get(MAIN_INPUT)));
+        }
+        if (second || depth) {
           emit({ kind: 'layers' });
         }
         emit({ kind: 'source', id });

@@ -49,7 +49,10 @@ export interface Layer {
   readonly effectId: string | null;
   /** The shader as it stands in the editor, which may not compile. */
   readonly source: string;
-  /** A bypassed layer is skipped: whatever reads it gets its main input instead. */
+  /**
+   * A bypassed layer is skipped: whatever reads one of its outputs gets the
+   * input of the same name instead, which for most layers is the main input.
+   */
   readonly bypass: boolean;
   /** How much of the layer shows over its main input, 0–1. */
   readonly opacity: number;
