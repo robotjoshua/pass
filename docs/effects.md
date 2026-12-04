@@ -308,8 +308,9 @@ bright parts of the second input, so a logo or a word forms out of dust as
 progress rises.
 
 > The particles are stateless: every frame the vertex shader recomputes each
-> point's position from its index alone, using hashes for randomness and
-> rejection sampling of a texture to find a spot inside the logo.
+> point's position from its index alone, using hashes for randomness, a few
+> steps along curl noise for the drift, and rejection sampling of a texture to
+> find a spot inside the logo.
 
 Source: [particles/shader.vert](../src/shaders/presets/particles/shader.vert).
 Shown: the Wordmark sample as input B, progress at 0.85.
@@ -325,9 +326,10 @@ An effect that reads its own output from the frame before.
 Leaves a fading trail behind anything that moves, so motion smears into
 streaks and echoes instead of vanishing from one frame to the next.
 
-> Trails are a feedback loop: I blend each new frame with a slightly faded
-> copy of the pass's own previous output, so old frames decay instead of
-> disappearing.
+> Trails are a feedback loop: I blend each new frame with a faded copy of the
+> pass's own previous output, so old frames decay instead of disappearing. The
+> fade is raised to the power of the frame's length, which makes the trail's
+> length a matter of time and not of frame rate.
 
 Source: [trails/shader.frag](../src/shaders/presets/trails/shader.frag).
 Shown: Particles feeding Trails while progress rises from 0.15 to 0.9.
@@ -356,12 +358,14 @@ Shown: the Arcade cabinet preset, on the Shapes sample.
 
 ![Dither](screenshots/dither.webp)
 
-Reduces the picture to a few shades and fakes the missing ones with a regular
-pattern of dots, the look of early computer graphics and one-colour print.
+Reduces the picture to a few shades and fakes the missing ones with a pattern
+of dots, the look of early computer graphics and one-colour print. The pattern
+can be a fine checker, clusters of dots or plain noise.
 
-> Ordered dithering adds a threshold from a repeating Bayer matrix to each
-> pixel before quantising, which trades colour depth for a spatial pattern the
-> eye averages back out.
+> Ordered dithering adds a threshold from a repeating matrix to each pixel
+> before quantising, which trades colour depth for a spatial pattern the eye
+> averages back out. The Bayer matrix is built from the bits of the pixel's
+> position, so one function gives every size.
 
 Source: [dither/shader.frag](../src/shaders/presets/dither/shader.frag).
 Shown: default settings, on the Shapes sample.
@@ -372,11 +376,12 @@ Shown: default settings, on the Shapes sample.
 
 Redraws the picture as a grid of ink dots that are larger where it is dark and
 smaller where it is light, the way newspapers print photographs with a single
-ink.
+ink. In CMYK mode it prints in colour the way magazines do, with four inks.
 
 > Halftone maps brightness to dot size: I rotate the pixel grid, sample the
 > image once per cell, and threshold the distance to the cell centre against a
-> radius derived from luminance.
+> radius derived from luminance. CMYK repeats that per ink at the print angles
+> and multiplies the inks together, because ink subtracts light.
 
 Source: [halftone/shader.frag](../src/shaders/presets/halftone/shader.frag).
 Shown: default settings, on the Shapes sample.

@@ -41,6 +41,8 @@ author tests by hand.
 18. A model's own depth map in input D, material textures, and node animation
 19. Skins and morph targets on a model, animated, and sparse accessors
 20. Shape key sliders on a model, which can follow the sound
+21. Shader follow-ups: CMYK Halftone, Dither patterns, curl-noise Particles,
+    and `uDelta`, which makes Trails independent of the frame rate
 
 Stage 8 was added on 2026-12-03 at the author's request. The decisions behind
 it:
@@ -371,7 +373,10 @@ How the exporters are built, and what that asks of a change:
   them as code, never as strings inside TypeScript.
 - The player and the three.js class each draw a frame the way
   `Renderer.render` does. A change to how the renderer draws (a new built-in
-  uniform, a new kind of pass) is made in all three.
+  uniform, a new kind of pass) is made in all three. The length of a frame,
+  `uDelta`, is one such thing: each of the three works it out from the times
+  it is given, by the rule in `frameDelta` (`renderer/frame-inputs.ts`), so a
+  feedback effect comes out the same in all of them.
 - Three.js is never installed in PASS. To test that export, install `three` in
   a temporary folder outside the repository.
 

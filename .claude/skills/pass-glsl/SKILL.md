@@ -47,6 +47,7 @@ uniform int uStage;             // pyramid effects: 1 going down, 2 coming back 
 uniform int uLevel;             // pyramid effects: how many times the frame has been halved, from 0
 uniform vec2 uResolution;       // render target size in pixels
 uniform float uTime;            // seconds since the stack started
+uniform float uDelta;           // seconds since the frame before this one
 uniform vec2 uMouse;            // pointer position, 0-1, origin bottom-left
 uniform float uProgress;        // transition progress, 0-1
 uniform int uOutput;            // which of the node's outputs is being drawn, from 0
@@ -385,6 +386,15 @@ void main() {
   #endif
   ```
 
+- **Time.** Anything that builds up from one frame to the next, which means
+  every feedback effect, moves by `uDelta` and not by a fixed amount each
+  frame, or it runs twice as fast on a screen that draws twice as often. A
+  share kept per frame becomes `pow(share, uDelta * 60.0)`, so the controls
+  still read as "per frame at 60 a second". The history is 8 bits a channel:
+  when a frame may change it by less than half a level, round it up or down
+  at random (`floor(levels + hash(...))`) so the change is right on average,
+  as Trails does. `uDelta` is 0 when a frame is drawn twice for the same
+  moment and never more than a tenth of a second.
 - **Cost.** Texture reads dominate the cost of a pass, so count them. Prefer
   constant loop bounds, avoid branches that depend on per-pixel data where a
   `mix` or `step` does the job, and never read `uFeedback` unless the effect

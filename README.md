@@ -304,7 +304,9 @@ follow.
 - **Feedback.** A shader that mentions `uFeedback` gets its own pair of
   targets ([effect-pass.ts](src/renderer/effect-pass.ts)). It reads its own
   output from the last frame from one, draws into the other, and they swap
-  every frame. That is what lets Trails leave a fading history.
+  every frame. That is what lets Trails leave a fading history. Trails
+  fades it by `uDelta`, the time the frame lasted, so a trail is the same
+  length on a 60 Hz screen and a 144 Hz one.
 - **Pyramid passes.** A wide blur done in one pass has to read hundreds of
   pixels for each one it writes. A shader whose header carries `@pyramid 6`
   is instead drawn several times a frame into a chain of textures, each half
@@ -399,6 +401,7 @@ define and the built-in uniforms:
 | `uLevel`       | `int`       | Pyramid effects: how many times the frame has been halved             |
 | `uResolution`  | `vec2`      | Render target size in pixels                                          |
 | `uTime`        | `float`     | Seconds since the stack started                                       |
+| `uDelta`       | `float`     | Seconds since the frame before this one                               |
 | `uMouse`       | `vec2`      | Pointer position, 0-1, origin bottom-left                             |
 | `uProgress`    | `float`     | Transition progress, 0-1                                              |
 | `uOutput`      | `int`       | Which of the node's outputs is being drawn                            |
@@ -504,7 +507,12 @@ The six utility nodes are plain effects too, made for wiring in the graph view:
   layer beneath. Set the layer's blend mode to Add or Screen to lay them over
   it.
 - **Particles** gather into the bright areas of input B as progress rises. Pick
-  the Wordmark sample for B to see them form the word PASS.
+  the Wordmark sample for B to see them form the word PASS. Until then they
+  drift on a flow of swirls: Drift sets how far it carries them, Swirl size
+  how wide the swirls are, and Wisps how much it gathers them into strands.
+- **Halftone** prints with one ink or, with Inks set to CMYK, with the four
+  inks of colour printing. **Dither** has a Pattern menu with three sizes of
+  Bayer checker, clustered dots and noise.
 - **Fog, Focus Blur and Parallax** read the depth map in input D. Fog fades
   far things into a colour, Focus Blur keeps one distance sharp, and Parallax
   slides near things further than far ones as the pointer moves. Pick the

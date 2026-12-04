@@ -106,9 +106,31 @@ All notable changes to PASS are recorded here. The format follows
   mark on its slider that a driven effect control has.
 - The Anemone sample has a second clip, Drift, which moves its bones and
   leaves its shape key free.
+- `uDelta`, a built-in uniform: the seconds since the frame before. The
+  preview and every export work it out the same way from the frame times, so
+  an effect that moves by it looks the same in both.
+- Halftone has an Inks menu. CMYK prints the picture with four inks, each on
+  its own grid of dots at the angles print uses, where One keeps the single
+  ink it always had. The Magazine preset shows it.
+- Dither has a Pattern menu: Bayer matrices 2, 4 and 8 blocks wide, clustered
+  Dots and Noise. The Bayer matrix is now built from the bits of the pixel's
+  position, so one function gives every size.
+- Particles has Swirl size and Wisps controls for the flow the loose dust
+  rides on.
 
 ### Changed
 
+- Particles drift on a flow made from curl noise, walked a few steps each
+  frame, where they used to follow a noise direction. The flow stirs the dust
+  without squeezing it into hard lines, stays inside the frame, and a second
+  flow, set by Wisps, gathers it into soft strands. The drift looks different
+  from before; Drift and Speed keep their meaning.
+- Trails fades, zooms and tints by the time that passed, so a trail is as
+  long at 144 frames a second as at 60, where it used to be far shorter. Its history is rounded up or down at random, which lets a slow
+  fade on a fast screen still reach black.
+- Dither's Pattern slider is named Amount, and its Newsprint blue preset uses
+  the Dots pattern.
+- Halftone's Fine screen preset gives way to Magazine.
 - The Input section gives way and scrolls inside itself when it holds more
   than the left panel has room for, where it used to push the library off
   the foot of the panel.
