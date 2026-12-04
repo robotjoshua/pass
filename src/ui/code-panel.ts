@@ -28,6 +28,11 @@ export interface CodePanel {
    * keeps its own cursor and undo history while another is shown.
    */
   showLayer(layer: { readonly id: string; readonly source: string } | null): void;
+  /**
+   * Replace the code of the layer being shown, as one edit the author can
+   * undo. It reaches the stack through `onChange`, as typing does.
+   */
+  replaceSource(source: string): void;
   /** Drop what is remembered about a layer that has been deleted. */
   forgetLayer(id: string): void;
   /** Show the exact text sent to the GPU, and which of its lines PASS added. */
@@ -163,6 +168,9 @@ export function createCodePanel(options: CodePanelOptions): CodePanel {
         hasLayer = layer !== null;
         arrange();
       }
+    },
+    replaceSource: (source) => {
+      editor.replaceDocument(source);
     },
     forgetLayer: (id) => {
       editor.close(id);

@@ -324,6 +324,59 @@
   line-height: 1.5;
 }
 
+/* Claude tab: a description, an optional picture, and what Claude is doing */
+
+.assist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+
+.assist__image {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--size-row);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.assist__image-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.assist__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* The picture button keeps to the left; Write stays at the right without it. */
+.assist__attach {
+  margin-right: auto;
+}
+
+.assist__status {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.assist__note {
+  line-height: 1.5;
+  user-select: text;
+}
+
+.assist__status:empty,
+.assist__note:empty {
+  display: none;
+}
+
 /* Code tab */
 
 .code {

@@ -67,6 +67,7 @@ export function createShell(root: HTMLElement): Shell {
       { id: 'controls', label: 'Controls' },
       { id: 'code', label: 'Code' },
       { id: 'info', label: 'Info' },
+      ...(__PASS_ASSIST__ ? [{ id: 'claude' as const, label: 'Claude' }] : []),
     ],
     layout.tab,
     (tab) => {

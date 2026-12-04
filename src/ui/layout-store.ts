@@ -1,5 +1,5 @@
 /** The tabs of the right panel. */
-export type RightTab = 'controls' | 'code' | 'info';
+export type RightTab = 'controls' | 'code' | 'info' | 'claude';
 
 /** Everything about the arrangement of the interface that is remembered. */
 export interface Layout {
@@ -31,7 +31,11 @@ export const PANEL_LIMITS = {
 } as const;
 
 const STORAGE_KEY = 'pass.layout';
-const TABS: readonly RightTab[] = ['controls', 'code', 'info'];
+// The Claude tab exists only where Claude does, so a saved choice of it
+// falls back to the default anywhere else.
+const TABS: readonly RightTab[] = __PASS_ASSIST__
+  ? ['controls', 'code', 'info', 'claude']
+  : ['controls', 'code', 'info'];
 
 function defaultLayout(): Layout {
   return {

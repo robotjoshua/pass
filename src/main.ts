@@ -53,6 +53,7 @@ import type { Layer } from './stack/layer';
 import { DEPTH_INPUT, parseSockets } from './stack/sockets';
 import { createStack } from './stack/stack';
 import { createShell } from './ui/app-shell';
+import type { AssistPanel } from './ui/assist-panel';
 import { createAudioRow } from './ui/audio-row';
 import { createCodePanel } from './ui/code-panel';
 import { emptyState, iconButton } from './ui/dom';
@@ -422,6 +423,62 @@ function start(): void {
     onOverlayChange: shell.setOverlay,
   });
 
+  /** The Claude tab, once its code has loaded, on the author's machine only. */
+  let assistPanel: AssistPanel | null = null;
+  if (__PASS_ASSIST__) {
+    // Claude's code is imported only behind the flag, so a build carries
+    // none of it and the API client is fetched only where it can be used.
+    void Promise.all([import('./ui/assist-panel'), import('./assist/assist-loop')]).then(
+      ([{ createAssistPanel }, { runAssist }]) => {
+        assistPanel = createAssistPanel({
+          container: shell.tabs.panel('claude'),
+          selectedName: () => {
+            const layer = stack.selected;
+            return layer ? (compiles.get(layer.id)?.header.name ?? 'Untitled') : null;
+          },
+          onWrite: async ({ description, image, mode }, onStatus, signal) => {
+            const target = mode === 'change' ? stack.selected : null;
+            const result = await runAssist(
+              {
+                description,
+                image,
+                current: target && {
+                  name: compiles.get(target.id)?.header.name ?? 'Untitled',
+                  source: target.source,
+                },
+              },
+              {
+                pictures: {
+                  a: renderer.readInput('a'),
+                  b: renderer.readInput('b'),
+                  depth: renderer.readInput('depth'),
+                },
+                aspect: shell.canvas.width / Math.max(1, shell.canvas.height),
+                onStatus,
+                signal,
+              },
+            );
+            const note = result.note === '' ? 'Done.' : result.note;
+            if (!target) {
+              // A new effect goes in after the selected layer, as one from
+              // the library does.
+              stack.add(null, result.source);
+              return note;
+            }
+            if (!stack.layers.some((layer) => layer.id === target.id)) {
+              return 'The layer was removed while Claude worked, so the change was not applied.';
+            }
+            // The change is made in the editor, as one edit the author can
+            // see in the Code tab and undo, never behind their back.
+            stack.select(target.id);
+            codePanel.replaceSource(result.source);
+            return `${note} ${formatModifier()}+Z in the Code tab undoes it.`;
+          },
+        });
+      },
+    );
+  }
+
   /**
    * Send a layer's shader to the renderer and record the outcome. If it fails
    * to compile, the renderer keeps drawing the last version that worked, and
@@ -498,6 +555,7 @@ function start(): void {
     const layer = stack.selected;
     const compile = layer ? compiles.get(layer.id) : undefined;
     codePanel.showLayer(layer);
+    assistPanel?.refresh();
     if (!layer || !compile) {
       controlsPanel.clear();
       shell.tabs.panel('info').replaceChildren(emptyState('Add an effect to the stack.'));

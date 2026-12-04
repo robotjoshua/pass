@@ -26,6 +26,11 @@ export interface SourceEditor {
   close(key: string): void;
   /** Mark the lines that failed to compile. Pass an empty list to clear them. */
   setErrors(errors: readonly ShaderError[]): void;
+  /**
+   * Replace the whole of the open document as one edit, which fires
+   * `onChange` and can be undone like typing.
+   */
+  replaceDocument(source: string): void;
   /** Put the cursor on a line, scroll it into view and focus the editor. */
   goToLine(line: number): void;
   /** Re-measure after the editor has been moved or resized. */
@@ -94,6 +99,12 @@ export function createSourceEditor(onChange: (source: string) => void): SourceEd
     },
     setErrors: (errors) => {
       showErrors(view, errors);
+    },
+    replaceDocument: (source) => {
+      view.dispatch({
+        changes: { from: 0, to: view.state.doc.length, insert: source },
+        userEvent: 'input.replace',
+      });
     },
     goToLine: (line) => {
       const { doc } = view.state;
