@@ -1,0 +1,14 @@
+{
+  "category": "Post",
+  "presets": [
+    { "name": "Portrait lens", "values": {} },
+    {
+      "name": "Distant subject",
+      "values": { "uFocusDistance": 0.7, "uFocusRange": 0.1, "uFocusBlur": 0.7 }
+    },
+    {
+      "name": "Rack focus",
+      "values": { "uFocusPointer": true, "uFocusRange": 0.03, "uFocusBlur": 0.8 }
+    }
+  ]
+}
