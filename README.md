@@ -117,7 +117,12 @@ be, and files can also be dropped on a row or on the preview.
   way in for a model exported from Blender. The model is drawn at the frame's
   size under a fixed studio light, and the row grows a camera: Spin (degrees
   a second), Rotate, Tilt, Distance, Lens (the angle of view), Light (where
-  the lamp stands, relative to the camera) and Background. A model that is
+  the lamp stands, relative to the camera) and Background. "Drive the
+  camera" under those sliders makes Rotate, Tilt, Distance, Lens or Light
+  follow the sound, by a band and an amount, the way an effect's slider
+  does: a camera that pushes in on the bass, or a light that swings with the
+  treble. Spin is left out, because it is a speed and a change in it would
+  jump the camera. A model that is
   animated also gets an Animation menu, which lists the file's clips and
   None, and a Speed slider. A clip can move whole parts, bend a mesh with
   bones (an armature in Blender) and blend its shape keys. One clip plays at
@@ -261,9 +266,10 @@ controls.
   value you set and moves from there: at an amount of +0.50 a band at its
   loudest pushes it up by half its range, and a negative amount pulls it
   down. A light mark on the slider's track shows where it is now. A 3D
-  model's shape keys can follow the sound in the same way, from the rows
-  under its Shape keys. Those drives belong to the model while it is loaded
-  and are not saved in a stack file, which never carries media.
+  model's camera sliders and shape keys can follow the sound in the same
+  way, from the rows under them. Those drives belong to the model while it
+  is loaded and are not saved in a stack file, which never carries media. An
+  export shows a model as a still, so they do not travel in one either.
 - **Sensitivity and Smoothing** sit under the row. Sensitivity scales every
   measurement, for quiet or loud material. Smoothing sets how slowly a
   measurement falls back after a peak, from a flicker to a slow swell; it
@@ -512,7 +518,9 @@ The six utility nodes are plain effects too, made for wiring in the graph view:
   how wide the swirls are, and Wisps how much it gathers them into strands.
 - **Halftone** prints with one ink or, with Inks set to CMYK, with the four
   inks of colour printing. **Dither** has a Pattern menu with three sizes of
-  Bayer checker, clustered dots and noise.
+  Bayer checker, clustered dots, noise and blue noise, which spreads its
+  dots as evenly as a checker with no grid to see. Its table of 32 by 32
+  thresholds was made for PASS with the void-and-cluster method.
 - **Fog, Focus Blur and Parallax** read the depth map in input D. Fog fades
   far things into a colour, Focus Blur keeps one distance sharp, and Parallax
   slides near things further than far ones as the pointer moves. Pick the
@@ -729,7 +737,7 @@ rest of the app needs.
 - **Left panel**: the media inputs A, B and D and the sound, then the effect
   stack, then the library, which lists every effect by category. An input set
   to text, an image sequence or a 3D model shows its controls under its row
-  ([model-options.ts](src/ui/model-options.ts), with [shape-options.ts](src/ui/shape-options.ts) for its shape keys), and so does the sound ([audio-row.ts](src/ui/audio-row.ts)). Click an effect to add it
+  ([model-options.ts](src/ui/model-options.ts), with [camera-options.ts](src/ui/camera-options.ts) for its camera and [shape-options.ts](src/ui/shape-options.ts) for its shape keys), and so does the sound ([audio-row.ts](src/ui/audio-row.ts)). Click an effect to add it
   after the selected layer. Drag the line above the library to give it more or
   less of the panel; the stack and the library scroll separately.
 - **Right panel**: Controls, Code and Info for the selected layer. The Info tab

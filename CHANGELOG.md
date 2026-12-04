@@ -117,6 +117,12 @@ All notable changes to PASS are recorded here. The format follows
   position, so one function gives every size.
 - Particles has Swirl size and Wisps controls for the flow the loose dust
   rides on.
+- A 3D model's camera can follow the sound. "Drive the camera" under its
+  sliders makes Rotate, Tilt, Distance, Lens or Light follow a band by an
+  amount, with the same mark on the slider that any driven control has.
+- Dither has a sixth pattern, Blue noise: a 32 by 32 threshold matrix made
+  with the void-and-cluster method, which spreads its dots evenly with no
+  grid to see.
 
 ### Changed
 

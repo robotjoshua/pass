@@ -197,7 +197,10 @@ band, [main.ts](../src/main.ts) works out the value for this frame
 `driveUniform`, which changes the number the pass sends and leaves the value
 the user set where it is. A model's shape key that follows a band is moved
 the same way, with the input's `driveShape`, before the inputs are brought up
-to date, so the model is posed with this frame's weight. The list of driven sliders is rebuilt when the stack
+to date, so the model is posed with this frame's weight. So is a slider of
+its camera, with `driveCamera`: the sliders and their ranges are one list
+([model-camera.ts](../src/media/model-camera.ts)) that the panel builds its
+controls from and the frame reads its limits from. The list of driven sliders is rebuilt when the stack
 changes, never in the frame. The meter in the sound's row and the marks on the
 driven sliders are drawn by a separate `requestAnimationFrame` loop that runs
 only while there is a sound, so the render loop still never touches the page.

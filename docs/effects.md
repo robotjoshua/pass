@@ -360,7 +360,8 @@ Shown: the Arcade cabinet preset, on the Shapes sample.
 
 Reduces the picture to a few shades and fakes the missing ones with a pattern
 of dots, the look of early computer graphics and one-colour print. The pattern
-can be a fine checker, clusters of dots or plain noise.
+can be a fine checker, clusters of dots, plain noise or blue noise, which is
+as even as a checker without its grid.
 
 > Ordered dithering adds a threshold from a repeating matrix to each pixel
 > before quantising, which trades colour depth for a spatial pattern the eye
