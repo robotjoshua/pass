@@ -200,6 +200,11 @@ All notable changes to PASS are recorded here. The format follows
 - While the timeline plays, input rows A and B name the shot each one shows,
   as "Shot 2", following the playhead, and their menus offer only the fit.
   The media each row held comes back when the timeline stops.
+- A video or image sequence in a shot follows the timeline. It plays from its
+  start as its shot comes into view, loops if the shot outlasts it, pauses
+  with the timeline and shows the right frame while scrubbing or seeking.
+  Videos off screen are paused. In every export, a video given as a shot
+  with `setShot` or as a `THREE.VideoTexture` does the same.
 
 ### Changed
 

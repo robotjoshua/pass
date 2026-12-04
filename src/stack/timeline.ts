@@ -163,6 +163,26 @@ export function timelineLength(timeline: Timeline, has: (layerId: string) => boo
   return length;
 }
 
+/**
+ * When each shot comes into view, in seconds from the timeline's start: the
+ * start of the transition that brings it in, or 0 for the first shot. A
+ * video or a sequence in a shot plays from its own start at that moment. The
+ * export runtimes add the times up in the same order. A timeline with no
+ * shots gives [0].
+ */
+export function shotStarts(timeline: Timeline, has: (layerId: string) => boolean): number[] {
+  const starts = [0];
+  let time = 0;
+  for (let index = 0; index < timeline.shots.length - 1; index += 1) {
+    time += timeline.shots[index]?.hold ?? 0;
+    // The next shot comes into view as the transition after this hold begins.
+    starts.push(time);
+    const transition = timeline.transitions[index];
+    time += transition ? transitionLength(transition, has) : 0;
+  }
+  return starts;
+}
+
 /** How many times Newton's method refines a guess before bisection takes over. */
 const NEWTON_STEPS = 8;
 /** How close is close enough when solving a curve for time, as a share of the transition. */

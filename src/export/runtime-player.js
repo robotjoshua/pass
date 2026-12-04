@@ -517,6 +517,9 @@ function createPassPlayer(canvas, stack) {
         timeline.update(seconds);
         show('a', shots[timeline.moment.a] ?? null);
         show('b', shots[timeline.moment.b] ?? null);
+        shots.forEach((element, index) => {
+          timeline.followVideo(index, element);
+        });
         for (const track of stack.timeline.tracks) {
           values.set(track.key, timeline.valueOf(track));
         }

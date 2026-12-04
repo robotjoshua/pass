@@ -419,7 +419,13 @@ sets progress. Shots are the timeline's own media
 plays, rows A and B name the shot each one shows, as "Shot 2", and follow
 the playhead; their menus offer only the fit, because the strip is where
 shots change. The media each row held is kept, and comes back when the
-timeline stops playing. The clock moves
+timeline stops playing. A video or an image sequence in a shot plays from its
+start when its shot comes into view, at the start of the transition that
+brings it in, and loops if the shot outlasts it. It follows the timeline:
+it pauses when the timeline pauses, and scrubbing or seeking shows its frame
+for that moment. While it plays, a video runs by its own clock, which is
+smooth, and is sent back only if it drifts more than a quarter of a second.
+The timeline's clock moves
 by the frame's time while playing and is separate from the time effects
 animate by, so pausing the timeline does not stop a noise from drifting.
 
@@ -677,8 +683,10 @@ effect.setShots([first, second, third]); // three.js, then render() as before
 
 The element also has `currentTime` and `duration`, and the page's player and
 the three.js class `time`, `duration` and `setLoop(loop)`. A video shot
-travels as the frame the preview showed when you exported. WebM records the
-whole timeline from its start, however long it is.
+travels as the frame the preview showed when you exported. Give a shot a
+video again with `player.setShot(index, video)` (or `setShots` with a
+`THREE.VideoTexture`) and it follows the timeline as it does in PASS. WebM
+records the whole timeline from its start, however long it is.
 
 A 3D model travels as a still: the page and the element carry the frame the
 preview is showing when you export, at the preview's size, and it stands

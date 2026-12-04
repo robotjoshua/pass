@@ -17,6 +17,8 @@
  *
  * The clock moves only while playing, by the time `update` is given, so it
  * pauses, loops and seeks without touching the time effects animate by.
+ * `followVideo` keeps a shot's video at the clock's moment, so a video
+ * pauses, scrubs and loops with the timeline.
  */
 function createPassTimeline(timeline) {
   // The longest step the clock takes in one frame, so a page that was in the
@@ -33,6 +35,21 @@ function createPassTimeline(timeline) {
     (sum, hold, index) => sum + (hold + (timeline.transitions[index]?.length ?? 0)),
     0,
   );
+  // When each shot comes into view: 0 for the first, and for each later one
+  // the moment the transition before it begins, added up as PASS does.
+  const starts = [0];
+  let elapsed = 0;
+  for (let index = 0; index < timeline.holds.length - 1; index += 1) {
+    elapsed += timeline.holds[index];
+    starts.push(elapsed);
+    elapsed += timeline.transitions[index]?.length ?? 0;
+  }
+  // How far a playing video may drift from the timeline before it is sent
+  // back, in seconds: every seek costs a stutter, so a small drift is left.
+  const PLAYING_DRIFT = 0.25;
+  // How close a held video must be to its moment: under a frame at 30 a second.
+  const HELD_DRIFT = 0.02;
+
   /** What the timeline shows now: the shots in A and B, and which layer runs how far. */
   const moment = { a: 0, b: 0, layer: -1, progress: 0 };
   let position = 0;
@@ -157,6 +174,48 @@ function createPassTimeline(timeline) {
         previous = key;
       }
       return held(previous ? previous.value : 0);
+    },
+    /**
+     * Keep a shot's video at the timeline's moment; anything else is left
+     * alone. Call once a frame for each shot, after `update`. A video on show
+     * plays from when its shot comes into view while the timeline plays, by
+     * its own clock, and is sent back only if it drifts too far; paused or
+     * seeking, it holds the exact frame. One off screen is paused.
+     */
+    followVideo(index, element) {
+      if (!(element instanceof HTMLVideoElement)) {
+        return;
+      }
+      if (index !== moment.a && index !== moment.b) {
+        if (!element.paused) {
+          element.pause();
+        }
+        return;
+      }
+      const start = starts[index] ?? 0;
+      const seconds = Math.max(0, position - start);
+      const shouldPlay = playing && position >= start;
+      const duration = element.duration;
+      // A video shorter than its shot loops.
+      const loops = Number.isFinite(duration) && duration > 0;
+      const target = loops ? seconds % duration : seconds;
+      if (shouldPlay && element.paused) {
+        // A pause before playback begins refuses the promise; the next
+        // frame asks again.
+        element.play().catch(() => undefined);
+      } else if (!shouldPlay && !element.paused) {
+        element.pause();
+      }
+      // A seek under way is let finish; the next frame checks again.
+      if (element.seeking) {
+        return;
+      }
+      const apart = Math.abs(element.currentTime - target);
+      // Near the loop point, the start and the end are close, not a video apart.
+      const drift = loops ? Math.min(apart, duration - apart) : apart;
+      if (drift > (shouldPlay ? PLAYING_DRIFT : HELD_DRIFT)) {
+        element.currentTime = target;
+      }
     },
     /** Go to a moment of the timeline, in seconds from its start. */
     seek(seconds) {

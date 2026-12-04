@@ -355,6 +355,10 @@ export class PassEffect {
       this.timeline.update(time);
       input = this.shots[this.timeline.moment.a] ?? input;
       inputB = this.shots[this.timeline.moment.b] ?? inputB;
+      // A VideoTexture's image is its video, which follows the timeline.
+      this.shots.forEach((texture, index) => {
+        this.timeline.followVideo(index, texture?.image);
+      });
       for (const track of STACK.timeline.tracks) {
         this.set(track.key, this.timeline.valueOf(track));
       }
