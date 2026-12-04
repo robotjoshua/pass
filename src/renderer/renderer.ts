@@ -647,19 +647,40 @@ export class Renderer {
     const { gl, gpu } = this;
     const resources = gpu.slots[slot];
 
+    if (input.kind === 'model-depth') {
+      // The depth of a model is written by that model's own draw, so the
+      // two cannot fall out of step. Asking for the model brings both up to
+      // date, whether or not anything reads the model's picture this frame.
+      if (slot !== 'depth' || this.inputs[input.of]?.kind !== 'model') {
+        return null;
+      }
+      this.prepareInput(input.of);
+      return resources.ready ? resources.fitted.texture : null;
+    }
+
     if (input.kind === 'model') {
       // A model has no pixels to upload and nothing to crop: it is drawn
       // straight into the texture a picture would be fitted into, and only
       // when its camera has moved or the frame has changed size.
       const { model } = resources;
-      if (model && (resources.stale || input.revision !== resources.revision)) {
-        model.draw(resources.fitted, input);
+      const depthInput = this.inputs.depth;
+      const depth =
+        depthInput?.kind === 'model-depth' && depthInput.of === slot ? gpu.slots.depth : null;
+      if (
+        model &&
+        (resources.stale || input.revision !== resources.revision || depth?.stale === true)
+      ) {
+        model.draw(resources.fitted, input, depth?.fitted ?? null);
         // The model's meshes were bound to draw them. Every pass after this
         // one draws the full-screen triangle.
         gl.bindVertexArray(gpu.triangle);
         resources.revision = input.revision;
         resources.stale = false;
         resources.ready = true;
+        if (depth) {
+          depth.stale = false;
+          depth.ready = true;
+        }
       }
       return resources.ready ? resources.fitted.texture : null;
     }

@@ -33,6 +33,7 @@ out vec3 vPosition; // the point on the surface, in the scene
 out vec3 vNormal; // the way the surface faces there
 out vec2 vUv; // the place on the material's picture
 out vec4 vColor; // the corner colour
+out float vDistance; // how far in front of the camera the point is
 
 void main() {
   // Move the corner from the mesh's own space into the scene.
@@ -53,4 +54,8 @@ void main() {
   // and WebGL divides the first three by the fourth, w, which the lens set to
   // the distance from the camera. That division is what makes far things small.
   gl_Position = uViewProjection * world;
+
+  // That same w is the distance in front of the camera, in the scene's own
+  // units. The fragment shader writes it out as the model's depth map.
+  vDistance = gl_Position.w;
 }

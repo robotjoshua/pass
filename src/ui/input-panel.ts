@@ -29,6 +29,8 @@ export interface InputPanelOptions {
   readonly onPickWebcam: (slot: InputSlot) => void;
   readonly onPickScreen: (slot: InputSlot) => void;
   readonly onFit: (slot: InputSlot, fit: FitMode) => void;
+  /** Use the depth of the model in input A or B as the depth map. */
+  readonly onPickModelDepth: (of: 'a' | 'b') => void;
   /** Empty an input. Only the depth input offers this. */
   readonly onClear: (slot: InputSlot) => void;
   /** Say which end of the depth map is close to the camera. */
@@ -48,6 +50,9 @@ const DEFAULT_FRAME_RATE = 24;
 
 /** The letter each input's row starts with. */
 const SLOT_LETTERS: Readonly<Record<InputSlot, string>> = { a: 'A', b: 'B', depth: 'D' };
+
+/** The inputs that can hold a 3D model. */
+const MODEL_SLOTS = ['a', 'b'] as const;
 
 /** What a screen reader calls each input. */
 const SLOT_NAMES: Readonly<Record<InputSlot, string>> = {
@@ -71,6 +76,7 @@ function describe(input: MediaInput): string {
     case 'text':
       return 'Text';
     case 'model':
+    case 'model-depth':
       return 'Model';
   }
 }
@@ -174,8 +180,20 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
         },
       );
       if (slot === 'depth') {
-        // A depth map is a file or nothing: text and live pictures say
-        // nothing about distance.
+        // A model knows its own depth, so each one in use is offered.
+        for (const of of MODEL_SLOTS) {
+          if (current[of]?.kind === 'model') {
+            items.push({
+              label: `Depth of model ${SLOT_LETTERS[of]}`,
+              checked: input?.kind === 'model-depth' && input.of === of,
+              onSelect: () => {
+                options.onPickModelDepth(of);
+              },
+            });
+          }
+        }
+        // Otherwise a depth map is a file or nothing: text and live pictures
+        // say nothing about distance.
         items.push({
           label: 'None',
           checked: input === null,
@@ -188,7 +206,9 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
       }
       // Text and models are drawn at the size of the frame, so they have
       // nothing to fit.
-      if (input?.kind !== 'text' && input?.kind !== 'model') {
+      const drawn =
+        input?.kind === 'text' || input?.kind === 'model' || input?.kind === 'model-depth';
+      if (!drawn) {
         items.push(
           { separator: true },
           {
@@ -207,7 +227,8 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
           },
         );
       }
-      if (slot === 'depth') {
+      // A model's depth is drawn by PASS, which knows which end is near.
+      if (slot === 'depth' && input?.kind !== 'model-depth') {
         items.push(
           { separator: true },
           {

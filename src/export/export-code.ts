@@ -51,13 +51,19 @@ export function exportCode(format: CodeFormat, source: ExportSource): ExportFile
   }
   // A model's still is already the size and shape of the frame, so it is
   // never fitted a second time by whatever its slot was last set to.
+  const drawn = (slot: InputSlot): boolean => {
+    const kind = source.media[slot]?.kind;
+    return kind === 'model' || kind === 'model-depth';
+  };
   const fit: Record<InputSlot, FitMode> = { ...source.fit };
   for (const slot of SLOTS) {
-    if (source.media[slot]?.kind === 'model') {
+    if (drawn(slot)) {
       fit[slot] = 'fill';
     }
   }
-  const model = buildExportModel(source.stack, { ...source, fit });
+  // A model's depth map is always drawn with far things white.
+  const depthWhite = drawn('depth') ? 'far' : source.depthWhite;
+  const model = buildExportModel(source.stack, { ...source, fit, depthWhite });
   if (format === 'three') {
     // A three.js project brings its own textures, so no pictures go with it.
     return exportThreeModule(model);
@@ -66,7 +72,9 @@ export function exportCode(format: CodeFormat, source: ExportSource): ExportFile
   // input A when it is empty, so then A is needed in its place.
   const snapshot = (slot: InputSlot): string | null => {
     const input = source.media[slot];
-    return input?.kind === 'model' ? snapshotPixels(source.readInput(slot)) : snapshotMedia(input);
+    return input?.kind === 'model' || input?.kind === 'model-depth'
+      ? snapshotPixels(source.readInput(slot))
+      : snapshotMedia(input);
   };
   const b = model.reads.b ? snapshot('b') : null;
   const needsA = model.reads.a || (model.reads.b && b === null);

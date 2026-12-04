@@ -43,13 +43,20 @@ export function multiply(out: Matrix4, a: Matrix4, b: Matrix4): void {
  */
 export function composeTransform(
   out: Matrix4,
-  translation: readonly number[],
-  rotation: readonly number[],
-  scale: readonly number[],
+  translation: ArrayLike<number>,
+  rotation: ArrayLike<number>,
+  scale: ArrayLike<number>,
 ): void {
-  const [x = 0, y = 0, z = 0, w = 1] = rotation;
-  const [sx = 1, sy = 1, sz = 1] = scale;
-  const [tx = 0, ty = 0, tz = 0] = translation;
+  const x = rotation[0] ?? 0;
+  const y = rotation[1] ?? 0;
+  const z = rotation[2] ?? 0;
+  const w = rotation[3] ?? 1;
+  const sx = scale[0] ?? 1;
+  const sy = scale[1] ?? 1;
+  const sz = scale[2] ?? 1;
+  const tx = translation[0] ?? 0;
+  const ty = translation[1] ?? 0;
+  const tz = translation[2] ?? 0;
 
   // The standard expansion of a unit quaternion into a 3 × 3 rotation, with
   // each column then stretched by the scale along that axis.

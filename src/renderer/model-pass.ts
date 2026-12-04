@@ -1,5 +1,11 @@
 import type { ModelInput } from '../media/media-input';
-import type { Model, ModelGeometry, ModelTexture, TextureWrap } from '../media/model';
+import type {
+  Model,
+  ModelGeometry,
+  ModelMaterial,
+  ModelTexture,
+  TextureWrap,
+} from '../media/model';
 import modelFragmentSource from './model.frag?raw';
 import modelVertexSource from './model.vert?raw';
 import type { RenderTarget } from './render-target';
@@ -32,22 +38,51 @@ interface GpuMesh {
 const ALPHA_MODES = { opaque: 0, mask: 1, blend: 2 } as const;
 
 /**
+ * The pictures a material can have, each with the sampler that reads it. A
+ * picture's place in the list is the texture unit it is bound to.
+ */
+const PICTURES: readonly {
+  readonly uniform: string;
+  readonly of: (material: ModelMaterial) => ModelTexture | null;
+}[] = [
+  { uniform: 'uBaseTexture', of: (material) => material.texture },
+  { uniform: 'uSurfaceTexture', of: (material) => material.surfaceTexture },
+  { uniform: 'uNormalTexture', of: (material) => material.normalTexture },
+  { uniform: 'uOcclusionTexture', of: (material) => material.occlusionTexture },
+  { uniform: 'uEmissiveTexture', of: (material) => material.emissiveTexture },
+];
+
+/**
  * Draws a 3D model into a render target. Unlike every other pass in PASS,
  * which covers the frame with one triangle, this one draws real geometry: it
  * keeps each mesh in buffers on the GPU, uses a depth buffer so that near
  * surfaces hide far ones, and takes several samples per pixel so that edges
  * come out smooth. The finished picture is then copied into the target,
  * which is an ordinary texture the effects can read.
+ *
+ * The same draw writes a second picture, how far each surface is from the
+ * camera as a grey, which can be copied out as the model's depth map.
  */
 export class ModelPass {
   private readonly program: WebGLProgram;
   private readonly uniforms: Readonly<Record<string, WebGLUniformLocation | null>>;
   /** A single white pixel, read by materials that have no picture. */
   private readonly white: WebGLTexture;
-  /** Where the model is drawn: colour and depth with several samples a pixel. */
+  /**
+   * Where the model is drawn, with several samples a pixel: its colour, its
+   * distance from the camera as a grey, and the depth buffer that sorts near
+   * from far while drawing.
+   */
   private readonly framebuffer: WebGLFramebuffer;
   private readonly color: WebGLRenderbuffer;
+  private readonly distance: WebGLRenderbuffer;
   private readonly depth: WebGLRenderbuffer;
+  /** Which of the two pictures a draw writes: both, or the colour alone. */
+  private readonly bothPictures: number[];
+  private readonly colorOnly: number[];
+  /** What each picture is cleared to: the background, and "as far as it goes". */
+  private readonly background = new Float32Array([0, 0, 0, 1]);
+  private readonly farthest = new Float32Array([1, 1, 1, 1]);
   private readonly samples: number;
   private width = 0;
   private height = 0;
@@ -81,7 +116,10 @@ export class ModelPass {
         'uModel',
         'uViewProjection',
         'uNormalMatrix',
-        'uBaseTexture',
+        ...PICTURES.map((picture) => picture.uniform),
+        'uNormalMapped',
+        'uNormalScale',
+        'uOcclusionStrength',
         'uBaseColor',
         'uMetallic',
         'uRoughness',
@@ -90,6 +128,7 @@ export class ModelPass {
         'uAlphaCutoff',
         'uEye',
         'uLight',
+        'uRange',
       ].map((name) => [name, gl.getUniformLocation(linked.program, name)]),
     );
 
@@ -102,7 +141,10 @@ export class ModelPass {
 
     this.framebuffer = gl.createFramebuffer();
     this.color = gl.createRenderbuffer();
+    this.distance = gl.createRenderbuffer();
     this.depth = gl.createRenderbuffer();
+    this.bothPictures = [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1];
+    this.colorOnly = [gl.COLOR_ATTACHMENT0, gl.NONE];
     const most: unknown = gl.getParameter(gl.MAX_SAMPLES);
     this.samples = Math.min(SAMPLES, typeof most === 'number' ? most : SAMPLES);
   }
@@ -121,9 +163,12 @@ export class ModelPass {
       return;
     }
     this.meshes = model.geometries.map((geometry) => this.createMesh(geometry));
-    for (const { texture } of model.materials) {
-      if (texture && !this.textures.has(texture)) {
-        this.textures.set(texture, this.createTexture(texture));
+    for (const material of model.materials) {
+      for (const picture of PICTURES) {
+        const texture = picture.of(material);
+        if (texture && !this.textures.has(texture)) {
+          this.textures.set(texture, this.createTexture(texture));
+        }
       }
     }
     // See-through surfaces are drawn after the solid ones, so what is behind
@@ -138,8 +183,11 @@ export class ModelPass {
     this.distances = new Float32Array(model.instances.length);
   }
 
-  /** Draw the model into `target` as the input's camera sees it. */
-  draw(target: RenderTarget, input: ModelInput): void {
+  /**
+   * Draw the model into `target` as the input's camera sees it. Given a
+   * second target, its depth map is copied there too.
+   */
+  draw(target: RenderTarget, input: ModelInput, depthTarget: RenderTarget | null): void {
     const { gl, model, uniforms } = this;
     if (!model) {
       return;
@@ -149,16 +197,20 @@ export class ModelPass {
       this.allocate(width, height);
     }
     const { view, settings } = input;
-    const [red, green, blue] = settings.background;
+    this.background.set(settings.background);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer);
     gl.viewport(0, 0, width, height);
-    // Start from the background colour, with every pixel's depth at "as far
-    // as it goes", so the first surface drawn anywhere is the nearest so far.
+    gl.drawBuffers(this.bothPictures);
+    // Start from the background colour, with every pixel's distance and depth
+    // at "as far as it goes", so the first surface drawn anywhere is the
+    // nearest so far. The two pictures are cleared one by one because they
+    // start from different values.
     gl.depthMask(true);
-    gl.clearColor(red, green, blue, 1);
+    gl.clearBufferfv(gl.COLOR, 0, this.background);
+    gl.clearBufferfv(gl.COLOR, 1, this.farthest);
     gl.clearDepth(1);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
     // The depth test: a pixel is drawn only where the new surface is nearer
     // than what the depth buffer holds, so meshes can be drawn in any order.
     gl.enable(gl.DEPTH_TEST);
@@ -169,8 +221,11 @@ export class ModelPass {
     gl.uniformMatrix4fv(uniforms.uViewProjection ?? null, false, view.viewProjection);
     gl.uniform3fv(uniforms.uEye ?? null, view.eye);
     gl.uniform3fv(uniforms.uLight ?? null, view.light);
-    gl.uniform1i(uniforms.uBaseTexture ?? null, 0);
-    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform2fv(uniforms.uRange ?? null, view.range);
+    // Each of a material's pictures is read from its own texture unit.
+    for (let unit = 0; unit < PICTURES.length; unit += 1) {
+      gl.uniform1i(uniforms[PICTURES[unit]?.uniform ?? ''] ?? null, unit);
+    }
     // What a mesh without UVs or corner colours reads in their place.
     gl.vertexAttrib2f(UV, 0, 0);
     gl.vertexAttrib4f(COLOR, 1, 1, 1, 1);
@@ -191,7 +246,10 @@ export class ModelPass {
       this.blended.sort(this.farthestFirst);
       // A see-through surface is tested against the depth buffer but does
       // not write to it, or it would hide another see-through one behind it.
+      // It leaves the distance picture alone for the same reason: what is
+      // seen through it is what the depth map should measure.
       gl.depthMask(false);
+      gl.drawBuffers(this.colorOnly);
       gl.enable(gl.BLEND);
       // Mix the colour by the surface's alpha, and leave the frame's own
       // alpha at 1 so the picture stays solid.
@@ -201,6 +259,7 @@ export class ModelPass {
       }
       gl.disable(gl.BLEND);
       gl.depthMask(true);
+      gl.drawBuffers(this.bothPictures);
     }
 
     // Every other pass assumes these are off, so they are put back.
@@ -212,8 +271,17 @@ export class ModelPass {
     // Resolve: average each pixel's samples into the target texture, which
     // has one sample a pixel. This is where the smooth edges are made.
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.framebuffer);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, target.framebuffer);
     gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    // The same for the distance picture, when something reads it. Averaging
+    // gives the model's outline a soft step from its depth to the far value,
+    // which is what keeps fog and blur from showing a hard edge there.
+    if (depthTarget) {
+      gl.readBuffer(gl.COLOR_ATTACHMENT1);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, depthTarget.framebuffer);
+      gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    }
   }
 
   dispose(): void {
@@ -223,6 +291,7 @@ export class ModelPass {
     gl.deleteTexture(this.white);
     gl.deleteFramebuffer(this.framebuffer);
     gl.deleteRenderbuffer(this.color);
+    gl.deleteRenderbuffer(this.distance);
     gl.deleteRenderbuffer(this.depth);
   }
 
@@ -243,8 +312,16 @@ export class ModelPass {
     gl.uniform3fv(uniforms.uEmissive ?? null, material.emissive);
     gl.uniform1i(uniforms.uAlphaMode ?? null, ALPHA_MODES[material.alpha]);
     gl.uniform1f(uniforms.uAlphaCutoff ?? null, material.cutoff);
-    const texture = material.texture && this.textures.get(material.texture);
-    gl.bindTexture(gl.TEXTURE_2D, texture ?? this.white);
+    gl.uniform1i(uniforms.uNormalMapped ?? null, material.normalTexture ? 1 : 0);
+    gl.uniform1f(uniforms.uNormalScale ?? null, material.normalScale);
+    gl.uniform1f(uniforms.uOcclusionStrength ?? null, material.occlusionStrength);
+    // A picture the material does not have reads as white, which leaves the
+    // number it would be multiplied into as it is.
+    for (let unit = 0; unit < PICTURES.length; unit += 1) {
+      const picture = PICTURES[unit]?.of(material);
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, (picture && this.textures.get(picture)) ?? this.white);
+    }
 
     // Triangles facing away from the camera are skipped, which halves the
     // work on a closed mesh. Which way a triangle faces is told from the
@@ -267,6 +344,14 @@ export class ModelPass {
     gl.bindRenderbuffer(gl.RENDERBUFFER, this.color);
     gl.renderbufferStorageMultisample(gl.RENDERBUFFER, this.samples, gl.RGBA8, width, height);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, this.color);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, this.distance);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, this.samples, gl.RGBA8, width, height);
+    gl.framebufferRenderbuffer(
+      gl.FRAMEBUFFER,
+      gl.COLOR_ATTACHMENT1,
+      gl.RENDERBUFFER,
+      this.distance,
+    );
     gl.bindRenderbuffer(gl.RENDERBUFFER, this.depth);
     gl.renderbufferStorageMultisample(
       gl.RENDERBUFFER,
@@ -325,11 +410,13 @@ export class ModelPass {
     };
     const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    // The picture holds screen values. Storing it as sRGB makes WebGL turn
-    // each read into an amount of light, which is what lighting sums need.
-    // glTF counts a picture's rows from the top, as the browser stores them,
-    // so nothing is flipped.
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, source.image);
+    // A picture of colours holds screen values. Storing it as sRGB makes
+    // WebGL turn each read into an amount of light, which is what lighting
+    // sums need. A picture of numbers, such as a normal map, is stored and
+    // read back exactly as it is. glTF counts a picture's rows from the top,
+    // as the browser stores them, so nothing is flipped.
+    const format = source.color ? gl.SRGB8_ALPHA8 : gl.RGBA8;
+    gl.texImage2D(gl.TEXTURE_2D, 0, format, gl.RGBA, gl.UNSIGNED_BYTE, source.image);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, source.nearest ? gl.NEAREST : gl.LINEAR);

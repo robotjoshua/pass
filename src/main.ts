@@ -14,10 +14,10 @@ import { loadAudioFile, loadBeat, loadMicrophone } from './media/audio-input';
 import { AudioSource } from './media/audio-source';
 import { watchFileDrops } from './media/drop-target';
 import { loadMediaFromUrl, loadMediaFromFiles, loadScreen, loadWebcam } from './media/load-media';
-import type { DepthWhite, FitMode, InputSlot, TextSettings } from './media/media-input';
+import type { DepthWhite, FitMode, InputSlot, MediaInput, TextSettings } from './media/media-input';
 import { MediaInputs } from './media/media-inputs';
 import { watchPointer } from './media/pointer';
-import { describeMissingTextures, isModelFile } from './media/model-input';
+import { createModelDepthInput, describeMissingTextures, isModelFile } from './media/model-input';
 import { DEPTH_SAMPLES, MODEL_SAMPLES, SAMPLES } from './media/samples';
 import { createTextInput, DEFAULT_TEXT } from './media/text-input';
 import { FrameTimer } from './perf/frame-timer';
@@ -147,11 +147,27 @@ function start(): void {
       renderer.setInput(slot, input);
       inputPanel.setInput(slot, input);
       previewBar.setStatus((input?.kind === 'model' ? describeMissingTextures(input) : null) ?? '');
+      if (slot !== 'depth') {
+        followModelDepth(slot, input);
+      }
     },
     (message) => {
       previewBar.setStatus(message);
     },
   );
+  /**
+   * Keep the depth input in step with the models. A model that arrives while
+   * the depth input is empty lends it its own depth, so depth effects work on
+   * it at once. When that model goes, its depth goes with it.
+   */
+  const followModelDepth = (slot: 'a' | 'b', input: MediaInput | null): void => {
+    const depth = inputs.get('depth');
+    if (input?.kind === 'model' && depth === null) {
+      void inputs.load('depth', Promise.resolve(createModelDepthInput(slot)));
+    } else if (input?.kind !== 'model' && depth?.kind === 'model-depth' && depth.of === slot) {
+      inputs.clear('depth');
+    }
+  };
   const inputSection = shell.addSection('input', 'Input').body;
   const inputPanel = createInputPanel(inputSection, {
     samples: SAMPLES,
@@ -179,6 +195,9 @@ function start(): void {
     onFit: (slot, fit) => {
       fits[slot] = fit;
       renderer.setInputFit(slot, fit);
+    },
+    onPickModelDepth: (of) => {
+      void inputs.load('depth', Promise.resolve(createModelDepthInput(of)));
     },
     onClear: (slot) => {
       inputs.clear(slot);

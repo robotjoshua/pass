@@ -2,8 +2,9 @@ import type { FindFile } from './gltf-buffers';
 import { fileName } from './gltf-buffers';
 import { readGltf } from './gltf';
 import { identity, lookAt, multiply, perspective } from './matrix';
-import type { ModelInput, ModelSettings } from './media-input';
-import type { Model } from './model';
+import type { ModelDepthInput, ModelInput, ModelSettings } from './media-input';
+import type { Model, ModelAnimation } from './model';
+import { createPose } from './model-animation';
 
 /** How a model is looked at when it is first loaded. */
 export const DEFAULT_MODEL: ModelSettings = {
@@ -14,6 +15,8 @@ export const DEFAULT_MODEL: ModelSettings = {
   lens: 35,
   light: -40,
   background: [0, 0, 0],
+  animation: 0,
+  speed: 1,
 };
 
 /** How high the main light stands above the model, in degrees. */
@@ -77,9 +80,29 @@ export async function loadModelFromUrl(url: string, label: string): Promise<Mode
 }
 
 /**
+ * The depth of the model in input A or B, as a source for the depth input.
+ * The renderer fills it in from that model's own draw.
+ */
+export function createModelDepthInput(of: 'a' | 'b'): ModelDepthInput {
+  return {
+    kind: 'model-depth',
+    label: `Depth of ${of.toUpperCase()}`,
+    of,
+    dynamic: false,
+    revision: 0,
+    width: 0,
+    height: 0,
+    dispose: () => {
+      // It holds nothing of its own to release.
+    },
+  };
+}
+
+/**
  * A model as a media source. It keeps the camera: each frame it works out
  * where the camera stands and the matrix that takes the model's points to
- * the screen, and the renderer draws from that.
+ * the screen, and the renderer draws from that. It also keeps the clock of
+ * the model's animation, and poses the model for each frame's moment.
  */
 export function createModelInput(
   label: string,
@@ -93,9 +116,18 @@ export function createModelInput(
   // What the view was last worked out for, so a still camera costs nothing.
   let shownAngle = Number.NaN;
   let changed = true;
+  // The clip and the moment in it the model was last posed for.
+  const pose = createPose(model);
+  let shownClip: ModelAnimation | null = null;
+  let shownMoment = 0;
 
   // Made once and written into every frame, so a frame creates nothing.
-  const view = { viewProjection: identity(), eye: new Float32Array(3), light: new Float32Array(3) };
+  const view = {
+    viewProjection: identity(),
+    eye: new Float32Array(3),
+    light: new Float32Array(3),
+    range: new Float32Array(2),
+  };
   const camera = identity();
   const lens = identity();
 
@@ -130,8 +162,25 @@ export function createModelInput(
     },
     update: (seconds, frameWidth, frameHeight) => {
       const angle = radians(settings.rotate + settings.spin * seconds);
-      if (!changed && angle === shownAngle && frameWidth === width && frameHeight === height) {
+      // The clip plays round and round: the moment is the time, at the
+      // chosen speed, with whole plays of the clip taken off.
+      const clip = model.animations[settings.animation] ?? null;
+      const length = clip?.duration ?? 0;
+      const moment = length > 0 ? (seconds * settings.speed) % length : 0;
+      const moved = clip !== shownClip || moment !== shownMoment;
+      if (
+        !changed &&
+        !moved &&
+        angle === shownAngle &&
+        frameWidth === width &&
+        frameHeight === height
+      ) {
         return;
+      }
+      if (moved) {
+        pose.update(clip, moment);
+        shownClip = clip;
+        shownMoment = moment;
       }
       changed = false;
       shownAngle = angle;
@@ -160,6 +209,8 @@ export function createModelInput(
       // the more exactly the depth buffer can tell near from far.
       const near = Math.max(distance - model.radius, model.radius * 0.01);
       const far = distance + model.radius;
+      view.range[0] = near;
+      view.range[1] = far;
       lookAt(camera, view.eye, model.center);
       perspective(lens, half * 2, aspect, near, far);
       multiply(view.viewProjection, lens, camera);

@@ -111,6 +111,13 @@ export interface ModelSettings {
   readonly light: number;
   /** The colour behind the model, as red, green and blue from 0 to 1. */
   readonly background: readonly [number, number, number];
+  /**
+   * Which of the model's animations plays, as a place in its list, or -1 to
+   * hold it in its rest pose. A model with none ignores this.
+   */
+  readonly animation: number;
+  /** How fast the animation plays. 1 is as it was made, 0 holds it still. */
+  readonly speed: number;
 }
 
 /** What the renderer needs to draw a model from where the camera is now. */
@@ -121,6 +128,11 @@ export interface ModelView {
   readonly eye: Float32Array;
   /** The direction the main light comes from, x, y, z, one unit long. */
   readonly light: Float32Array;
+  /**
+   * The nearest and the farthest distance from the camera that the model
+   * reaches. Its depth map runs from black at the first to white at the second.
+   */
+  readonly range: Float32Array;
 }
 
 /**
@@ -139,7 +151,18 @@ export interface ModelInput extends SourceBase {
 export type PixelInput = PictureInput | SequenceInput | TextInput;
 
 /**
+ * The depth map of the 3D model in input A or B, for the depth input. It
+ * holds nothing itself: the renderer writes the model's depth as it draws the
+ * model, so the two always match.
+ */
+export interface ModelDepthInput extends SourceBase {
+  readonly kind: 'model-depth';
+  /** The input whose model this is the depth of. */
+  readonly of: 'a' | 'b';
+}
+
+/**
  * A source the renderer can show. For most it only needs to know how to get
  * pixels out of an element and when those pixels change; a model it draws.
  */
-export type MediaInput = PixelInput | ModelInput;
+export type MediaInput = PixelInput | ModelInput | ModelDepthInput;
