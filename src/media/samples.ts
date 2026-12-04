@@ -15,6 +15,7 @@ export const SAMPLES: readonly Sample[] = [
 export const MODEL_SAMPLES: readonly Sample[] = [
   { label: 'Knot', url: '/samples/knot.glb' },
   { label: 'Gyro', url: '/samples/gyro.glb' },
+  { label: 'Anemone', url: '/samples/anemone.glb' },
 ];
 
 /** Depth maps that ship with PASS. Each matches the sample it is named after. */
