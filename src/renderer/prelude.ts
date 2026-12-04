@@ -13,6 +13,7 @@ export type BuiltinUniform =
   | 'uLevel'
   | 'uResolution'
   | 'uTime'
+  | 'uDelta'
   | 'uMouse'
   | 'uProgress'
   | 'uOutput'
@@ -76,6 +77,7 @@ uniform int uLevel;             // pyramid effects: how many times the frame has
   const common = `
 uniform vec2 uResolution;       // render target size in pixels
 uniform float uTime;            // seconds since the stack started
+uniform float uDelta;           // seconds since the frame before this one
 uniform vec2 uMouse;            // pointer position, 0-1, origin bottom-left
 uniform float uProgress;        // transition progress, 0-1
 uniform int uOutput;            // which of the node's outputs is being drawn, from 0`;

@@ -133,6 +133,8 @@ export class PassEffect {
     this.progress = STACK.progress;
     /** The pointer position, 0-1 on both axes with the origin at the bottom left. */
     this.mouse = new THREE.Vector2(0.5, 0.5);
+    // The time of the frame drawn last, or null before the first.
+    this.shownTime = null;
 
     this.camera = new THREE.Camera();
     this.clearColor = new THREE.Color();
@@ -172,6 +174,7 @@ export class PassEffect {
         uLevel: { value: 0 },
         uResolution: { value: new THREE.Vector2() },
         uTime: { value: 0 },
+        uDelta: { value: 0 },
         uMouse: { value: this.mouse },
         uProgress: { value: 0 },
         uOutput: { value: 0 },
@@ -303,6 +306,13 @@ export class PassEffect {
     // was set to, plus the band's loudness times the drive's share of the
     // control's range, held inside that range.
     this.audio.update(time);
+    // How long this frame lasted, which effects read as uDelta: a sixtieth
+    // of a second for the first frame, and after that the time since the
+    // frame before, held between nothing and a tenth of a second so that a
+    // page left in the background does not come back with a jump.
+    const delta =
+      this.shownTime === null ? 1 / 60 : Math.min(Math.max(time - this.shownTime, 0), 0.1);
+    this.shownTime = time;
     for (const { drive, uniform, base } of this.driven) {
       const moved = base + drive.amount * this.audio.values[drive.band] * (drive.max - drive.min);
       uniform.value = Math.min(drive.max, Math.max(drive.min, moved));
@@ -323,7 +333,7 @@ export class PassEffect {
       const pooled = this.pool[step.target] ?? this.scratch;
       // A blended step draws its effect to one side first, so the blend pass
       // can read it together with the picture it goes over.
-      const drawn = this.drawLayer(step, step.blend ? this.scratch : pooled, time);
+      const drawn = this.drawLayer(step, step.blend ? this.scratch : pooled, time, delta);
       if (step.blend) {
         const { uniforms } = this.blend;
         uniforms.uBase.value = pictures[step.blend.base];
@@ -421,7 +431,7 @@ export class PassEffect {
    * the result. A pyramid effect is first drawn down a chain of half-size
    * targets and back up, and its shader is told which draw it is in.
    */
-  drawLayer(step, shared, time) {
+  drawLayer(step, shared, time, delta) {
     const layer = this.layers[step.layer];
     const target = layer.feedback ? layer.feedback.next : shared;
     const { uniforms } = layer.material;
@@ -433,6 +443,7 @@ export class PassEffect {
       uniforms.uFeedback.value = layer.feedback.previous.texture;
     }
     uniforms.uTime.value = time;
+    uniforms.uDelta.value = delta;
     uniforms.uProgress.value = this.progress;
     uniforms.uOutput.value = step.output;
 

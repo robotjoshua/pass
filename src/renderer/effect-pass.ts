@@ -310,12 +310,15 @@ export class EffectPass {
    * beneath it together with what it held on the way down. The full-size draw
    * then reads the last of those. The shader is told which draw it is in
    * through `uStage` and `uLevel`.
+   *
+   * `delta` is how long the frame lasted, in seconds.
    */
   draw(
     shared: RenderTarget,
     inputs: readonly WebGLTexture[],
     output: number,
     frame: FrameInputs,
+    delta: number,
   ): WebGLTexture {
     const { gl, effect, feedback, pyramid } = this;
     if (!effect) {
@@ -347,6 +350,7 @@ export class EffectPass {
     }
 
     gl.uniform1f(effect.uniforms.uTime, frame.time);
+    gl.uniform1f(effect.uniforms.uDelta, delta);
     gl.uniform2f(effect.uniforms.uMouse, frame.mouseX, frame.mouseY);
     gl.uniform1f(effect.uniforms.uProgress, frame.progress);
     gl.uniform1i(effect.uniforms.uOutput, output);
@@ -506,6 +510,7 @@ function lookUpBuiltins(
     uLevel: locate('uLevel'),
     uResolution: locate('uResolution'),
     uTime: locate('uTime'),
+    uDelta: locate('uDelta'),
     uMouse: locate('uMouse'),
     uProgress: locate('uProgress'),
     uOutput: locate('uOutput'),

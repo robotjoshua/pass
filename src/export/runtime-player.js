@@ -46,6 +46,8 @@ function createPassPlayer(canvas, stack) {
   let progress = stack.progress;
   let mouseX = 0.5;
   let mouseY = 0.5;
+  /** The time of the frame drawn last, or null before the first. */
+  let shownSeconds = null;
   /** Everything that lives on the GPU, or null while the context is lost. */
   let gpu = build();
 
@@ -216,6 +218,7 @@ function createPassPlayer(canvas, stack) {
           uLevel: locate('uLevel'),
           uResolution: locate('uResolution'),
           uTime: locate('uTime'),
+          uDelta: locate('uDelta'),
           uMouse: locate('uMouse'),
           uProgress: locate('uProgress'),
           uOutput: locate('uOutput'),
@@ -362,7 +365,7 @@ function createPassPlayer(canvas, stack) {
    * the result. A pyramid effect is first drawn down a chain of half-size
    * textures and back up, and its shader is told which draw it is in.
    */
-  function drawLayer(step, shared, seconds) {
+  function drawLayer(step, shared, seconds, delta) {
     const layer = gpu.layers[step.layer];
     const target = layer.feedback ? layer.feedback.next : shared;
 
@@ -385,6 +388,7 @@ function createPassPlayer(canvas, stack) {
     }
 
     gl.uniform1f(layer.uTime, seconds);
+    gl.uniform1f(layer.uDelta, delta);
     gl.uniform2f(layer.uMouse, mouseX, mouseY);
     gl.uniform1f(layer.uProgress, progress);
     gl.uniform1i(layer.uOutput, step.output);
@@ -471,6 +475,13 @@ function createPassPlayer(canvas, stack) {
       gl.bindVertexArray(gpu.triangle);
       // Measure the sound once, so every layer sees the same moment of it.
       audio.update(seconds);
+      // How long this frame lasted, which effects read as uDelta: a sixtieth
+      // of a second for the first frame, and after that the time since the
+      // frame before, held between nothing and a tenth of a second so that a
+      // page left in the background does not come back with a jump.
+      const delta =
+        shownSeconds === null ? 1 / 60 : Math.min(Math.max(seconds - shownSeconds, 0), 0.1);
+      shownSeconds = seconds;
 
       // Part 1: the media. With nothing in it, input A is black, input B
       // shows input A, and the depth map is black, which reads as nearest.
@@ -485,7 +496,7 @@ function createPassPlayer(canvas, stack) {
         const target = gpu.pool[step.target] ?? gpu.scratch;
         // A blended step draws its effect to one side first, so the blend
         // pass can read it together with the picture it goes over.
-        const drawn = drawLayer(step, step.blend ? gpu.scratch : target, seconds);
+        const drawn = drawLayer(step, step.blend ? gpu.scratch : target, seconds, delta);
         if (step.blend) {
           drawBlend(target, pictures[step.blend.base], drawn, step.blend);
           pictures[FIRST_STEP + index] = target.texture;

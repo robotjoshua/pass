@@ -5,6 +5,7 @@ import type { PassEnvironment, ShaderResult } from './effect-pass';
 import { EffectPass } from './effect-pass';
 import fitFragmentSource from './fit.frag?raw';
 import type { FrameInputs } from './frame-inputs';
+import { frameDelta } from './frame-inputs';
 import type { PictureRef, PlannedStep } from './frame-plan';
 import { BLACK, FIRST_STEP, MEDIA_A, MEDIA_B, MEDIA_DEPTH, planFrame } from './frame-plan';
 import fullscreenVertexSource from './fullscreen.vert?raw';
@@ -201,6 +202,8 @@ export class Renderer {
   private passTiming = false;
   /** Which row of the plan's `samples` was measured last. They take turns. */
   private timedLast = 0;
+  /** The time of the frame drawn last, or null before the first. */
+  private shownTime: number | null = null;
   private contextLost = false;
 
   /** Create a renderer for a canvas, or return null if WebGL2 is unavailable. */
@@ -451,6 +454,8 @@ export class Renderer {
     }
     const { steps, pictures, output, reads, samples, cursors } = this.frame;
     const { timer } = gpu;
+    const delta = frameDelta(frame.time, this.shownTime);
+    this.shownTime = frame.time;
 
     // The GPU timer measures one stretch of drawing at a time and answers a
     // few frames later. So each frame times one thing, and only once the last
@@ -510,6 +515,7 @@ export class Renderer {
         step.textures,
         step.output,
         frame,
+        delta,
       );
       if (step.blended) {
         this.drawBlend(target, pictures[step.base] ?? gpu.black, drawn, step);
