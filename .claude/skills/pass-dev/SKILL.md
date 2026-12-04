@@ -36,6 +36,7 @@ author tests by hand.
 14. More media inputs: sharp SVG, text, image sequences, animations, screen
     capture, and a fill or whole-picture fit
 15. A depth input and `uDepth`, with Fog, Focus Blur and Parallax
+16. A sound input measured into four bands, which can drive any slider
 
 Stage 8 was added on 2026-12-03 at the author's request. The decisions behind
 it:
@@ -117,7 +118,7 @@ look for it:
 | `graph/`    | The graph view: nodes, wires, layout; draws from the stack |
 | `controls/` | Parsing uniforms and building controls from them           |
 | `editor/`   | CodeMirror, error markers, the Compiled view               |
-| `media/`    | Media sources: stills, video, sequences, text, live        |
+| `media/`    | Media sources: stills, video, sequences, text, live, sound |
 | `export/`   | Turning a stack into code other projects can run           |
 | `presets/`  | Loading, saving and validating presets                     |
 | `perf/`     | Timing and cost estimates                                  |
@@ -216,6 +217,36 @@ of source, add a file in `media/` that returns one, and keep to these rules:
   the nearest Depth output before it, and puts those wires right again when a
   layer is added, moved, duplicated or removed. A wire someone placed by hand
   is never touched. Keep that true when changing how the list rewires.
+
+## Sound
+
+The sound input is not a media input: it has no picture, and the renderer
+never sees it. It is measured into four numbers, and those move controls.
+
+- **The measuring lives twice and must stay the same.**
+  `media/audio-bands.ts` measures for the preview and
+  `export/runtime-audio.js` for the exports. The band edges, the gains, the
+  attack and release times and the largest step are the same numbers in both.
+  Change one and change the other, then check that the two give identical
+  values for the same spectra and the same times.
+- **Time comes from the frame.** `AudioBands.update(seconds)` is called by the
+  render loop with the frame's time, and the follower's step is worked out
+  from the time that passed, so the result does not depend on the frame rate.
+  The analyser's own smoothing is switched off for that reason.
+- **A drive changes what is sent, not what is set.** `Renderer.driveUniform`
+  overwrites the number a pass sends for one float. The value in the stack is
+  the value the user set, and `setUniforms` puts it back when a drive is
+  removed. Only `float` controls can be driven.
+- **The list of driven controls is built outside the frame**, when the stack,
+  a value or a drive changes. The frame only walks it.
+- **The meter and the marks have their own loop.** They are DOM, so they are
+  drawn by a `requestAnimationFrame` loop in `main.ts` that runs only while a
+  sound is in use or still falling back. The render loop still never touches
+  the page.
+- **A sound owns what it opens.** `dispose()` stops the element or the
+  microphone tracks and takes its nodes out of the audio graph. PASS has one
+  `AudioContext`, made the first time a sound is chosen, which is always from
+  a click.
 
 ## Dependencies
 

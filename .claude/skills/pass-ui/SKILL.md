@@ -111,7 +111,9 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
   is hovered, focused or dragged, so a panel of ten sliders does not spend the
   accent ten times. A small thumb appears on hover or focus. The label sits
   left and the value sits right in mono. Dragging the row scrubs the value,
-  shift-drag is ten times finer, and double-click resets to the default.
+  shift-drag is ten times finer, and double-click resets to the default. A
+  slider that follows the sound shows a `--color-text` segment on its track
+  from the value set to the value now. The number stays the value set.
 - **Number fields and steppers.** Mono, right-aligned, no spinner arrows from
   the browser. Arrow keys step, shift steps by ten.
 - **Toggles.** A small switch, not a checkbox. Off is `--color-border`, on is
@@ -134,6 +136,12 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
   and no disclosure arrow. A text row is named by its first line. The depth
   input is the third row, lettered D. Its menu has the depth samples, "Choose
   files…" and "None", the two fits, and "White is near" or "White is far".
+- **Sound row.** The fourth input row. It has an icon where the others have a
+  letter, the sound's name, and a 24px meter before the chevron: a 2px track
+  in `--color-border` filled in `--color-text-muted` to the sound's level.
+  The meter is the only thing in the chrome that moves on its own, and it is
+  allowed to because it is a reading, not decoration. Sensitivity, Smoothing
+  and Mute sit under the row while a sound is in use.
 - **Text fields.** A multi-line field on `--color-bg` with a hairline border,
   4px radius and 13px Inter, two lines tall and not resizable. The border
   brightens to `--color-text-faint` on hover and takes the focus ring.
@@ -161,6 +169,13 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
 - **Scrubbers.** Where a slider will not fit, a mono number that is dragged
   sideways to change it, muted at rest. Shift-drag is ten times finer and
   double-click resets, the same as a slider.
+- **Drive rows.** The Audio group is the last group of the Controls tab,
+  and is there whenever the effect has a slider. A row is one driven control:
+  its label, the band as a menu button, the amount as a signed scrubber
+  ("+0.50") and a remove button. "Drive a control" with a plus at the right
+  adds one from a menu of the sliders not yet driven. Controls are driven
+  from this one group and carry no icon of their own, which keeps a panel of
+  sliders quiet.
 - **Collapsible groups.** A section label with a 12px chevron. Collapsing is
   instant or a 120ms height change, never a flourish.
 - **Menus and popovers.** `--color-panel`, a hairline border, 6px radius, and

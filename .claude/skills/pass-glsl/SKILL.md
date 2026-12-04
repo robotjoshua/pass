@@ -261,6 +261,11 @@ uniform with a missing or partial annotation still gets a working control
 (label from the name, range 0-1, default at the midpoint) so that a half-typed
 line in the live editor never breaks the panel.
 
+Any `float` control can be set to follow the sound input from the Controls
+tab. That needs nothing in the shader: PASS sends the uniform a different
+number each frame, kept inside `min` and `max`, so give a slider the range in
+which the effect still looks right at both ends.
+
 Each control maps 1:1 to one exported property, and the names are derived, not
 configured:
 

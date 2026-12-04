@@ -126,6 +126,44 @@ source again only when that number moves. Video and live sources upload every
 frame. An exported page or component carries one still frame of each input;
 call `setInput` with your own `<img>` or `<video>` to replace it.
 
+### Sound
+
+The fourth row of the Input section is a sound, and any slider can follow it.
+The sound is never a picture: it is measured, and the measurements move
+controls.
+
+| Source     | What it is                                                    |
+| ---------- | ------------------------------------------------------------- |
+| Beat       | A built-in drum loop, made in the browser from oscillators    |
+| File       | An audio file, or the sound of a video file, played on a loop |
+| Microphone | The microphone, live. It is measured and never played back    |
+
+- **Four measurements.** Every frame PASS reads the sound's spectrum and adds
+  it up into Level (all of it), Bass (20 to 250 Hz), Mid (250 Hz to 4 kHz)
+  and Treble (4 to 16 kHz), each a number from 0 to 1
+  ([audio-bands.ts](src/media/audio-bands.ts)). The small meter in the row
+  shows Level.
+- **Driving a control.** The Audio group at the foot of the Controls tab
+  lists the sliders that follow the sound. "Drive a control" adds one; its
+  row picks the band and the amount, from -1 to +1. The slider keeps the
+  value you set and moves from there: at an amount of +0.50 a band at its
+  loudest pushes it up by half its range, and a negative amount pulls it
+  down. A light mark on the slider's track shows where it is now.
+- **Sensitivity and Smoothing** sit under the row. Sensitivity scales every
+  measurement, for quiet or loud material. Smoothing sets how slowly a
+  measurement falls back after a peak, from a flicker to a slow swell; it
+  always rises fast, so a drum hit is caught on the beat. Mute silences the
+  speakers and leaves the measuring alone.
+- **Only the numbers reach the shader.** A driven slider sends its uniform a
+  different value each frame and nothing else changes: the shader is the one
+  in the Code tab, with no audio uniform added to it.
+
+The spectrum comes from a Web Audio `AnalyserNode`. It reports each slice in
+decibels, which are logarithms, so each is turned back into power, the powers
+of a band are summed, and the square root of the sum is the band's amplitude.
+The fall-back is an envelope follower whose step is worked out from the time
+since the last frame, so a control moves the same at 60 frames a second as at 144.
+
 ### The effect stack
 
 The stack is plain data ([src/stack/](src/stack/)): a set of layers, each
@@ -371,7 +409,8 @@ JSON file and Open stack (`Ctrl` `O`) reads one back; dropping the file on the
 preview works too. Opening a stack replaces the current one.
 
 A saved stack carries each layer's full shader source along with its bypass,
-opacity, blend mode, control values, wires and place in the graph view
+opacity, blend mode, control values, the controls that follow the sound,
+wires and place in the graph view
 ([stack-file.ts](src/presets/stack-file.ts)). It therefore keeps your edits,
 and still opens after the library changes. The file is validated when it is
 read: anything that is not a PASS stack is turned away, a malformed layer,
@@ -412,6 +451,19 @@ each export: `src-b` and `src-depth` on the element, `setInput('b', image)`
 and `setInput('depth', image)` on the page's player, and `inputB` and `depth`
 in the three.js `render()` call.
 
+A stack with controls that follow a sound is given one with `setAudio`, on the
+page's player, the element and the three.js class alike. It takes an `<audio>`
+or `<video>` element, a `MediaStream` such as a microphone, or an
+`AnalyserNode` of your own:
+
+```js
+const music = document.querySelector('audio');
+player.setAudio(music);
+```
+
+Until then the controls stay where they were set, so the export shows the
+stack at rest. The sound itself is not written into the file.
+
 - **One plan, drawn three ways.** The list of steps a frame runs is worked out
   by [frame-plan.ts](src/renderer/frame-plan.ts), a function with no GPU in
   it. The preview follows that list, and so does every export:
@@ -423,6 +475,12 @@ in the three.js `render()` call.
   and the three.js class are ordinary files in `src/export/`, linted and
   formatted like the rest. An exporter fills in the stack and nothing else, so
   what you read in the repository is what you get in the file.
+- **Sound is measured the same way.** The measuring lives twice, in
+  [audio-bands.ts](src/media/audio-bands.ts) for the preview and in
+  [runtime-audio.js](src/export/runtime-audio.js) for the exports, with the
+  same bands, gains and timing, and the Sensitivity and Smoothing of the
+  preview written in. Given the same sound, a control moves in the export as
+  it did in PASS.
 - **Nothing to add afterwards.** Control values, blend modes and the quality
   setting are written in. The page and the element carry the pictures the
   stack reads as PNGs inside the file (scaled down only above 2048 pixels), so
@@ -448,7 +506,8 @@ in the three.js `render()` call.
 
 The exports are checked against the preview pixel by pixel: the same stack is
 drawn at the same times by the renderer, by the exported player and by the
-three.js module, and the frames are compared.
+three.js module, and the frames are compared. Stacks with driven controls are
+checked the same way, with all three listening to the same spectrum.
 
 ## Live editing
 
@@ -516,6 +575,11 @@ given.
   looks up each uniform's location when the program or the set of uniforms
   changes ([uniforms.ts](src/renderer/uniforms.ts)); a frame only replays the
   stored numbers.
+- **A slider can follow a sound.** Any `float` control can be driven by one
+  of the four measurements of the sound input, from the Audio group under the
+  controls. The value you set stays the control's value; the frame sends that
+  value moved by the sound, held inside the control's range
+  ([drive.ts](src/controls/drive.ts)).
 
 Drag a slider to set it, hold `Shift` while dragging for fine adjustment, and
 double-click to reset. Arrow keys step a focused slider or stepper, and
@@ -531,9 +595,10 @@ rest of the app needs.
   two side panels and the preview. It owns the layout (panel widths, open
   panels and sections, the active tab) and saves it to `localStorage`, so the
   arrangement is remembered between visits. Stored data is validated on load.
-- **Left panel**: the media inputs A and B, then the effect stack, then the
-  library, which lists every effect by category. An input set to text or to
-  an image sequence shows its controls under its row. Click an effect to add it
+- **Left panel**: the media inputs A, B and D and the sound, then the effect
+  stack, then the library, which lists every effect by category. An input set
+  to text or to an image sequence shows its controls under its row, and so
+  does the sound ([audio-row.ts](src/ui/audio-row.ts)). Click an effect to add it
   after the selected layer. Drag the line above the library to give it more or
   less of the panel; the stack and the library scroll separately.
 - **Right panel**: Controls, Code and Info for the selected layer. The Info tab
@@ -594,7 +659,7 @@ src/
   graph/           node graph view: nodes, sockets, wires, layout
   editor/          CodeMirror setup, GLSL error markers, compiled view
   controls/        uniform parser + auto-generated UI controls
-  media/           image, vector, video, sequence, text, webcam and screen inputs
+  media/           image, vector, video, sequence, text, webcam, screen and sound inputs
   export/          Three.js, plain WebGL, web component and GLSL exporters, PNG and WebM capture
   presets/         preset loading, saving, JSON import/export
   perf/            frame timing and per-pass cost estimates

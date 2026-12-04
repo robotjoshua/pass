@@ -50,6 +50,17 @@ All notable changes to PASS are recorded here. The format follows
 - The page, web component and three.js exports carry the depth map:
   `setInput('depth', image)`, a `src-depth` attribute, and `depth` in the
   three.js `render()` call.
+- A sound input, the fourth row of the Input section: a built-in Beat, an
+  audio or video file, or the microphone. Each frame it is measured into
+  Level, Bass, Mid and Treble, with Sensitivity and Smoothing controls and a
+  small level meter in the row.
+- Sound can drive any slider. The Audio group at the foot of the Controls tab
+  picks the band a slider follows and how far it moves, and a mark on the
+  slider's track shows the live value. Drives are saved with the stack.
+- `setAudio(source)` on the page's player, the `<pass-effect>` element and the
+  three.js class, which takes an `<audio>` or `<video>` element, a
+  `MediaStream` or an `AnalyserNode`. An export measures sound exactly as the
+  preview does, so a driven control moves the same way outside PASS.
 
 ### Changed
 

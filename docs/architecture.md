@@ -33,7 +33,7 @@ src/ui   src/graph   src/controls   src/editor     the interface
 
 `src/shaders/` and `src/presets/` supply what goes into the stack (effects,
 presets and saved files), and `src/media/` supplies the pictures the renderer
-reads.
+reads and the sound that controls can follow.
 
 | Folder          | Owns                                                                | Start reading at                                       |
 | --------------- | ------------------------------------------------------------------- | ------------------------------------------------------ |
@@ -43,7 +43,7 @@ reads.
 | `src/shaders/`  | The effect library and the shared GLSL the effects include          | [effects.ts](../src/shaders/effects.ts)                |
 | `src/controls/` | Reading `@ui` annotations and building controls from them           | [uniform-parser.ts](../src/controls/uniform-parser.ts) |
 | `src/editor/`   | The CodeMirror editor, error markers and the Compiled view          | [source-editor.ts](../src/editor/source-editor.ts)     |
-| `src/media/`    | Every kind of media input, file drops and the pointer               | [media-input.ts](../src/media/media-input.ts)          |
+| `src/media/`    | Every kind of media input, the sound input, file drops, the pointer | [media-input.ts](../src/media/media-input.ts)          |
 | `src/export/`   | Turning a stack into a web page, a web component, three.js or GLSL  | [export-model.ts](../src/export/export-model.ts)       |
 | `src/presets/`  | Effect presets, and saving, opening and validating stack files      | [stack-file.ts](../src/presets/stack-file.ts)          |
 | `src/perf/`     | Frame timing and the quality and render scale settings              | [frame-timer.ts](../src/perf/frame-timer.ts)           |
@@ -166,6 +166,18 @@ value and calls `Renderer.render`
    and the texture pool see a pyramid effect as one step like any other.
 3. **Present.** The picture the output is wired to is copied to the canvas.
 
+Before the frame is drawn, the sound is measured.
+[audio-bands.ts](../src/media/audio-bands.ts) reads the spectrum from a Web
+Audio analyser, sums it into four bands and lets each value rise fast and fall
+back slowly, by the time since the last frame. For every slider that follows a
+band, [main.ts](../src/main.ts) works out the value for this frame
+([drive.ts](../src/controls/drive.ts)) and hands it to the renderer with
+`driveUniform`, which changes the number the pass sends and leaves the value
+the user set where it is. The list of driven sliders is rebuilt when the stack
+changes, never in the frame. The meter in the sound's row and the marks on the
+driven sliders are drawn by a separate `requestAnimationFrame` loop that runs
+only while there is a sound, so the render loop still never touches the page.
+
 Nothing in the frame allocates memory, looks up a uniform location or touches
 the page. Each step sets all the state it needs and relies on nothing the step
 before it left behind.
@@ -189,14 +201,19 @@ mode each frame times one step in turn.
 An export is the plan, written down.
 [export-model.ts](../src/export/export-model.ts) calls the same `planFrame`
 the preview uses and stores the result as plain data: each step, each shader
-as the text the Compiled view shows, and each control with its value.
+as the text the Compiled view shows, and each control with its value. It also
+lists the controls that follow the sound, each with its band, its amount and
+the range it is held inside, and the preview's Sensitivity and Smoothing.
 
 The code that draws that data outside PASS is kept as ordinary files:
 [runtime-player.js](../src/export/runtime-player.js) for plain WebGL2, with
 [runtime-page.js](../src/export/runtime-page.js) and
 [runtime-component.js](../src/export/runtime-component.js) around it, and
-[runtime-three.js](../src/export/runtime-three.js) for a three.js renderer. An
-exporter reads one of them as text and fills in the data. The export code is
+[runtime-three.js](../src/export/runtime-three.js) for a three.js renderer.
+[runtime-audio.js](../src/export/runtime-audio.js) is inlined into all of
+them: it measures a sound the way `audio-bands.ts` does, number for number,
+and wires up whatever `setAudio` is given. An exporter reads these files as
+text and fills in the data. The export code is
 loaded the first time the Export dialog is opened, so it costs nothing at
 start-up.
 
@@ -216,7 +233,9 @@ comparing the pixels.
 
 Everything read back from storage or from a file is checked before it is
 used. Settings that belong to the machine, such as quality, are never written
-into a stack file.
+into a stack file. Which sliders follow the sound is part of the stack and is
+saved with it. The sound itself, and its Sensitivity and Smoothing, belong to
+the session and are not saved; an export writes the two settings in.
 
 ## The screenshots
 
