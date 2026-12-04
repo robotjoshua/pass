@@ -12,7 +12,10 @@ export const SAMPLES: readonly Sample[] = [
 ];
 
 /** 3D models that ship with PASS. */
-export const MODEL_SAMPLES: readonly Sample[] = [{ label: 'Knot', url: '/samples/knot.glb' }];
+export const MODEL_SAMPLES: readonly Sample[] = [
+  { label: 'Knot', url: '/samples/knot.glb' },
+  { label: 'Gyro', url: '/samples/gyro.glb' },
+];
 
 /** Depth maps that ship with PASS. Each matches the sample it is named after. */
 export const DEPTH_SAMPLES: readonly Sample[] = [
