@@ -10,6 +10,11 @@
  * layer is held at 0. The timing and the easing are the same as in PASS,
  * number for number, so the export plays as the preview did.
  *
+ * Each of `timeline.tracks` moves one control by its keys: a value at a
+ * time, eased toward the next key along that key's curve, and held inside
+ * the control's range. `valueOf` gives a track's value at the clock's
+ * position, the same as PASS gives it.
+ *
  * The clock moves only while playing, by the time `update` is given, so it
  * pauses, loops and seeks without touching the time effects animate by.
  */
@@ -132,6 +137,26 @@ function createPassTimeline(timeline) {
     },
     pause() {
       playing = false;
+    },
+    /**
+     * A control's value at the clock's position: the first key's before it,
+     * the last key's after it, and between two keys the way from one to the
+     * other, eased by the earlier key's curve, held inside the control's range.
+     */
+    valueOf(track) {
+      const held = (value) => Math.min(track.max, Math.max(track.min, value));
+      let previous = null;
+      for (const key of track.keys) {
+        if (position < key.time) {
+          if (!previous) {
+            return held(key.value);
+          }
+          const share = (position - previous.time) / (key.time - previous.time);
+          return held(previous.value + (key.value - previous.value) * ease(previous.curve, share));
+        }
+        previous = key;
+      }
+      return held(previous ? previous.value : 0);
     },
     /** Go to a moment of the timeline, in seconds from its start. */
     seek(seconds) {

@@ -382,6 +382,27 @@
   color: var(--color-text-muted);
 }
 
+.drive-add:disabled {
+  color: var(--color-text-faint);
+  cursor: default;
+}
+
+/* A line of advice under the Keys group's rows, on the labels' edge. */
+.key-hint {
+  color: var(--color-text-faint);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+/* Keys: how many keys an animated slider has, beside its name. */
+.key-count {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 /* Integer stepper */
 
 .stepper {

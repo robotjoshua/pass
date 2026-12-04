@@ -22,6 +22,18 @@ const FINE_FACTOR = 0.1;
 /** With shift held, an arrow key moves this many steps. */
 const COARSE_STEPS = 10;
 
+/** How each slider shows a value set from outside, kept out of sight on the element. */
+const showers = new WeakMap<HTMLElement, (value: number) => void>();
+
+/**
+ * Show a new value on a slider without reporting it, for a value something
+ * else moves, such as a key on the timeline. A slider being dragged keeps
+ * the value under the pointer.
+ */
+export function showSliderValue(slider: HTMLElement, value: number): void {
+  showers.get(slider)?.(value);
+}
+
 /**
  * A slider with its label on the left and its value on the right. Drag
  * anywhere on it to set the value, hold shift for fine adjustment, and
@@ -163,6 +175,13 @@ export function createSlider(options: SliderOptions): HTMLElement {
     event.preventDefault();
   });
 
+  showers.set(element, (next) => {
+    if (!element.classList.contains('is-dragging')) {
+      value = snap(next);
+      raw = value;
+      render();
+    }
+  });
   render();
   return element;
 }

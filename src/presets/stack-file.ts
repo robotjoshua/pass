@@ -6,8 +6,16 @@ import { SAMPLES } from '../media/samples';
 import type { BlendMode, FixedNode, Layer, Point, Source, StackDocument } from '../stack/layer';
 import { BLEND_MODES, MAIN_INPUT } from '../stack/layer';
 import { DEPTH_INPUT, SECOND_INPUT, parseSockets } from '../stack/sockets';
-import type { Curve, Shot, ShotSource, Timeline, Transition } from '../stack/timeline';
-import { CURVE_LIMITS, DURATION, EASINGS, EMPTY_TIMELINE, HOLD } from '../stack/timeline';
+import type { Curve, Key, Shot, ShotSource, Timeline, Track, Transition } from '../stack/timeline';
+import {
+  CURVE_LIMITS,
+  DURATION,
+  EASINGS,
+  EMPTY_TIMELINE,
+  HOLD,
+  KEY_EASING,
+  KEY_TIME,
+} from '../stack/timeline';
 import type { JsonValue } from './json-values';
 import { bindingsFromJson, isRecord, jsonFromBinding } from './json-values';
 
@@ -242,6 +250,16 @@ function writeTimeline(timeline: Timeline): unknown {
       easing: transition.easing,
       curve: transition.curve,
     })),
+    tracks: timeline.tracks.map((track) => ({
+      layer: track.layerId,
+      uniform: track.uniform,
+      keys: track.keys.map((key) => ({
+        time: key.time,
+        value: key.value,
+        easing: key.easing,
+        curve: key.curve,
+      })),
+    })),
   };
 }
 
@@ -318,6 +336,50 @@ function readTimeline(value: unknown): Timeline {
     // Ids name loaded media for this visit only, so they are made afresh.
     shots: shots.map((shot, index) => ({ ...shot, id: `saved-shot-${index}` })),
     transitions,
+    tracks: readTracks(value.tracks, custom),
     loop: typeof value.loop === 'boolean' ? value.loop : true,
   };
+}
+
+/**
+ * Read the tracks of keys. A key without a finite time and value is
+ * dropped, keys are put in order of time with the later of two at the same
+ * time kept, and a track left with no keys, or a second track for the same
+ * slider, is dropped. Whether the slider exists is for the shader to say,
+ * when the stack is shown.
+ */
+function readTracks(value: unknown, custom: Curve): Track[] {
+  const saved: readonly unknown[] = Array.isArray(value) ? value : [];
+  const tracks: Track[] = [];
+  for (const entry of saved) {
+    if (!isRecord(entry) || typeof entry.layer !== 'string' || typeof entry.uniform !== 'string') {
+      continue;
+    }
+    const { layer, uniform } = entry;
+    if (tracks.some((track) => track.layerId === layer && track.uniform === uniform)) {
+      continue;
+    }
+    const savedKeys: readonly unknown[] = Array.isArray(entry.keys) ? entry.keys : [];
+    const byTime = new Map<number, Key>();
+    for (const key of savedKeys) {
+      if (!isRecord(key) || typeof key.value !== 'number' || !Number.isFinite(key.value)) {
+        continue;
+      }
+      const time = readNumber(key.time, KEY_TIME.min, KEY_TIME.max, Number.NaN);
+      if (Number.isNaN(time)) {
+        continue;
+      }
+      byTime.set(time, {
+        time,
+        value: key.value,
+        easing: EASINGS.find((easing) => easing.id === key.easing)?.id ?? KEY_EASING.easing,
+        curve: readCurve(key.curve, custom),
+      });
+    }
+    const keys = [...byTime.values()].sort((a, b) => a.time - b.time);
+    if (keys.length > 0) {
+      tracks.push({ layerId: layer, uniform, keys });
+    }
+  }
+  return tracks;
 }

@@ -53,7 +53,7 @@ export class TimelinePlayer {
     private readonly onError: (message: string) => void,
   ) {}
 
-  /** Whether the timeline has two shots or more and so drives inputs A and B. */
+  /** Whether the timeline has a shot, and so drives inputs A and B and its keys. */
   get active(): boolean {
     return isPlayable(this.timeline);
   }

@@ -511,11 +511,15 @@ function createPassPlayer(canvas, stack) {
       const delta =
         shownSeconds === null ? 1 / 60 : Math.min(Math.max(seconds - shownSeconds, 0), 0.1);
       shownSeconds = seconds;
-      // A timeline moves its clock and puts the shots on show into A and B.
+      // A timeline moves its clock, puts the shots on show into A and B,
+      // and sets each control it has keys for, which a drive then moves.
       if (timeline) {
         timeline.update(seconds);
         show('a', shots[timeline.moment.a] ?? null);
         show('b', shots[timeline.moment.b] ?? null);
+        for (const track of stack.timeline.tracks) {
+          values.set(track.key, timeline.valueOf(track));
+        }
       }
 
       // Part 1: the media. With nothing in it, input A is black, input B

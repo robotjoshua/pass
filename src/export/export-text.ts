@@ -131,7 +131,8 @@ function printTransition(model: ExportModel, transition: ExportTransition): stri
 
 /**
  * What an opening comment says about the timeline: the shots and the
- * transitions in the order they play, and how to steer it. `subject` is
+ * transitions in the order they play, the controls its keys move, and how
+ * to steer it. `subject` is
  * what the calls are made on, such as `player`. A stack with no timeline
  * gets no lines.
  */
@@ -142,7 +143,9 @@ export function describeTimeline(model: ExportModel, subject: string): string[] 
   }
   const lines = [
     '',
-    `Timeline: ${timeline.holds.length} shots play through inputs A and B in turn,`,
+    timeline.holds.length === 1
+      ? 'Timeline: 1 shot plays in input A,'
+      : `Timeline: ${timeline.holds.length} shots play through inputs A and B in turn,`,
     `${timeline.loop ? 'looping' : 'once'}, from the start:`,
   ];
   timeline.holds.forEach((hold, index) => {
@@ -152,6 +155,16 @@ export function describeTimeline(model: ExportModel, subject: string): string[] 
       lines.push(`    ${printTransition(model, transition)}`);
     }
   });
+  if (timeline.tracks.length > 0) {
+    lines.push('Keys move these controls as it plays, each eased to the next,');
+    lines.push('and set() leaves them to the keys:');
+    for (const track of timeline.tracks) {
+      const keys = track.keys.map(
+        (key) => `${printNumber(key.value)} at ${printSeconds(key.time)}`,
+      );
+      lines.push(`  ${track.key}: ${keys.join(', ')}`);
+    }
+  }
   lines.push(`${subject}.play(), ${subject}.pause() and ${subject}.seek(seconds) steer it.`);
   return lines;
 }

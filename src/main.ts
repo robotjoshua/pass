@@ -53,16 +53,23 @@ import { parseShaderHeader } from './shaders/shader-header';
 import type { Layer } from './stack/layer';
 import { DEPTH_INPUT, SECOND_INPUT, parseSockets } from './stack/sockets';
 import { createStack } from './stack/stack';
-import type { Shot, ShotSource, Timeline } from './stack/timeline';
+import type { Key, Shot, ShotSource, Timeline } from './stack/timeline';
 import {
   DURATION,
   EASINGS,
   HOLD,
+  KEY_TIME,
   addShot,
+  changeKey,
   changeShot,
   changeTransition,
   moveShot,
+  removeKey,
   removeShot,
+  removeTrack,
+  sampleKeys,
+  setKey,
+  trackOf,
   transitionLength,
 } from './stack/timeline';
 import { createShell } from './ui/app-shell';
@@ -86,7 +93,7 @@ import { createShortcutSheet } from './ui/shortcut-sheet';
 import type { Shortcut } from './ui/shortcuts';
 import { formatModifier, installShortcuts } from './ui/shortcuts';
 import { createStackPanel } from './ui/stack-panel';
-import type { ShotChoice } from './ui/timeline-strip';
+import type { KeyView, ShotChoice } from './ui/timeline-strip';
 import { createTimelineStrip } from './ui/timeline-strip';
 import { installTooltips } from './ui/tooltip';
 
@@ -112,18 +119,30 @@ const REMEMBER_DELAY_MS = 500;
  */
 const READOUT_INTERVAL_MS = 250;
 
-/** A slider that follows the sound, with what is needed to move it each frame. */
+/**
+ * A slider that something moves each frame, the sound, the timeline's keys
+ * or both, with what is needed to move it.
+ */
 interface DrivenControl {
   /** The renderer that draws the layer: the stack's, or the scratch's. */
   readonly renderer: Renderer;
   readonly layerId: string;
   /** The uniform the slider sets. */
   readonly name: string;
-  /** The value the user set, which the sound moves the slider away from. */
+  /** The value the user set, which the slider keeps when no key moves it. */
   readonly base: number;
   readonly min: number;
   readonly max: number;
-  readonly drive: Drive;
+  /** How it follows the sound, around its value of the moment, or null. */
+  readonly drive: Drive | null;
+  /** Its keys on the timeline, which set its value while the timeline plays, or null. */
+  readonly keys: readonly Key[] | null;
+}
+
+/** A moment of the timeline rounded to the step keys sit on. */
+function keyMoment(seconds: number): number {
+  const stepped = Math.round(seconds / KEY_TIME.step) * KEY_TIME.step;
+  return Number(Math.min(KEY_TIME.max, Math.max(KEY_TIME.min, stepped)).toFixed(2));
 }
 
 /** A model's shape key that follows the sound, with what is needed to move it each frame. */
@@ -479,6 +498,18 @@ function start(): void {
       if (!layer) {
         return;
       }
+      // An animated slider sets its key at the playhead, while the timeline
+      // plays, and the value in the stack stays as it was.
+      if (
+        binding.type === 'float' &&
+        timelineActive &&
+        trackOf(stack.timeline, layer.id, spec.name)
+      ) {
+        editTimeline((timeline) =>
+          setKey(timeline, layer.id, spec.name, keyMoment(timelinePlayer.time), binding.value),
+        );
+        return;
+      }
       // Only values moved away from their defaults are stored. Everything
       // else follows the `default=` written in the shader.
       stack.setValue(layer.id, spec.name, isDefault(spec, binding) ? null : binding);
@@ -514,6 +545,23 @@ function start(): void {
       }
       if (drive && sound.input === null) {
         previewBar.setStatus('Drives need a sound. Choose one under Input.');
+      }
+    },
+    onSetKey: (name) => {
+      const layer = stack.selected;
+      if (layer && !scratchShown()) {
+        const value = sliderValueNow(layer, name);
+        if (value !== null) {
+          editTimeline((timeline) =>
+            setKey(timeline, layer.id, name, keyMoment(timelinePlayer.time), value),
+          );
+        }
+      }
+    },
+    onStopAnimating: (name) => {
+      const layer = stack.selected;
+      if (layer) {
+        editTimeline((timeline) => removeTrack(timeline, layer.id, name));
       }
     },
   });
@@ -728,30 +776,36 @@ function start(): void {
   };
 
   /**
-   * List the sliders that follow the sound, with the value each one moves
-   * around. A drive on a uniform the shader no longer has, or that is no
-   * longer a slider, is passed over.
+   * List the sliders that follow the sound or the timeline's keys, with the
+   * value each one keeps otherwise. A drive or a track on a uniform the
+   * shader no longer has, or that is no longer a slider, is passed over. The
+   * scratch is not on the timeline, so only its drives count.
    */
   const collectDriven = (): void => {
     const drivenOf = (
       target: Renderer,
       layer: Layer,
       specs: readonly UniformSpec[],
+      onTimeline: boolean,
     ): DrivenControl[] => {
       const bindings = resolveBindings(specs, layer.values);
-      return [...layer.drives].flatMap(([name, drive]): DrivenControl[] => {
-        const spec = specs.find((each) => each.name === name);
-        const binding = bindings.find((each) => each.name === name);
-        return spec?.type === 'float' && binding?.type === 'float'
+      return specs.flatMap((spec): DrivenControl[] => {
+        const drive = layer.drives.get(spec.name) ?? null;
+        const keys = onTimeline
+          ? (trackOf(stack.timeline, layer.id, spec.name)?.keys ?? null)
+          : null;
+        const binding = bindings.find((each) => each.name === spec.name);
+        return spec.type === 'float' && binding?.type === 'float' && (drive || keys)
           ? [
               {
                 renderer: target,
                 layerId: layer.id,
-                name,
+                name: spec.name,
                 base: binding.value,
                 min: spec.min,
                 max: spec.max,
                 drive,
+                keys,
               },
             ]
           : [];
@@ -759,11 +813,32 @@ function start(): void {
     };
     driven = [
       ...stack.layers.flatMap((layer) =>
-        drivenOf(renderer, layer, compiles.get(layer.id)?.specs ?? []),
+        drivenOf(renderer, layer, compiles.get(layer.id)?.specs ?? [], true),
       ),
-      ...(scratch ? drivenOf(scratch.renderer, scratch.layer, scratchCompile?.specs ?? []) : []),
+      ...(scratch
+        ? drivenOf(scratch.renderer, scratch.layer, scratchCompile?.specs ?? [], false)
+        : []),
     ];
     showSound();
+  };
+
+  /**
+   * A slider's value at this moment: its keys' at the playhead while the
+   * timeline plays, otherwise the value set in the stack. Null for a uniform
+   * that is not a slider.
+   */
+  const sliderValueNow = (layer: Layer, name: string): number | null => {
+    const specs = compiles.get(layer.id)?.specs ?? [];
+    const spec = specs.find((each) => each.name === name);
+    if (spec?.type !== 'float') {
+      return null;
+    }
+    const keys = trackOf(stack.timeline, layer.id, name)?.keys;
+    if (keys && timelineActive) {
+      return Math.min(spec.max, Math.max(spec.min, sampleKeys(keys, timelinePlayer.time)));
+    }
+    const binding = resolveBindings(specs, layer.values).find((each) => each.name === name);
+    return binding?.type === 'float' ? binding.value : spec.defaultValue;
   };
 
   /** Draw the graph view from the stack. The sockets come from each layer's shader. */
@@ -825,13 +900,30 @@ function start(): void {
     }
     codePanel.setCompiled(compile.compiled, compile.addedLines);
     codePanel.setErrors(compile.errors);
+    // An animated slider shows its value at the playhead.
+    const bindings = resolveBindings(compile.specs, layer.values).map((binding) => {
+      const keyed = !working && trackOf(stack.timeline, layer.id, binding.name);
+      const now = keyed ? sliderValueNow(layer, binding.name) : null;
+      return now === null || binding.type !== 'float' ? binding : { ...binding, value: now };
+    });
     controlsPanel.render(
       layer.id,
       compile.specs,
-      resolveBindings(compile.specs, layer.values),
+      bindings,
       working ? [] : (findEffect(layer.effectId)?.presets ?? []),
       layer.drives,
+      working
+        ? null
+        : {
+            counts: new Map(
+              stack.timeline.tracks
+                .filter((track) => track.layerId === layer.id)
+                .map((track) => [track.uniform, track.keys.length]),
+            ),
+            playable: timelineActive,
+          },
     );
+    followKeys();
     renderInfoPanel(shell.tabs.panel('info'), compile.header);
   };
 
@@ -892,6 +984,15 @@ function start(): void {
         break;
       case 'timeline':
         applyTimeline();
+        // A slider whose keys were all taken away returns to its value.
+        for (const layer of stack.layers) {
+          const specs = compiles.get(layer.id)?.specs;
+          if (specs) {
+            renderer.setUniforms(layer.id, resolveBindings(specs, layer.values));
+          }
+        }
+        collectDriven();
+        showSelected();
         break;
       case 'selection':
         showStack();
@@ -1092,7 +1193,58 @@ function start(): void {
       }),
       loop: timeline.loop,
       layers,
+      keys: selectedKeys(),
     });
+  };
+
+  /** The keys on the selected layer's sliders, for the strip to mark. */
+  const selectedKeys = (): KeyView[] => {
+    const layer = stack.selected;
+    const specs = layer ? (compiles.get(layer.id)?.specs ?? []) : [];
+    return stack.timeline.tracks.flatMap((track) => {
+      const spec = specs.find((each) => each.name === track.uniform);
+      return track.layerId === layer?.id && spec?.type === 'float'
+        ? track.keys.map((key) => ({
+            ...key,
+            uniform: track.uniform,
+            label: spec.label,
+            min: spec.min,
+            max: spec.max,
+            step: spec.step,
+          }))
+        : [];
+    });
+  };
+
+  // An animated slider of the selected layer shows its value at the
+  // playhead, in frames of its own, apart from the render loop, while the
+  // timeline plays and the layer has keys.
+  let keysFrame = 0;
+  const keyValues = new Map<string, number>();
+  const followKeys = (): void => {
+    if (keysFrame !== 0) {
+      return;
+    }
+    const step = (): void => {
+      const layer = scratchShown() ? null : stack.selected;
+      const tracks = layer
+        ? stack.timeline.tracks.filter((track) => track.layerId === layer.id)
+        : [];
+      if (!layer || !timelineActive || tracks.length === 0) {
+        keysFrame = 0;
+        return;
+      }
+      keyValues.clear();
+      for (const track of tracks) {
+        const value = sliderValueNow(layer, track.uniform);
+        if (value !== null) {
+          keyValues.set(track.uniform, value);
+        }
+      }
+      controlsPanel.showKeyValues(keyValues);
+      keysFrame = requestAnimationFrame(step);
+    };
+    keysFrame = requestAnimationFrame(step);
   };
 
   /**
@@ -1202,6 +1354,26 @@ function start(): void {
     },
     onTransition: (index, change) => {
       editTimeline((timeline) => changeTransition(timeline, index, change));
+    },
+    onKey: (uniform, time, change) => {
+      const layer = stack.selected;
+      const index = layer
+        ? (trackOf(stack.timeline, layer.id, uniform)?.keys.findIndex((key) => key.time === time) ??
+          -1)
+        : -1;
+      if (layer && index >= 0) {
+        editTimeline((timeline) => changeKey(timeline, layer.id, uniform, index, change));
+      }
+    },
+    onRemoveKey: (uniform, time) => {
+      const layer = stack.selected;
+      const index = layer
+        ? (trackOf(stack.timeline, layer.id, uniform)?.keys.findIndex((key) => key.time === time) ??
+          -1)
+        : -1;
+      if (layer && index >= 0) {
+        editTimeline((timeline) => removeKey(timeline, layer.id, uniform, index));
+      }
     },
   });
   timelineStrip.setShown(shell.timelineOpen());
@@ -1611,11 +1783,22 @@ function start(): void {
       }
       frame.progress = moment.progress;
     }
+    // A slider with keys takes its value from them while the timeline
+    // plays, held inside its range, and the sound moves it around that.
     for (const control of driven) {
+      const base =
+        control.keys && timelineActive
+          ? Math.min(
+              control.max,
+              Math.max(control.min, sampleKeys(control.keys, timelinePlayer.time)),
+            )
+          : control.base;
       control.renderer.driveUniform(
         control.layerId,
         control.name,
-        drivenValue(control.base, control.min, control.max, control.drive, bands.values),
+        control.drive
+          ? drivenValue(base, control.min, control.max, control.drive, bands.values)
+          : base,
       );
     }
     shown().render(frame);

@@ -93,12 +93,34 @@ export interface ExportTransition {
   readonly curve: Curve;
 }
 
+/** A slider's value at one moment of an exported timeline. */
+export interface ExportKey {
+  /** Seconds from the start of the timeline. */
+  readonly time: number;
+  readonly value: number;
+  /** The easing toward the next key, as CSS `cubic-bezier` writes it. */
+  readonly curve: Curve;
+}
+
+/** The keys of one control of an exported stack. */
+export interface ExportTrack {
+  /** The key of the control they move. */
+  readonly key: string;
+  /** The control's range, which the value is held inside. */
+  readonly min: number;
+  readonly max: number;
+  /** In order of time, at least one. */
+  readonly keys: readonly ExportKey[];
+}
+
 /** A timeline as the export runtimes play it. */
 export interface ExportTimeline {
   /** How long each shot holds the screen alone, in seconds, in order. */
   readonly holds: readonly number[];
   /** One fewer than the shots: transition N leads from shot N to shot N + 1. */
   readonly transitions: readonly ExportTransition[];
+  /** The controls the timeline moves. */
+  readonly tracks: readonly ExportTrack[];
   readonly loop: boolean;
 }
 
@@ -219,6 +241,19 @@ export function buildExportModel(stack: StackDocument, settings: ExportSettings)
     })),
   );
 
+  /** A slider of a drawn layer, with the key it is set by, or null if it is not one. */
+  const sliderOf = (
+    layerId: string,
+    uniform: string,
+  ): { readonly key: string; readonly min: number; readonly max: number } | null => {
+    const index = used.findIndex((layer) => layer.id === layerId);
+    const at = (specs[index] ?? []).findIndex((spec) => spec.name === uniform);
+    const spec = specs[index]?.[at];
+    return spec?.type === 'float'
+      ? { key: keys[index]?.[at] ?? spec.name, min: spec.min, max: spec.max }
+      : null;
+  };
+
   // A drive on a uniform the shader no longer has, or that is no longer a
   // slider, is left out, as the preview leaves it out.
   const drives = used.flatMap((layer, index) =>
@@ -272,17 +307,24 @@ export function buildExportModel(stack: StackDocument, settings: ExportSettings)
     progress: settings.progress,
     audio: { sensitivity: settings.audio.sensitivity, smoothing: settings.audio.smoothing },
     drives,
-    timeline: exportTimeline(stack, used),
+    timeline: exportTimeline(stack, used, sliderOf),
   };
 }
 
 /**
- * Write the stack's timeline for export, or null if it has too few shots to
+ * Write the stack's timeline for export, or null if it has no shot to
  * play. A transition takes as long as it does in the preview, whose layer is
  * in the stack, even when the layer does not reach the output and so has
  * no place in the exported list.
  */
-function exportTimeline(stack: StackDocument, used: readonly Layer[]): ExportTimeline | null {
+function exportTimeline(
+  stack: StackDocument,
+  used: readonly Layer[],
+  sliderOf: (
+    layerId: string,
+    uniform: string,
+  ) => { readonly key: string; readonly min: number; readonly max: number } | null,
+): ExportTimeline | null {
   const { timeline } = stack;
   if (!isPlayable(timeline)) {
     return null;
@@ -295,6 +337,23 @@ function exportTimeline(stack: StackDocument, used: readonly Layer[]): ExportTim
       length: transitionLength(transition, has),
       curve: curveOf(transition),
     })),
+    // Keys on a layer the frame does not draw, or on what is no longer a
+    // slider, move nothing, and are left out.
+    tracks: timeline.tracks.flatMap((track): ExportTrack[] => {
+      const slider = sliderOf(track.layerId, track.uniform);
+      return slider
+        ? [
+            {
+              ...slider,
+              keys: track.keys.map((key) => ({
+                time: key.time,
+                value: key.value,
+                curve: curveOf(key),
+              })),
+            },
+          ]
+        : [];
+    }),
     loop: timeline.loop,
   };
 }
