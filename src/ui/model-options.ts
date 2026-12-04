@@ -1,3 +1,4 @@
+import { createChoice } from '../controls/choice';
 import { createColorSwatch } from '../controls/color-swatch';
 import { createSlider } from '../controls/slider';
 import type { ModelInput, ModelSettings } from '../media/media-input';
@@ -9,14 +10,43 @@ const TILT_LIMIT = 85;
 
 /**
  * The controls for a 3D model input: where the camera stands, its lens, and
- * the light. They write straight to the input, which works out the new view
- * before the next frame.
+ * the light, then which of the model's animations plays, if it has any.
+ * They write straight to the input, which works out the new view before the
+ * next frame.
  */
 export function createModelOptions(input: ModelInput): HTMLElement {
   const set = (change: Partial<ModelSettings>): void => {
     input.setSettings({ ...input.settings, ...change });
   };
   const { settings } = input;
+  const clips = input.model.animations;
+  // "None" comes first in the menu, so a clip's place in it is one more than
+  // its place in the model's list.
+  const playing = settings.animation < clips.length ? settings.animation : -1;
+  const animation =
+    clips.length === 0
+      ? []
+      : [
+          createChoice({
+            label: 'Animation',
+            options: ['None', ...clips.map((clip) => clip.name)],
+            value: playing + 1,
+            onInput: (choice) => {
+              set({ animation: choice - 1 });
+            },
+          }),
+          createSlider({
+            label: 'Speed',
+            min: 0,
+            max: 2,
+            step: 0.01,
+            value: settings.speed,
+            defaultValue: DEFAULT_MODEL.speed,
+            onInput: (speed) => {
+              set({ speed });
+            },
+          }),
+        ];
 
   return el('div', { class: 'input-options' }, [
     createSlider({
@@ -93,5 +123,6 @@ export function createModelOptions(input: ModelInput): HTMLElement {
         set({ background });
       },
     }),
+    ...animation,
   ]);
 }
