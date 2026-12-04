@@ -17,15 +17,32 @@ All notable changes to PASS are recorded here. The format follows
   display values and amounts of light, and the OKLab colour space.
 - `pyramid.glsl`, the shrink and enlarge filters pyramid effects share.
 - `dither()` in `noise.glsl`, which hides banding in smooth gradients.
+- Three transitions, which makes 27 effects. Warp is a sweep whose edge zooms
+  both pictures, Morph bends each picture toward the other as they cross-fade,
+  and Pixelate breaks both into squares and swaps them at the coarsest point.
+  They are rewritten from gl-transitions (MIT).
+- Colour Grade has Lift, Gamma and Vibrance controls.
+- CRT has a Pattern menu with an aperture grille, a slot mask and a shadow
+  mask, and a Corners control.
+- `THIRD-PARTY-NOTICES.md`, which credits the sources some shaders build on.
 
 ### Changed
 
 - Bloom is rebuilt on a six-level pyramid and works on amounts of light. Its
   glow is now both tight and wide at once, where the old one stopped at a
   fixed radius. The Radius control is replaced by Spread, and the glow is
-  laid over the picture so that it cannot clip to flat white. A saved stack
-  keeps the Bloom it was saved with, because a stack file holds each layer's
-  shader.
+  laid over the picture so that it cannot clip to flat white.
+- A saved stack keeps the Bloom, CRT and Colour Grade it was saved with,
+  because a stack file holds each layer's shader.
+- CRT draws each scanline as a beam of light, summed from the three nearest
+  rows in linear light. The lines merge in the highlights and stand apart in
+  the midtones, as on a real tube, and neither they nor the mask darken the
+  picture. Rows too fine for the pixel grid fade out, which stops moire.
+- Colour Grade works on amounts of light. A stop of exposure is a true
+  doubling, white balance keeps a grey's brightness, and contrast pivots on
+  18% grey. When a grade pushes white past what a screen can show, the
+  highlights are compressed to fit and no longer clip flat. With neutral
+  settings the picture passes through unchanged.
 - Smooth noise eases with a fifth-degree curve and each layer of fractal noise
   is turned against the last, which removes the faint grid creases in Noise
   Flow, Noise Texture, Liquid, Dissolve, Light Leaks and Particles.

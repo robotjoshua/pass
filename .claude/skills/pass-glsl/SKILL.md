@@ -398,6 +398,21 @@ void main() {
 - Name presets for the look they give (`Fine 35mm`), not their settings
   (`Low grain`), and keep the names plain: no jokes, no exclamation marks.
 
+## Building on someone else's shader
+
+Copy or adapt code only from sources under MIT, BSD, ISC, Apache-2.0, zlib,
+CC0 or the public domain. Never from GPL code, from anything marked
+non-commercial (the Shadertoy default), or from code with no licence. Then:
+
+- Rewrite it to these conventions: PASS's uniform names, whole-word
+  identifiers and a comment on every statement. The author has to be able to
+  explain it.
+- Credit it in a plain comment under the header block: the work, its author,
+  where it came from and its licence. The credit travels with the shader into
+  every export.
+- Add it to `THIRD-PARTY-NOTICES.md`, with the licence text if the licence
+  asks for that.
+
 ## Before you finish a shader
 
 - The header has `@name`, `@what`, `@how` and `@interview`, and all four still

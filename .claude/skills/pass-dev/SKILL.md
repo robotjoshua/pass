@@ -32,6 +32,7 @@ author tests by hand.
 10. All exporters
 11. Polish pass, README and docs screenshots
 12. Pyramid passes, Bloom and Blur on them, and shared colour and noise GLSL
+13. CRT and Colour Grade rebuilt in linear light, and three more transitions
 
 Stage 8 was added on 2026-12-03 at the author's request. The decisions behind
 it:

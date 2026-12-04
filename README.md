@@ -13,7 +13,7 @@ raw GLSL.
 
 - **A stack and a graph.** Layers with bypass, opacity and blend modes, and
   the same layers as nodes with wires for branching and merging.
-- **24 effects**, each one shader commented line by line: post-processing,
+- **27 effects**, each one shader commented line by line: post-processing,
   distortion, transitions, generative backgrounds, particles, feedback and
   utility nodes. See them all in [docs/effects.md](docs/effects.md).
 - **A live editor.** Shaders recompile as you type, errors land on the right
@@ -256,7 +256,7 @@ the machine, not the work, so they are saved in the browser
 
 ## The effect library
 
-PASS ships with 24 effects. Each is a folder in
+PASS ships with 27 effects. Each is a folder in
 [src/shaders/presets/](src/shaders/presets/) holding one shader, commented line
 by line, and a `meta.json` with its category and presets. Adding a folder adds
 an effect; nothing else has to be registered.
@@ -272,7 +272,7 @@ Every effect is pictured in [docs/effects.md](docs/effects.md).
 | Post       | Bloom, Blur, Colour Grade, Film Grain, Light Leaks |
 | Distort    | Mouse Displacement, RGB Split, Ripple              |
 | Generative | Gradient Mesh, Noise Flow                          |
-| Transition | Dissolve, Liquid, Reveal                           |
+| Transition | Dissolve, Liquid, Morph, Pixelate, Reveal, Warp    |
 | Particles  | Particles                                          |
 | Stylize    | CRT, Dither, Halftone                              |
 | Feedback   | Trails                                             |
@@ -556,4 +556,7 @@ VP9 or VP8 the browser's `MediaRecorder` offers.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). A few shaders are based on other people's published work.
+Each says so in its header, and
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists them with their
+licences.
