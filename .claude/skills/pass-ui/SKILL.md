@@ -135,11 +135,17 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
   row as ordinary control rows, on the panel's left edge; there is no dialog
   and no disclosure arrow. A text row is named by its first line. A 3D model
   row reads "Model" and shows its camera: Spin, Rotate, Tilt, Distance, Lens
-  and Light as sliders, then a Background swatch. The model samples sit in a
+  and Light as sliders, then a Background swatch, and for a model with
+  animations an Animation choice row (the clips, with "None" first) and a
+  Speed slider. The model samples sit in a
   group of their own under the picture samples, and a model, like text, has
   no fit items. The depth
   input is the third row, lettered D. Its menu has the depth samples, "Choose
   files…" and "None", the two fits, and "White is near" or "White is far".
+  While A or B holds a 3D model the menu also lists "Depth of model A" or
+  "Depth of model B". A depth row linked to a model is named "Depth of A",
+  reads "Model", and has no fit or white-is-near items, because that depth
+  is always the frame's shape and always drawn the same way round.
 - **Sound row.** The fourth input row. It has an icon where the others have a
   letter, the sound's name, and a 24px meter before the chevron: a 2px track
   in `--color-border` filled in `--color-text-muted` to the sound's level.

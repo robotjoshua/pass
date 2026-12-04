@@ -76,6 +76,18 @@ All notable changes to PASS are recorded here. The format follows
 - A Knot sample model.
 - The page and web component exports carry a still of a model input, the
   frame the preview shows at its size.
+- A model's own depth map for input D. The draw that makes the model's
+  picture also writes how far each pixel is from the camera, so Fog, Focus
+  Blur and Parallax work on a model with no depth file. D links to a model
+  when one is loaded and D is empty, and its menu offers "Depth of model A"
+  and "Depth of model B". Exports carry it as a still beside the model's.
+- Material pictures on a model: normal maps, metallic-roughness maps,
+  occlusion maps and emissive maps, and the emissive strength extension.
+  Normal maps need no tangents in the file.
+- Model animation. Clips that move, turn or scale nodes play in a loop, with
+  linear, stepped and cubic-spline keys, picked from an Animation menu under
+  the model's row with a Speed slider. The camera frames the whole movement.
+- A Gyro sample model, with material pictures and an animation.
 
 ### Changed
 

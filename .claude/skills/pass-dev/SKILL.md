@@ -38,6 +38,7 @@ author tests by hand.
 15. A depth input and `uDepth`, with Fog, Focus Blur and Parallax
 16. A sound input measured into four bands, which can drive any slider
 17. 3D models as a media input: a glTF reader and a model pass with depth
+18. A model's own depth map in input D, material textures, and node animation
 
 Stage 8 was added on 2026-12-03 at the author's request. The decisions behind
 it:
@@ -253,6 +254,20 @@ plain data (`media/model.ts`), `media/model-input.ts` keeps the camera, and
   and is written as it is.
 - **The model's shaders follow the commenting rule** in `pass-glsl`, though
   they are internal and take no `@ui` annotations.
+- **Depth comes from the same draw.** The model's depth map is a second
+  colour attachment written by `model.frag`, never a second pass over the
+  meshes, so it cannot disagree with the picture. See-through meshes do not
+  write it. The depth input holds a `model-depth` source that only names the
+  slot whose model it follows; `main.ts` links and clears it.
+- **Colour pictures and number pictures are uploaded differently.** Base
+  colour and emissive pictures are sRGB. Normal, metallic-roughness and
+  occlusion pictures hold numbers and are uploaded as they are; converting
+  them would bend every normal. `ModelTexture.color` says which.
+- **Pose without allocating.** `media/model-animation.ts` writes each
+  frame's pose into arrays made at load, and raises `revision` only when the
+  clip or the moment in it changes. Clips and channels that move nothing
+  drawn are dropped by the loader, so the Animation menu never lists a clip
+  that would do nothing.
 - **Exports carry a still.** `Renderer.readInput` reads the slot's picture
   back and `export/media-snapshot.ts` writes it as a PNG. The exported
   players have no model code, so a change to how a model is drawn needs no
@@ -261,7 +276,8 @@ plain data (`media/model.ts`), `media/model-input.ts` keeps the camera, and
   test (a quad is enough) for each feature and each refusal, export one scene
   from Blender run from the command line, and check pixels: which colour is
   where, that near hides far in either file order, and that the picture is
-  the same after a lost context.
+  the same after a lost context. For animation, check a pose at chosen
+  moments for each kind of key, and that a child follows its parent.
 
 ## Sound
 

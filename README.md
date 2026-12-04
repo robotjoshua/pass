@@ -117,8 +117,16 @@ be, and files can also be dropped on a row or on the preview.
   way in for a model exported from Blender. The model is drawn at the frame's
   size under a fixed studio light, and the row grows a camera: Spin (degrees
   a second), Rotate, Tilt, Distance, Lens (the angle of view), Light (where
-  the lamp stands, relative to the camera) and Background. The Knot sample is
-  a model to try. See [What PASS reads from a model](#what-pass-reads-from-a-model).
+  the lamp stands, relative to the camera) and Background. A model whose
+  parts are animated also gets an Animation menu, which lists the file's
+  clips and None, and a Speed slider. One clip plays at a time, round and
+  round, and the camera stands back far enough to hold the whole movement.
+  Blender writes one clip for each animated object as it comes. For one clip
+  that moves everything, set its glTF exporter's Animation mode to Scene and
+  turn off Split Animation by Object.
+  The Knot and Gyro samples are models to try; Gyro has material pictures
+  and an animation. See
+  [What PASS reads from a model](#what-pass-reads-from-a-model).
 
 - **Depth.** Input D takes a depth map: a grey picture, the same shape as
   input A, in which brightness says how far away each pixel is. Fog, Focus
@@ -127,6 +135,13 @@ be, and files can also be dropped on a row or on the preview.
   are white where the scene is near; "White is far" in the row's menu is for
   the ones drawn the other way. The Landscape sample has a matching Landscape
   depth sample. With no depth map every pixel counts as nearest.
+
+  A 3D model brings its own depth. Loading one into A or B while D is empty
+  sets D to "Depth of A" or "Depth of B": the model's distance from the
+  camera, black at its nearest point and white at its farthest and behind
+  it, drawn in the same draw as the model so the two always match. It is
+  there in D's menu ("Depth of model A") whenever a model is loaded, and D
+  empties when that model is replaced.
 
 Every source is, to the renderer, an element it can upload as a texture: an
 `<img>`, a `<video>` or a `<canvas>` ([media-input.ts](src/media/media-input.ts)).
@@ -138,35 +153,50 @@ call `setInput` with your own `<img>` or `<video>` to replace it.
 
 A 3D model is the one source that is not an element. It has no pixels to
 upload, so the renderer draws it straight into the texture a picture would be
-fitted into, and draws it again only when its camera moves or the frame
-changes size.
+fitted into, and draws it again only when its camera moves, its animation
+moves it or the frame changes size. The same draw writes the model's depth
+map, which goes to input D's texture when D asks for it.
 
 #### What PASS reads from a model
 
 [gltf.ts](src/media/gltf.ts) is a glTF reader written for PASS, with no
 library behind it.
 
-| Read                                                                 | Not read                                             |
-| -------------------------------------------------------------------- | ---------------------------------------------------- |
-| Meshes of triangles, strips and fans, with or without an index list  | Animation, skins and morph targets: the model stands |
-| The node tree: every mesh where the scene places it                  | The file's own cameras and lights                    |
-| Base colour: the factor, the texture and a colour for each corner    | Normal, roughness, occlusion and emissive textures   |
-| The metallic, roughness and emissive factors                         | A second set of UVs, and texture transforms          |
-| Opaque, cut-out and see-through materials, one-sided or two-sided    | Points and lines                                     |
-| Whole-number (quantized) attributes, and PNG, JPEG, WebP, AVIF files |                                                      |
+| Read                                                                 | Not read                                              |
+| -------------------------------------------------------------------- | ----------------------------------------------------- |
+| Meshes of triangles, strips and fans, with or without an index list  | Skins and morph targets: a mesh moved by bones stands |
+| The node tree: every mesh where the scene places it                  | The file's own cameras and lights                     |
+| Base colour: the factor, the texture and a colour for each corner    | Stored tangents: they are worked out in the shader    |
+| The metallic, roughness and emissive factors, and emissive strength  | A second set of UVs, and texture transforms           |
+| Normal, metallic-roughness, occlusion and emissive textures          | Points and lines                                      |
+| Animations that move, turn or scale nodes: linear, stepped or curved | Animations of anything else, such as morph weights    |
+| Opaque, cut-out and see-through materials, one-sided or two-sided    |                                                       |
+| Whole-number (quantized) attributes, and PNG, JPEG, WebP, AVIF files |                                                       |
 
 A mesh without normals is given flat ones. A file that uses Draco or meshopt
 compression, Basis textures or sparse accessors is refused with a message
 that says which, because drawing it wrongly would be worse. A model with a
 picture missing is drawn without it, and the line under the preview names the
-file.
+file. A clip that moves nothing PASS draws, such as one that only moves
+bones, is left out of the Animation menu.
 
 The model is lit in [model.frag](src/renderer/model.frag): one main light, a
 soft sky above and a dim ground below, worked out in amounts of light with
 the standard metallic-roughness sums (a GGX highlight over an even matt
-part) and converted to screen values at the end. It is drawn into buffers
-with a depth buffer and four samples a pixel, which are then averaged into
-the input's texture, so its edges are smooth before any effect reads them.
+part) and converted to screen values at the end. A normal map tilts the
+surface from pixel to pixel; the axes it is measured against are found in
+the shader, from how the position and the picture coordinate change between
+neighbouring pixels, so a file needs no tangents. An occlusion map dims the
+light from the sky and ground and leaves the main light alone. The model is
+drawn into buffers with a depth buffer and four samples a pixel, which are
+then averaged into the input's texture, so its edges are smooth before any
+effect reads them. A second buffer takes its distance from the camera in the
+same draw, and that is the depth map input D can show.
+
+Before each frame [model-animation.ts](src/media/model-animation.ts) poses
+the model for the moment the clock has reached: it reads each animated
+node's position, turn and size from the clip's keys, then works down the
+tree so every part carries the parts that hang from it.
 
 ### Sound
 
@@ -435,7 +465,8 @@ The six utility nodes are plain effects too, made for wiring in the graph view:
 - **Fog, Focus Blur and Parallax** read the depth map in input D. Fog fades
   far things into a colour, Focus Blur keeps one distance sharp, and Parallax
   slides near things further than far ones as the pointer moves. Pick the
-  Landscape sample for A and Landscape depth for D to try them. Put a blur
+  Landscape sample for A and Landscape depth for D to try them, or the Gyro
+  sample for A, which brings its own depth. Put a blur
   after Parallax and not before it: a blurred edge no longer matches the
   depth map, and Parallax would leave it behind.
 - **Presets** are named sets of control values. The menu at the top of the
@@ -508,8 +539,10 @@ stack at rest. The sound itself is not written into the file.
 
 A 3D model travels as a still: the page and the element carry the frame the
 preview is showing when you export, at the preview's size, and it stands
-where the camera left it. The exports do not carry the model or draw it. In
-three.js, render your own scene to a texture and pass that as `input`.
+where the camera and its animation left it. The model's depth, when input D
+shows it, travels the same way, as a still that matches. The exports do not
+carry the model or draw it. In three.js, render your own scene to a texture
+and pass that as `input`, and its depth as `depth`.
 
 - **One plan, drawn three ways.** The list of steps a frame runs is worked out
   by [frame-plan.ts](src/renderer/frame-plan.ts), a function with no GPU in

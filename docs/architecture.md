@@ -160,7 +160,16 @@ value and calls `Renderer.render`
    target a picture would be fitted into. It is the only draw in PASS that is
    not a full-screen triangle or a set of points, so it puts back every piece
    of state it changes (the depth test, face culling, blending) before the
-   steps run. A model whose camera is still is not drawn again.
+   steps run. A model whose camera is still is not drawn again. The same
+   draw writes a second picture, the distance of each pixel from the camera
+   as a grey, through a second colour attachment. When the depth input is
+   set to the model's own depth, that picture is averaged into the depth
+   input's render target, so no depth file is needed and the two cannot
+   drift apart. A model with an animation is posed before the frame too
+   ([model-animation.ts](../src/media/model-animation.ts)): each animated
+   node's position, turn and size are read from the clip at the moment the
+   clock has reached, and the matrices are multiplied down the node tree
+   into arrays made when the model was loaded.
 2. **Run the steps.** For each step in the plan, the renderer binds the
    step's program and its framebuffer, sets the viewport, binds the input
    textures, sends the uniforms and draws one triangle that covers the frame
