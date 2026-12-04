@@ -1,6 +1,6 @@
 # The effects of PASS
 
-PASS ships with 30 effects. Each one is a single shader, commented line by
+PASS ships with 31 effects. Each one is a single shader, commented line by
 line, in its own folder under [src/shaders/presets/](../src/shaders/presets/).
 The description and the interview line under each picture are read from the
 header comment at the top of that shader, which is also what the app's Info
@@ -203,6 +203,21 @@ its own picture and ignores the layer beneath.
 > inner noise with time.
 
 Source: [noise-flow/shader.frag](../src/shaders/presets/noise-flow/shader.frag).
+
+### Wet Slate
+
+![Wet Slate](screenshots/wet-slate.webp)
+
+Makes a dark slate surface with fine grain, faint layers and thin pale mineral
+veins, with a thin film of water drifting slowly across it that darkens the
+stone and catches soft highlights.
+
+> Wet slate is layered fractal noise for the stone plus a drifting height
+> field for the water, whose slope, found by comparing nearby heights, is lit
+> like a shiny surface so the highlights slide along as the film moves.
+
+Source: [wet-slate/shader.frag](../src/shaders/presets/wet-slate/shader.frag).
+Written with Claude.
 
 ## Transition
 

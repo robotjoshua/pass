@@ -1,0 +1,12 @@
+{
+  "category": "Generative",
+  "tier": "common",
+  "presets": [
+    { "name": "Damp slate", "values": {} },
+    {
+      "name": "After rain",
+      "values": { "uWetness": 0.85, "uHighlightStrength": 0.75, "uStoneColor": "#2e3338" }
+    },
+    { "name": "Dry quarry", "values": { "uWetness": 0, "uVeinAmount": 0.7, "uStoneScale": 3 } }
+  ]
+}

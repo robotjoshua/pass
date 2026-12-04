@@ -13,7 +13,7 @@ raw GLSL.
 
 - **A stack and a graph.** Layers with bypass, opacity and blend modes, and
   the same layers as nodes with wires for branching and merging.
-- **30 effects**, each one shader commented line by line: post-processing,
+- **31 effects**, each one shader commented line by line: post-processing,
   distortion, transitions, generative backgrounds, particles, feedback and
   utility nodes. See them all in [docs/effects.md](docs/effects.md).
 - **A live editor.** Shaders recompile as you type, errors land on the right
@@ -475,7 +475,7 @@ the machine, not the work, so they are saved in the browser
 
 ## The effect library
 
-PASS ships with 30 effects. Each is a folder in
+PASS ships with 31 effects. Each is a folder in
 [src/shaders/presets/](src/shaders/presets/) holding one shader, commented line
 by line, and a `meta.json` with its category, tier and presets. Adding a folder adds
 an effect; nothing else has to be registered.
@@ -490,7 +490,7 @@ Every effect is pictured in [docs/effects.md](docs/effects.md).
 | ---------- | ------------------------------------------------------------------- |
 | Post       | Bloom, Blur, Colour Grade, Film Grain, Focus Blur, Fog, Light Leaks |
 | Distort    | Mouse Displacement, Parallax, RGB Split, Ripple                     |
-| Generative | Gradient Mesh, Noise Flow                                           |
+| Generative | Gradient Mesh, Noise Flow, Wet Slate                                |
 | Transition | Dissolve, Liquid, Morph, Pixelate, Reveal, Warp                     |
 | Particles  | Particles                                                           |
 | Stylize    | CRT, Dither, Halftone                                               |
