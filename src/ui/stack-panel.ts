@@ -22,6 +22,8 @@ export interface StackPanelOptions {
   /** Move a layer to a gap: 0 is above the first row, the row count is below the last. */
   readonly onMove: (id: string, gap: number) => void;
   readonly onDuplicate: (id: string) => void;
+  /** Copy a layer's shader into the scratch, to work on it away from the stack. */
+  readonly onOpenInScratch: (id: string) => void;
   readonly onRemove: (id: string) => void;
 }
 
@@ -123,6 +125,12 @@ export function createStackPanel(container: HTMLElement, options: StackPanelOpti
           label: 'Duplicate',
           onSelect: () => {
             options.onDuplicate(id);
+          },
+        },
+        {
+          label: 'Open in scratch',
+          onSelect: () => {
+            options.onOpenInScratch(id);
           },
         },
         {

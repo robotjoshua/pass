@@ -61,11 +61,13 @@ import type { ExportDialog } from './ui/export-dialog';
 import { chooseFile } from './ui/file-picker';
 import { renderInfoPanel } from './ui/info-panel';
 import { createInputPanel } from './ui/input-panel';
-import type { RightTab } from './ui/layout-store';
+import type { PreviewView, RightTab } from './ui/layout-store';
 import { createLibraryPanel } from './ui/library-panel';
 import { createPerfControls } from './ui/perf-controls';
 import { createPerfReadout } from './ui/perf-readout';
 import { createPreviewBar } from './ui/preview-bar';
+import type { Scratch } from './ui/scratch';
+import { SCRATCH_ID, createScratch } from './ui/scratch';
 import { createShortcutSheet } from './ui/shortcut-sheet';
 import type { Shortcut } from './ui/shortcuts';
 import { formatModifier, installShortcuts } from './ui/shortcuts';
@@ -90,6 +92,8 @@ const READOUT_INTERVAL_MS = 250;
 
 /** A slider that follows the sound, with what is needed to move it each frame. */
 interface DrivenControl {
+  /** The renderer that draws the layer: the stack's, or the scratch's. */
+  readonly renderer: Renderer;
   readonly layerId: string;
   /** The uniform the slider sets. */
   readonly name: string;
@@ -154,8 +158,19 @@ function start(): void {
 
   // One object reused every frame, so the render loop allocates nothing.
   const frame: FrameInputs = { time: 0, mouseX: 0.5, mouseY: 0.5, progress: 0 };
-  const previewBar = createPreviewBar(shell.previewBar, (progress) => {
-    frame.progress = progress;
+  const previewBar = createPreviewBar(shell.previewBar, {
+    onView: (next) => {
+      setView(next);
+    },
+    onProgress: (progress) => {
+      frame.progress = progress;
+    },
+    onAddToStack: () => {
+      addScratchToStack();
+    },
+    onSaveToLayer: () => {
+      saveScratchToLayer();
+    },
   });
 
   const renderer = Renderer.create(shell.canvas);
@@ -166,6 +181,20 @@ function start(): void {
 
   const perf = loadPerfSettings();
   renderer.setQuality(perf.quality);
+
+  // The scratch draws on a canvas of its own over the preview's, so trying
+  // a shader there never touches the stack. Only one of the two is drawn.
+  const scratch = createScratch();
+  scratch?.renderer.setQuality(perf.quality);
+  if (scratch) {
+    shell.canvas.after(scratch.canvas);
+  }
+  /** What the preview shows now. */
+  let view: PreviewView = 'stack';
+  /** The renderer whose picture is on screen. */
+  const shown = (): Renderer => (view === 'scratch' && scratch ? scratch.renderer : renderer);
+  /** The scratch, while the preview and the right panel are showing it. */
+  const scratchShown = (): Scratch | null => (view === 'scratch' ? scratch : null);
   const frameTimer = new FrameTimer();
 
   const stack = createStack();
@@ -183,6 +212,7 @@ function start(): void {
   const inputs = new MediaInputs(
     (slot, input) => {
       renderer.setInput(slot, input);
+      scratch?.renderer.setInput(slot, input);
       inputPanel.setInput(slot, input);
       previewBar.setStatus((input?.kind === 'model' ? describeMissingTextures(input) : null) ?? '');
       if (slot !== 'depth') {
@@ -234,6 +264,7 @@ function start(): void {
     onFit: (slot, fit) => {
       fits[slot] = fit;
       renderer.setInputFit(slot, fit);
+      scratch?.renderer.setInputFit(slot, fit);
     },
     onPickModelDepth: (of) => {
       void inputs.load('depth', Promise.resolve(createModelDepthInput(of)));
@@ -244,6 +275,7 @@ function start(): void {
     onDepthWhite: (white) => {
       depthWhite = white;
       renderer.setDepthWhite(white);
+      scratch?.renderer.setDepthWhite(white);
     },
     onTextChange: (slot, settings) => {
       texts[slot] = settings;
@@ -342,13 +374,21 @@ function start(): void {
     );
   };
 
+  /** Show a layer in the right panel, which brings the preview back to the stack. */
+  const selectLayer = (id: string): void => {
+    setView('stack');
+    stack.select(id);
+  };
   const stackPanel = createStackPanel(shell.addSection('stack', 'Stack', 'fill', 'effects').body, {
-    onSelect: stack.select,
+    onSelect: selectLayer,
     onBypass: stack.setBypass,
     onOpacity: stack.setOpacity,
     onBlend: stack.setBlend,
     onMove: stack.move,
     onDuplicate: stack.duplicate,
+    onOpenInScratch: (id) => {
+      openInScratch(id);
+    },
     onRemove: stack.remove,
   });
   createLibraryPanel(shell.addSection('library', 'Library', 'sized').body, {
@@ -367,7 +407,7 @@ function start(): void {
 
   // Under the preview
   const graphView = createGraphView(shell.graph, {
-    onSelect: stack.select,
+    onSelect: selectLayer,
     onMove: stack.setPositions,
     onConnect: (to, from) => {
       const connected = stack.connect(targetOf(to), from && sourceOf(from));
@@ -379,6 +419,15 @@ function start(): void {
   // Right panel
   const controlsPanel = createControlsPanel(shell.tabs.panel('controls'), {
     onChange: (spec, binding) => {
+      const working = scratchShown();
+      if (working) {
+        working.setValue(spec.name, isDefault(spec, binding) ? null : binding);
+        working.renderer.setUniform(SCRATCH_ID, binding);
+        if (working.layer.drives.has(spec.name)) {
+          collectDriven();
+        }
+        return;
+      }
       const layer = stack.selected;
       if (!layer) {
         return;
@@ -394,17 +443,28 @@ function start(): void {
       rememberSoon();
     },
     onPreset: (values) => {
+      const working = scratchShown();
+      if (working) {
+        working.setValues(values);
+        refreshScratchValues(working);
+        return;
+      }
       const layer = stack.selected;
       if (layer) {
         stack.setValues(layer.id, values);
       }
     },
     onDrive: (name, drive) => {
+      const working = scratchShown();
       const layer = stack.selected;
-      if (!layer) {
+      if (working) {
+        working.setDrive(name, drive);
+        refreshScratchValues(working);
+      } else if (layer) {
+        stack.setDrive(layer.id, name, drive);
+      } else {
         return;
       }
-      stack.setDrive(layer.id, name, drive);
       if (drive && sound.input === null) {
         previewBar.setStatus('Drives need a sound. Choose one under Input.');
       }
@@ -417,8 +477,13 @@ function start(): void {
     pointSource: Renderer.pointSource,
     overlay: shell.overlay,
     onChange: (source) => {
+      const working = scratchShown();
       const layer = stack.selected;
-      if (layer) {
+      if (working) {
+        working.setSource(source);
+        scratchEdited = true;
+        compileEdited();
+      } else if (layer) {
         stack.setSource(layer.id, source);
       }
     },
@@ -450,6 +515,8 @@ function start(): void {
           },
           onWrite: async ({ description, image, mode }, onStatus, signal) => {
             const target = mode === 'change' ? stack.selected : null;
+            // Claude works on the stack, so the preview goes back to it.
+            setView('stack');
             const result = await runAssist(
               {
                 description,
@@ -548,9 +615,12 @@ function start(): void {
    * to compile, the renderer keeps drawing the last version that worked, and
    * the layer keeps that version's controls and description.
    */
-  const compileLayer = (layer: Layer): void => {
-    const result = renderer.compileLayer(layer.id, layer.source);
-    const previous = compiles.get(layer.id);
+  const compileWith = (
+    target: Renderer,
+    layer: Layer,
+    previous: LayerCompile | undefined,
+  ): LayerCompile => {
+    const result = target.compileLayer(layer.id, layer.source);
     let specs = previous?.specs ?? [];
     let header = previous?.header ?? parseShaderHeader(layer.source);
     if (result.ok) {
@@ -559,15 +629,39 @@ function start(): void {
       // the code as it is edited.
       specs = parseUniforms(layer.source);
       header = parseShaderHeader(layer.source);
-      renderer.setUniforms(layer.id, resolveBindings(specs, layer.values));
+      target.setUniforms(layer.id, resolveBindings(specs, layer.values));
     }
-    compiles.set(layer.id, {
+    return {
       compiled: result.compiled,
       addedLines: result.addedLines,
       errors: result.ok ? [] : parseShaderErrors(result.log),
       specs,
       header,
-    });
+    };
+  };
+  const compileLayer = (layer: Layer): void => {
+    compiles.set(layer.id, compileWith(renderer, layer, compiles.get(layer.id)));
+  };
+
+  /** The scratch's last compile, kept apart from the stack's layers. */
+  let scratchCompile: LayerCompile | undefined;
+  /** Whether the scratch's source has been edited since it was last compiled. */
+  let scratchEdited = false;
+  const compileScratch = (): void => {
+    if (scratch) {
+      scratchCompile = compileWith(scratch.renderer, scratch.layer, scratchCompile);
+    }
+  };
+  compileScratch();
+  /** Send all of the scratch's values to its renderer again and show them, as after a preset. */
+  const refreshScratchValues = (working: Scratch): void => {
+    working.renderer.setUniforms(
+      SCRATCH_ID,
+      resolveBindings(scratchCompile?.specs ?? [], working.layer.values),
+    );
+    collectDriven();
+    controlsPanel.clear();
+    showSelected();
   };
 
   /**
@@ -576,17 +670,36 @@ function start(): void {
    * longer a slider, is passed over.
    */
   const collectDriven = (): void => {
-    driven = stack.layers.flatMap((layer) => {
-      const specs = compiles.get(layer.id)?.specs ?? [];
+    const drivenOf = (
+      target: Renderer,
+      layer: Layer,
+      specs: readonly UniformSpec[],
+    ): DrivenControl[] => {
       const bindings = resolveBindings(specs, layer.values);
       return [...layer.drives].flatMap(([name, drive]): DrivenControl[] => {
         const spec = specs.find((each) => each.name === name);
         const binding = bindings.find((each) => each.name === name);
         return spec?.type === 'float' && binding?.type === 'float'
-          ? [{ layerId: layer.id, name, base: binding.value, min: spec.min, max: spec.max, drive }]
+          ? [
+              {
+                renderer: target,
+                layerId: layer.id,
+                name,
+                base: binding.value,
+                min: spec.min,
+                max: spec.max,
+                drive,
+              },
+            ]
           : [];
       });
-    });
+    };
+    driven = [
+      ...stack.layers.flatMap((layer) =>
+        drivenOf(renderer, layer, compiles.get(layer.id)?.specs ?? []),
+      ),
+      ...(scratch ? drivenOf(scratch.renderer, scratch.layer, scratchCompile?.specs ?? []) : []),
+    ];
     showSound();
   };
 
@@ -600,8 +713,25 @@ function start(): void {
     );
   };
 
+  /**
+   * Name the layer the scratch was opened from beside Save to layer, and
+   * forget it once that layer has gone.
+   */
+  const showOrigin = (): void => {
+    const origin = scratch?.origin ?? null;
+    if (origin !== null && !stack.layers.some((layer) => layer.id === origin)) {
+      scratch?.forgetOrigin();
+      previewBar.setOrigin(null);
+      return;
+    }
+    previewBar.setOrigin(
+      origin === null ? null : (compiles.get(origin)?.header.name ?? 'Untitled'),
+    );
+  };
+
   const showStack = (): void => {
     showGraph();
+    showOrigin();
     stackPanel.setLayers(
       stack.layers.map(({ id, bypass, opacity, blend }) => ({
         id,
@@ -614,10 +744,14 @@ function start(): void {
     );
   };
 
-  /** Fill the right panel from the selected layer and its last compile. */
+  /**
+   * Fill the right panel from the selected layer and its last compile, or
+   * from the scratch while the preview shows it.
+   */
   const showSelected = (): void => {
-    const layer = stack.selected;
-    const compile = layer ? compiles.get(layer.id) : undefined;
+    const working = scratchShown();
+    const layer = working ? working.layer : stack.selected;
+    const compile = working ? scratchCompile : layer ? compiles.get(layer.id) : undefined;
     codePanel.showLayer(layer);
     assistPanel?.refresh();
     if (!layer || !compile) {
@@ -631,7 +765,7 @@ function start(): void {
       layer.id,
       compile.specs,
       resolveBindings(compile.specs, layer.values),
-      findEffect(layer.effectId)?.presets ?? [],
+      working ? [] : (findEffect(layer.effectId)?.presets ?? []),
       layer.drives,
     );
     renderInfoPanel(shell.tabs.panel('info'), compile.header);
@@ -639,8 +773,12 @@ function start(): void {
 
   /** Compile every layer whose source has been edited since its last compile. */
   const compilePending = (): void => {
-    if (edited.size === 0) {
+    if (edited.size === 0 && !scratchEdited) {
       return;
+    }
+    if (scratchEdited) {
+      compileScratch();
+      scratchEdited = false;
     }
     for (const layer of stack.layers) {
       if (edited.has(layer.id)) {
@@ -663,6 +801,11 @@ function start(): void {
 
   stack.subscribe((change) => {
     rememberSoon();
+    // A change to which layers there are, or which one is selected, is
+    // work on the stack, so the preview shows the stack again.
+    if (change.kind === 'layers' || change.kind === 'selection') {
+      setView('stack');
+    }
     switch (change.kind) {
       case 'layers':
         for (const layer of stack.layers) {
@@ -726,6 +869,113 @@ function start(): void {
         break;
     }
   });
+
+  // Scratch
+  /** Show the stack or the scratch in the preview, and in the right panel. */
+  const setView = (next: PreviewView): void => {
+    if (next === view) {
+      return;
+    }
+    if (next === 'scratch' && !scratch) {
+      previewBar.setStatus('The scratch needs a second WebGL2 context, which the browser refused.');
+      previewBar.setView(view);
+      return;
+    }
+    view = next;
+    shell.setView(next);
+    previewBar.setView(next);
+    shell.canvas.hidden = next === 'scratch';
+    if (scratch) {
+      scratch.canvas.hidden = next !== 'scratch';
+    }
+    // The scratch is worked on in the editor, so it opens with the code.
+    if (next === 'scratch') {
+      shell.tabs.select('code');
+    }
+    showSelected();
+  };
+
+  /**
+   * Fold any edit still waiting into the scratch, and say so if it does not
+   * compile, as nothing that does not compile leaves the scratch.
+   */
+  const scratchCompiles = (action: string): boolean => {
+    compilePending();
+    if ((scratchCompile?.errors.length ?? 0) > 0) {
+      previewBar.setStatus(`The scratch has a shader error. Fix it to ${action}.`);
+      return false;
+    }
+    return true;
+  };
+
+  /** Put the scratch in the stack as a new layer after the selected one, with its values and drives. */
+  const addScratchToStack = (): void => {
+    if (!scratch || !scratchCompiles('add it to the stack')) {
+      return;
+    }
+    const { source, values, drives } = scratch.layer;
+    previewBar.setStatus('');
+    stack.add(null, source);
+    const added = stack.selected;
+    if (added) {
+      stack.setValues(added.id, values);
+      for (const [name, drive] of drives) {
+        stack.setDrive(added.id, name, drive);
+      }
+    }
+  };
+
+  /**
+   * Write the scratch back to the layer it was opened from. The code goes in
+   * through the editor, as one edit the author can undo there.
+   */
+  const saveScratchToLayer = (): void => {
+    const origin = scratch?.origin ?? null;
+    const target = stack.layers.find((layer) => layer.id === origin);
+    if (!scratch || !target || !scratchCompiles('save it to the layer')) {
+      return;
+    }
+    const { source, values, drives } = scratch.layer;
+    const layerName = compiles.get(target.id)?.header.name ?? 'Untitled';
+    stack.select(target.id);
+    setView('stack');
+    codePanel.replaceSource(source);
+    stack.setValues(target.id, values);
+    for (const name of [...target.drives.keys()]) {
+      if (!drives.has(name)) {
+        stack.setDrive(target.id, name, null);
+      }
+    }
+    for (const [name, drive] of drives) {
+      stack.setDrive(target.id, name, drive);
+    }
+    previewBar.setStatus(
+      `Saved to ${layerName}. ${formatModifier()}+Z in the Code tab undoes the code.`,
+    );
+  };
+
+  /** Copy a layer's shader, values and drives into the scratch, and show the scratch. */
+  const openInScratch = (id: string): void => {
+    const layer = stack.layers.find((candidate) => candidate.id === id);
+    if (!layer) {
+      return;
+    }
+    if (!scratch) {
+      previewBar.setStatus('The scratch needs a second WebGL2 context, which the browser refused.');
+      return;
+    }
+    previewBar.setStatus('');
+    scratch.openLayer(layer);
+    compileScratch();
+    collectDriven();
+    showOrigin();
+    setView('scratch');
+    // The editor keeps the scratch's history, so the copy goes in as one
+    // edit and undo brings back what the scratch held before.
+    codePanel.replaceSource(layer.source);
+    controlsPanel.clear();
+    showSelected();
+  };
 
   // Start from the last visit's stack, or from one effect on a first visit.
   const recalled = recallStack();
@@ -824,8 +1074,10 @@ function start(): void {
   let exportDialog: Promise<ExportDialog> | null = null;
   const openExport = (): void => {
     // The export is written from the code as it reads now, so an edit still
-    // waiting to be compiled is compiled first.
+    // waiting to be compiled is compiled first. What is exported is the
+    // stack, so the preview shows it.
     compilePending();
+    setView('stack');
     exportDialog ??= loadExportDialog();
     exportDialog.then(
       (dialog) => {
@@ -842,8 +1094,9 @@ function start(): void {
   const readout = createPerfReadout();
   readout.setMode(perf.readout);
   renderer.setPassTiming(perf.readout === 'passes');
-  // The readout goes straight after the canvas, under the editor overlay.
-  shell.canvas.after(readout.element);
+  scratch?.renderer.setPassTiming(perf.readout === 'passes');
+  // The readout goes straight after the canvases, under the editor overlay.
+  (scratch?.canvas ?? shell.canvas).after(readout.element);
   const showReadout = (): void => {
     if (perf.readout === 'off') {
       return;
@@ -853,8 +1106,9 @@ function start(): void {
       frameTime: frameTimer.frameTime,
       width: shell.canvas.width,
       height: shell.canvas.height,
-      cost: renderer.measure(),
-      nameOf: (layerId) => compiles.get(layerId)?.header.name ?? '',
+      cost: shown().measure(),
+      nameOf: (layerId) =>
+        (layerId === SCRATCH_ID ? scratchCompile : compiles.get(layerId))?.header.name ?? '',
     });
   };
   window.setInterval(showReadout, READOUT_INTERVAL_MS);
@@ -865,17 +1119,20 @@ function start(): void {
     readout.setMode(mode);
     // Layers are timed one by one only while their times are on show.
     renderer.setPassTiming(mode === 'passes');
+    scratch?.renderer.setPassTiming(mode === 'passes');
     showReadout();
   };
   const setQuality = (quality: Quality): void => {
     perf.quality = quality;
     savePerfSettings(perf);
     renderer.setQuality(quality);
+    scratch?.renderer.setQuality(quality);
     // The Compiled view shows the text sent to the GPU, and the quality level
     // is written into that text, so every layer's record is brought up to date.
     for (const layer of stack.layers) {
       compileLayer(layer);
     }
+    compileScratch();
     showSelected();
   };
 
@@ -887,10 +1144,14 @@ function start(): void {
    * picture to fill the same space on the page.
    */
   const fitCanvas = (): void => {
+    // The two canvases cover the same place, and the hidden one measures
+    // nothing, so the one on show gives the size for both.
+    const canvas = view === 'scratch' && scratch ? scratch.canvas : shell.canvas;
     const scale = window.devicePixelRatio * perf.scale;
-    const width = Math.max(1, Math.round(shell.canvas.clientWidth * scale));
-    const height = Math.max(1, Math.round(shell.canvas.clientHeight * scale));
+    const width = Math.max(1, Math.round(canvas.clientWidth * scale));
+    const height = Math.max(1, Math.round(canvas.clientHeight * scale));
     renderer.resize(width, height);
+    scratch?.renderer.resize(width, height);
     previewBar.setSize(width, height);
   };
   const setScale = (scale: number): void => {
@@ -905,12 +1166,12 @@ function start(): void {
     () => {
       shell.tabs.select(tab);
     };
-  /** Run an action on the selected layer, if there is one. */
+  /** Run an action on the selected layer, if there is one and the stack is on show. */
   const onSelected =
     (action: (layer: Layer) => void): (() => void) =>
     () => {
       const layer = stack.selected;
-      if (layer) {
+      if (layer && view === 'stack') {
         action(layer);
       }
     };
@@ -921,6 +1182,14 @@ function start(): void {
     { key: '[', group: 'Layout', description: 'Toggle left panel', run: shell.toggleLeft },
     { key: ']', group: 'Layout', description: 'Toggle right panel', run: shell.toggleRight },
     { key: 'n', group: 'Layout', description: 'Toggle graph', run: shell.toggleGraph },
+    {
+      key: 's',
+      group: 'Layout',
+      description: 'Switch between stack and scratch',
+      run: () => {
+        setView(view === 'stack' ? 'scratch' : 'stack');
+      },
+    },
     {
       key: 'p',
       group: 'Layout',
@@ -996,7 +1265,12 @@ function start(): void {
     void inputs.load('b', loadMediaFromUrl(sampleB.url, sampleB.label));
   }
 
-  new ResizeObserver(fitCanvas).observe(shell.canvas);
+  const resizes = new ResizeObserver(fitCanvas);
+  resizes.observe(shell.canvas);
+  if (scratch) {
+    resizes.observe(scratch.canvas);
+  }
+  setView(shell.view);
 
   // Watch the stage, not the canvas, so the pointer still drives the effect
   // when the editor is laid over the preview.
@@ -1038,13 +1312,13 @@ function start(): void {
     }
     inputs.update(seconds, shell.canvas.width, shell.canvas.height);
     for (const control of driven) {
-      renderer.driveUniform(
+      control.renderer.driveUniform(
         control.layerId,
         control.name,
         drivenValue(control.base, control.min, control.max, control.drive, bands.values),
       );
     }
-    renderer.render(frame);
+    shown().render(frame);
   });
 }
 

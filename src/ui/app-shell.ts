@@ -1,7 +1,7 @@
 import { PanelLeft, PanelRight, Workflow } from 'lucide';
 import { el, iconButton } from './dom';
 import type { FoldMemory } from './fold-button';
-import type { Layout, RightTab } from './layout-store';
+import type { Layout, PreviewView, RightTab } from './layout-store';
 import type { PipelineStep } from './pipeline-step';
 import { PANEL_LIMITS, loadLayout, saveLayout } from './layout-store';
 import { createResizer } from './panel-resizer';
@@ -27,6 +27,10 @@ export interface Shell {
   readonly overlay: boolean;
   /** Remember whether the editor is over the preview. */
   readonly setOverlay: (overlay: boolean) => void;
+  /** What the preview showed when PASS was last used. */
+  readonly view: PreviewView;
+  /** Remember what the preview shows. */
+  readonly setView: (view: PreviewView) => void;
   /**
    * Add a collapsible section to the left panel. A `sized` section gets a
    * handle on its top edge for dragging it taller or shorter. A section that
@@ -216,6 +220,11 @@ export function createShell(root: HTMLElement): Shell {
     overlay: layout.overlay,
     setOverlay: (overlay) => {
       layout.overlay = overlay;
+      saveLayout(layout);
+    },
+    view: layout.view,
+    setView: (view) => {
+      layout.view = view;
       saveLayout(layout);
     },
     addSection: (id, title, sizing = 'content', step) => {

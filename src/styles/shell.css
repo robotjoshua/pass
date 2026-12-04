@@ -238,6 +238,14 @@
   border-top: 1px solid var(--color-border);
 }
 
+/* The scratch's actions, beside the switch that shows it. */
+.preview__actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  margin-left: calc(-1 * var(--space-2));
+}
+
 .preview__status {
   flex: 1;
   min-width: 0;

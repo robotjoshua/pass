@@ -1,6 +1,9 @@
 /** The tabs of the right panel. */
 export type RightTab = 'controls' | 'code' | 'info' | 'claude';
 
+/** What the preview shows: the stack, or the scratch shader written apart from it. */
+export type PreviewView = 'stack' | 'scratch';
+
 /** Everything about the arrangement of the interface that is remembered. */
 export interface Layout {
   leftWidth: number;
@@ -10,6 +13,7 @@ export interface Layout {
   tab: RightTab;
   /** Whether the editor sits over the preview. */
   overlay: boolean;
+  view: PreviewView;
   /** The height of the library, the section at the bottom of the left panel. */
   libraryHeight: number;
   /** Whether the graph view is shown under the preview. */
@@ -45,6 +49,7 @@ function defaultLayout(): Layout {
     rightOpen: true,
     tab: 'controls',
     overlay: false,
+    view: 'stack',
     libraryHeight: PANEL_LIMITS.library.initial,
     graphOpen: false,
     graphHeight: PANEL_LIMITS.graph.initial,
@@ -70,6 +75,7 @@ export function loadLayout(): Layout {
     rightOpen,
     tab,
     overlay,
+    view,
     libraryHeight,
     graphOpen,
     graphHeight,
@@ -93,6 +99,9 @@ export function loadLayout(): Layout {
   }
   if (typeof overlay === 'boolean') {
     layout.overlay = overlay;
+  }
+  if (view === 'stack' || view === 'scratch') {
+    layout.view = view;
   }
   if (typeof libraryHeight === 'number') {
     layout.libraryHeight = clamp(libraryHeight, PANEL_LIMITS.library.min, PANEL_LIMITS.library.max);
