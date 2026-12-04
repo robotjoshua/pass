@@ -692,6 +692,12 @@ the shared GLSL and two library effects as examples.
   adds it to requests on their way to the API, behind a path that is made new
   each time the server starts, so no other page can use it. Without a key, or
   in a build, the tab and the API client are left out altogether.
+- **Save what you like.** A layer that is not from the library, whether
+  Claude wrote it or you typed it, can be saved into it from the same tab.
+  Claude proposes the folder name, category, tier and presets; PASS draws its
+  picture for the docs; and the dev server ([vite-library.ts](vite-library.ts))
+  writes the folder, the picture, the entry in [docs/effects.md](docs/effects.md)
+  and the counts. It only ever adds: a folder that exists is refused.
 
 ## How uniforms become controls
 

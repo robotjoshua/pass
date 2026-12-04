@@ -47,6 +47,9 @@ author tests by hand.
 23. The interface colour-coded by the five steps of the render pipeline
 24. A Claude tab that writes and changes effects, trying each version in a
     hidden second renderer
+25. Save to library: a layer written by Claude or by hand becomes a library
+    effect, with its folder, docs picture and docs entry written by the dev
+    server
 
 Stage 8 was added on 2026-12-03 at the author's request. The decisions behind
 it:
@@ -372,8 +375,17 @@ author's own machine, and these rules keep it that way:
   `Renderer` on its own canvas, over still copies of the live inputs. The
   live stack changes once, at the end: a new layer, or one undoable edit in
   the editor.
+- **Saving only adds.** `vite-library.ts` writes a new effect into the
+  repository on `__PASS_LIBRARY_PATH__`, another path made new each start. It
+  checks the folder name, refuses a folder that exists, validates `meta.json`
+  with the app's own `parseEffectMeta`, and writes the folder last, because
+  the new folder is what reloads the page. Claude's proposal is checked in
+  the page first: presets keep only values that fit a control and differ from
+  its default.
 - **Test with real requests, sparingly.** Each costs the author a few cents.
   Cover a new effect, a change, a compile error fixed by the loop and Stop.
+  Saving can be tested without the API by setting `fetch` on the page's
+  `client`; test it on a throwaway layer, since a save adds a real effect.
 
 ## Dependencies
 

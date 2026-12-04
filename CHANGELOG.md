@@ -134,6 +134,17 @@ All notable changes to PASS are recorded here. The format follows
   `ANTHROPIC_API_KEY` in `.env.local`: the dev server adds the key on its way
   to the API, behind a path made new each start, and a build leaves the
   feature out entirely.
+- Save to library, in the Claude tab, for a layer that compiles and is not
+  yet a library effect. Claude proposes the folder name, category, tier and
+  two or three presets, each checked against the shader and the library;
+  PASS draws the docs picture over the Chart sample; and the dev server
+  writes the effect's folder, its picture, its entry in `docs/effects.md`,
+  its place in the README's table and the new effect count. It never
+  overwrites anything, and the layer becomes the library effect it was saved
+  as.
+- Wet Slate, the 31st effect and the first saved through PASS itself: a dark
+  slate with pale veins and a slow film of water that catches soft
+  highlights, written with Claude.
 - The library ranks its effects as essential, common or specialist. Each row
   has a dot in one green, bright to dim by tier, essential effects come first
   in each category, and a key above the list names the three. The tier is a
