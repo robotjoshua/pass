@@ -1,0 +1,28 @@
+{
+  // The files that run in Node rather than the browser: the Vite config and
+  // the dev server's library writer. They get Node's types; the app in
+  // `tsconfig.json` does not, so browser code cannot reach for `process`.
+  // The library writer checks meta.json with the app's own code, which names
+  // WebGL types, so the DOM's types are here as well.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["node"],
+
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true,
+
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["vite.config.ts", "vite-library.ts"]
+}
