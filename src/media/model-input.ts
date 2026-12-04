@@ -118,8 +118,10 @@ export function createModelInput(
   let changed = true;
   // The clip and the moment in it the model was last posed for.
   const pose = createPose(model);
+  // No moment to begin with, so the first frame poses the model whatever
+  // pose it was left in.
   let shownClip: ModelAnimation | null = null;
-  let shownMoment = 0;
+  let shownMoment = Number.NaN;
 
   // Made once and written into every frame, so a frame creates nothing.
   const view = {
