@@ -90,7 +90,11 @@ curve, or no layer for a cut), and whether to loop. A transition names its
 layer by id, so removing the layer turns it into a cut and loading a file
 renames it with the layers. `sampleTimeline` turns a moment into what shows:
 the shot in A, the shot in B, which transition runs and its eased progress.
-It is a pure function, like `planFrame`, and allocates nothing.
+It is a pure function, like `planFrame`, and allocates nothing. The
+timeline also holds tracks of keys, one per animated slider, named by layer
+id and uniform; `sampleKeys` gives a track's value at a moment, eased by the
+same curves. Removing a layer removes its tracks, and duplicating one copies
+them.
 
 ## From an edit to the screen
 
@@ -223,6 +227,11 @@ like any picture. Then every layer gets a progress of its own with
 other layer 0, so the transitions that are not running pass input A through.
 It is the same kind of override as `driveUniform`, a number the pass sends
 in place of the frame's, and it changes nothing in the stack or the plan.
+A slider with keys is in the same list as the sliders the sound drives,
+built outside the frame: the frame samples its keys at the clock's time,
+holds the value inside the slider's range, lets the sound move it if it is
+driven, and sends it with `driveUniform`. The value set in the stack stays
+as it was, and returns when the keys go.
 
 Nothing in the frame allocates memory, looks up a uniform location or touches
 the page. Each step sets all the state it needs and relies on nothing the step
@@ -263,7 +272,8 @@ them: it measures a sound the way `audio-bands.ts` does, number for number,
 and wires up whatever `setAudio` is given.
 [runtime-timeline.js](../src/export/runtime-timeline.js) is inlined only when
 the stack has a timeline: it times and eases it the way `timeline.ts` does,
-number for number, and the player hands each layer its progress from it. The
+number for number, and the player hands each layer its progress from it and
+sets each keyed control from `valueOf(track)` before the sound moves it. The
 export model writes the timeline as holds, and for each transition the place
 of its layer in the plan, its length and its curve. An exporter reads these files as
 text and fills in the data. The export code is

@@ -324,8 +324,18 @@ everywhere; content still scrolls.
   has a Load step rule on its left edge, a transition block an Effects rule,
   and a cut is a narrow block with no text. The playhead is a 1px
   `--color-text` line. The selected block takes `--color-active`, as a stack
-  row does. The row beneath edits the selected block with menus and
-  scrubbers, and holds a one-line muted hint when nothing is selected.
+  row does. The selected layer's keys are 6px diamonds astride the track's
+  lower edge, hollow in `--color-text-muted` and filled `--color-text` when
+  selected, with no step colour. The row beneath edits the selected block
+  or key with menus and scrubbers, and holds a one-line muted hint when
+  nothing is selected.
+- **Keys group**: the last group of the Controls tab for a stack layer with
+  a slider, built like the Audio group. A row is one animated slider: its
+  label, its key count in mono, a diamond button that sets a key at the
+  playhead and a remove button. "Animate a control" adds one. A faint line
+  beneath, on the labels' edge, says what a key needs or how to add more.
+  An animated slider carries no mark of its own; it shows its value at the
+  playhead.
 - **Right panel**: tabs for Controls, Code and Info for the selected layer,
   or for the scratch while the preview shows it.
   The Code tab holds the editor and the read-only Compiled view. Under the
