@@ -1,6 +1,6 @@
 # The effects of PASS
 
-PASS ships with 34 effects. Each one is a single shader, commented line by
+PASS ships with 35 effects. Each one is a single shader, commented line by
 line, in its own folder under [src/shaders/presets/](../src/shaders/presets/).
 The description and the interview line under each picture are read from the
 header comment at the top of that shader, which is also what the app's Info
@@ -343,6 +343,23 @@ so a section uncovers itself as it enters view.
 
 Source: [reveal/shader.frag](../src/shaders/presets/reveal/shader.frag).
 Shown: progress at 0.5, from the Chart sample to the Shapes sample.
+
+### Shape Wipe
+
+![Shape Wipe](screenshots/shape-wipe.webp)
+
+The second picture fills a shape, such as a title, a logo or a model's
+silhouette, and then grows out of it across the frame as a widening outline
+of that shape, with a lit edge.
+
+> A shape wipe thresholds a distance field that a jump flood builds on the GPU
+> in about log2 of the frame size passes, so the wipe's edge is always a
+> contour of the shape.
+
+Source: [shape-wipe/shader.frag](../src/shaders/presets/shape-wipe/shader.frag).
+Shown: progress at 0.12, from the Wordmark sample to the Landscape sample. The
+mask is the Wordmark itself, which is how a new layer starts: its Mask input
+reads the same picture as its Image input.
 
 ### Warp
 

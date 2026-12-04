@@ -185,7 +185,12 @@ value and calls `Renderer.render`
    its step ([effect-pass.ts](../src/renderer/effect-pass.ts)): down a chain
    of textures that halve in size, back up it, and once more at full size. The
    chain belongs to the pass and is made when the shader compiles, so the plan
-   and the texture pool see a pyramid effect as one step like any other.
+   and the texture pool see a pyramid effect as one step like any other. An
+   iterate effect, one whose header carries `@iterate`, works the same way
+   with a pair of frame-sized half-float textures of its own: it is drawn
+   into them in turn, each draw reading the last, and then once more into
+   the step's target. Shape Wipe uses this for a jump flood, which needs
+   pixel positions kept between draws at more than 8 bits.
 3. **Present.** The picture the output is wired to is copied to the canvas.
 
 Before the frame is drawn, the sound is measured.

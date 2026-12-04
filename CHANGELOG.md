@@ -170,6 +170,19 @@ All notable changes to PASS are recorded here. The format follows
 - An input's settings, such as a text input's font and size or a model's
   camera, and the sound's settings fold away with a chevron in the row's
   gutter, so a tall input no longer crowds the stack. The fold is remembered.
+- Iterate passes. A shader whose header carries `@iterate N` (at most 32) is
+  drawn N times a frame into a pair of frame-sized textures of its own, each
+  draw reading the last through the new built-in `uIterated`, then once more
+  for its result. `uIteration` and `uIterations` tell it which draw it is in.
+  The pair holds 16-bit floats where the browser can draw into them, so an
+  iteration can keep pixel positions. Every exporter draws the same
+  iterations.
+- `jump-flood.glsl`, a jump flood: seed draws, jumps that halve from 2048
+  pixels to 1, and the signed distance to a shape's outline.
+- Shape Wipe, the 35th effect: a transition in which the second picture fills
+  a shape held in a mask, such as a title from the Text input or an SVG
+  logo, and grows out of it as a widening outline, with a lit edge. A jump
+  flood of twelve draws builds the distance field it follows.
 
 ### Changed
 
