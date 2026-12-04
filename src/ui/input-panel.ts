@@ -12,6 +12,8 @@ import type {
 import type { Sample } from '../media/samples';
 import { el, icon } from './dom';
 import { chooseFiles } from './file-picker';
+import type { FoldMemory } from './fold-button';
+import { createFoldButton } from './fold-button';
 import type { MenuItem } from './menu';
 import { openMenu } from './menu';
 import type { ModelOptions } from './model-options';
@@ -46,6 +48,8 @@ export interface InputPanelOptions {
    */
   readonly onModelDrivable: (driveSet: boolean) => void;
   readonly onError: (message: string) => void;
+  /** Remembers which inputs have their settings folded away. */
+  readonly folds: FoldMemory;
 }
 
 export interface InputPanel {
@@ -100,18 +104,27 @@ function nameOf(input: MediaInput): string {
 }
 
 interface Row {
+  /** The row and the button in its gutter that folds its settings. */
+  readonly line: HTMLElement;
   readonly element: HTMLButtonElement;
   readonly name: HTMLElement;
   readonly kind: HTMLElement;
   /** Holds the controls of an input that has some, under its row. */
   readonly options: HTMLElement;
+  /** Shows the controls again or folds them away; hidden when there are none. */
+  readonly fold: HTMLButtonElement;
+}
+
+/** The id a slot's fold is remembered under. */
+function foldId(slot: InputSlot): string {
+  return `input-${slot}`;
 }
 
 /**
  * The media inputs: A, B and the depth map. Each row opens a menu to pick
  * what the input is and how it is placed, and accepts dropped files. An
  * input with settings of its own, such as text or a 3D model, shows them
- * under its row.
+ * under its row, and a chevron in the row's gutter folds them away.
  */
 export function createInputPanel(container: HTMLElement, options: InputPanelOptions): InputPanel {
   const current: Record<InputSlot, MediaInput | null> = { a: null, b: null, depth: null };
@@ -122,7 +135,7 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
     b: createRow('b'),
     depth: createRow('depth'),
   };
-  container.append(...Object.values(rows).flatMap((row) => [row.element, row.options]));
+  container.append(...Object.values(rows).flatMap((row) => [row.line, row.options]));
 
   function createRow(slot: InputSlot): Row {
     const name = el('span', { class: 'row__name', text: 'None' });
@@ -269,7 +282,18 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
       options.onPickFiles(slot, files);
     });
 
-    return { element, name, kind, options: el('div') };
+    const settings = el('div');
+    const fold = createFoldButton({
+      what: `settings of ${SLOT_NAMES[slot]}`,
+      folded: options.folds.isFolded(foldId(slot)),
+      onToggle: (folded) => {
+        settings.hidden = folded;
+        options.folds.setFolded(foldId(slot), folded);
+      },
+    });
+    fold.hidden = true;
+    const line = el('div', { class: 'row-line' }, [element, fold]);
+    return { line, element, name, kind, options: settings, fold };
   }
 
   /** The menu items for the sources that are not files: text and live pictures. */
@@ -348,7 +372,8 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
       row.element.setAttribute('aria-label', `${SLOT_NAMES[slot]}: ${name}`);
 
       const controls = createOptions(slot, input);
-      row.options.hidden = controls === null;
+      row.fold.hidden = controls === null;
+      row.options.hidden = controls === null || options.folds.isFolded(foldId(slot));
       row.options.replaceChildren(...(controls ? [controls] : []));
     },
     showBands: (bands) => {

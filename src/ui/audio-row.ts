@@ -7,6 +7,8 @@ import type { AudioInput } from '../media/audio-input';
 import { watchFileDrops } from '../media/drop-target';
 import { el, icon } from './dom';
 import { chooseFile } from './file-picker';
+import type { FoldMemory } from './fold-button';
+import { createFoldButton } from './fold-button';
 import { openMenu } from './menu';
 
 export interface AudioRowOptions {
@@ -17,7 +19,12 @@ export interface AudioRowOptions {
   /** Sensitivity or Smoothing was moved. */
   readonly onSettings: (settings: AudioSettings) => void;
   readonly onMuted: (muted: boolean) => void;
+  /** Remembers whether the sound's settings are folded away. */
+  readonly folds: FoldMemory;
 }
+
+/** The id the fold of the sound's settings is remembered under. */
+const FOLD_ID = 'input-audio';
 
 export interface AudioRow {
   /** Show which sound is in use. */
@@ -29,7 +36,8 @@ export interface AudioRow {
 /**
  * The sound input: a row under the media inputs that opens a menu of what to
  * listen to, with a small meter that shows the sound arriving. While a sound
- * is in use, the controls that tune how it is measured sit under the row.
+ * is in use, the controls that tune how it is measured sit under the row,
+ * and a chevron in the row's gutter folds them away.
  */
 export function createAudioRow(container: HTMLElement, options: AudioRowOptions): AudioRow {
   let current: AudioInput | null = null;
@@ -57,7 +65,16 @@ export function createAudioRow(container: HTMLElement, options: AudioRowOptions)
   );
   const controls = el('div');
   controls.hidden = true;
-  container.append(element, controls);
+  const fold = createFoldButton({
+    what: 'settings of the audio input',
+    folded: options.folds.isFolded(FOLD_ID),
+    onToggle: (folded) => {
+      controls.hidden = folded;
+      options.folds.setFolded(FOLD_ID, folded);
+    },
+  });
+  fold.hidden = true;
+  container.append(el('div', { class: 'row-line' }, [element, fold]), controls);
 
   element.addEventListener('click', () => {
     openMenu(element, [
@@ -136,7 +153,8 @@ export function createAudioRow(container: HTMLElement, options: AudioRowOptions)
       const label = input?.label ?? 'None';
       name.textContent = label;
       element.setAttribute('aria-label', `Audio input: ${label}`);
-      controls.hidden = input === null;
+      fold.hidden = input === null;
+      controls.hidden = input === null || options.folds.isFolded(FOLD_ID);
       controls.replaceChildren(...(input ? [createControls(input)] : []));
     },
     setLevel: (level) => {

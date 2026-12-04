@@ -1,5 +1,6 @@
 import { PanelLeft, PanelRight, Workflow } from 'lucide';
 import { el, iconButton } from './dom';
+import type { FoldMemory } from './fold-button';
 import type { Layout, RightTab } from './layout-store';
 import type { PipelineStep } from './pipeline-step';
 import { PANEL_LIMITS, loadLayout, saveLayout } from './layout-store';
@@ -32,6 +33,8 @@ export interface Shell {
    * holds one step of the pipeline is marked with it.
    */
   addSection(id: string, title: string, sizing?: SectionSizing, step?: PipelineStep): Section;
+  /** Which folds inside the panels are shut, remembered with the layout. */
+  readonly folds: FoldMemory;
   readonly toggleLeft: () => void;
   readonly toggleRight: () => void;
   readonly toggleGraph: () => void;
@@ -112,6 +115,18 @@ export function createShell(root: HTMLElement): Shell {
     onClick: toggleGraph,
   });
   const actions = el('div', { class: 'top-bar__actions' }, [leftToggle, graphToggle, rightToggle]);
+
+  // Sections and the folds inside them share one list of what is shut.
+  const folds: FoldMemory = {
+    isFolded: (id) => layout.collapsed.includes(id),
+    setFolded: (id, folded) => {
+      layout.collapsed = layout.collapsed.filter((other) => other !== id);
+      if (folded) {
+        layout.collapsed.push(id);
+      }
+      saveLayout(layout);
+    },
+  };
 
   /** Push the layout into the DOM. A closed panel gives its column to the preview. */
   function apply(): void {
@@ -197,6 +212,7 @@ export function createShell(root: HTMLElement): Shell {
     toggleLeft,
     toggleRight,
     toggleGraph,
+    folds,
     overlay: layout.overlay,
     setOverlay: (overlay) => {
       layout.overlay = overlay;
@@ -206,13 +222,9 @@ export function createShell(root: HTMLElement): Shell {
       const section = createSection({
         title,
         step,
-        collapsed: layout.collapsed.includes(id),
+        collapsed: folds.isFolded(id),
         onToggle: (collapsed) => {
-          layout.collapsed = layout.collapsed.filter((other) => other !== id);
-          if (collapsed) {
-            layout.collapsed.push(id);
-          }
-          saveLayout(layout);
+          folds.setFolded(id, collapsed);
         },
       });
       section.element.classList.add(`section--${sizing}`);

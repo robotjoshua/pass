@@ -24,6 +24,14 @@
   transform: rotate(-90deg);
 }
 
+/* Every fold's chevron turns sideways when what it folds is shut. The turn
+   is quick and plain, so the fold reads as a response to the click. */
+.section__chevron,
+.fold-button__chevron,
+.shape-toggle .row__chevron {
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
 /* A section that holds one step of the pipeline has that step's dot after
    its label, clear of it by the gap between related controls. */
 .section__header > .step-dot {
@@ -162,6 +170,44 @@
 
 .row:hover .row__chevron {
   color: var(--color-text-muted);
+}
+
+/* An input row whose settings fold away. The fold button sits in the row's
+   gutter with its chevron exactly under the section's, and the row keeps its
+   hover fill while the pointer is on the button, so the two read as one row. */
+.row-line {
+  position: relative;
+}
+
+.row-line:hover > .row {
+  background: var(--color-hover);
+}
+
+.fold-button {
+  position: absolute;
+  top: calc((var(--size-row) - var(--size-control)) / 2);
+  left: var(--space-1);
+  display: grid;
+  place-items: center;
+  width: calc(var(--space-6) - var(--space-1));
+  height: var(--size-control);
+  border-radius: var(--radius-control);
+  color: var(--color-text-muted);
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.fold-button:hover {
+  color: var(--color-text);
+}
+
+.fold-button:active {
+  background: var(--color-active);
+}
+
+.fold-button[aria-expanded='false'] .fold-button__chevron {
+  transform: rotate(-90deg);
 }
 
 /* The controls of an input that has some, such as text, under its row. They

@@ -257,6 +257,7 @@ function start(): void {
     onError: (message) => {
       previewBar.setStatus(message);
     },
+    folds: shell.folds,
   });
 
   // Sound
@@ -311,6 +312,7 @@ function start(): void {
     onMuted: (muted) => {
       sound.setMuted(muted);
     },
+    folds: shell.folds,
   });
   /** Every slider in the stack that follows the sound. Rebuilt when one changes, never in a frame. */
   let driven: DrivenControl[] = [];
