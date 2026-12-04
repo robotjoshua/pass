@@ -4,15 +4,19 @@
  *       the bright parts of the second input, so a logo or a word forms out
  *       of dust as progress rises.
  * @how  This is a vertex shader: it runs once per particle and decides where
- *       that particle is drawn. Each particle gets a random drifting
- *       position, and a home found by trying random spots on the second
- *       input until one lands on a bright area. Progress moves the particle
- *       from the first to the second, each with its own short delay, and
- *       the pointer pushes nearby particles aside.
+ *       that particle is drawn. Each particle gets a random spot and is
+ *       carried away from it along a slowly changing flow built from smooth
+ *       noise: one part stirs the dust in swirls without ever squeezing it
+ *       together, and a second part gathers it into strands. It also gets a
+ *       home, found by trying random spots on the second input until one
+ *       lands on a bright area. Progress moves the particle from the first
+ *       to the second, each with its own short delay, and the pointer pushes
+ *       nearby particles aside.
  * @interview The particles are stateless: every frame the vertex shader
  *            recomputes each point's position from its index alone, using
- *            hashes for randomness and rejection sampling of a texture to
- *            find a spot inside the logo.
+ *            hashes for randomness, a few steps along curl noise for the
+ *            drift, and rejection sampling of a texture to find a spot
+ *            inside the logo.
  * @particles 60000
  */
 
@@ -30,11 +34,19 @@ uniform float uPointSize; // @ui label="Size" group="Look" min=1 max=12 step=0.1
 // How bright each particle is. Particles add up where they overlap.
 uniform float uBrightness; // @ui label="Brightness" group="Look" min=0.05 max=1 step=0.01 default=0.3
 
-// How far the loose particles wander around their starting places.
+// How far the flow carries the loose particles from their starting places,
+// as a fraction of the frame height.
 uniform float uDrift; // @ui label="Drift" group="Motion" min=0 max=0.3 step=0.005 default=0.05
 
-// How fast they wander.
+// How fast the flow changes.
 uniform float uSpeed; // @ui label="Speed" group="Motion" min=0 max=2 step=0.01 default=0.3
+
+// How wide one swirl of the flow is, as a fraction of the frame height.
+uniform float uSwirlSize; // @ui label="Swirl size" group="Motion" min=0.15 max=1 step=0.01 default=0.35
+
+// How much the flow gathers the dust into strands. 0 only stirs it and
+// leaves it evenly spread.
+uniform float uWisps; // @ui label="Wisps" group="Motion" min=0 max=1 step=0.01 default=0.6
 
 // How much the gathered particles tremble in place. 0 holds them still.
 uniform float uShimmer; // @ui label="Shimmer" group="Motion" min=0 max=0.02 step=0.0005 default=0.002
@@ -54,6 +66,42 @@ const int HOME_ATTEMPTS = 32;
 const int HOME_ATTEMPTS = 16;
 #endif
 
+// How many short steps a particle takes along the flow. More steps follow
+// the curves of the swirls more closely. Every step measures the flow, which
+// costs eight noise lookups, so low quality takes fewer and cuts corners a
+// little on the tightest swirls.
+#if PASS_QUALITY == 1
+const int FLOW_STEPS = 8;
+#else
+const int FLOW_STEPS = 4;
+#endif
+
+// The longest a single step may be, in swirls, for a flow of speed 1. A
+// longer step overshoots the tightest curves and folds the dust over on
+// itself, which shows as bright creases. At high quality the controls never
+// ask for more than this. At low quality, with half the steps, the widest
+// Drift through the smallest swirls is cut short instead.
+const float MAX_STRIDE = 0.125;
+
+// How wide the band along each edge of the frame is in which the flow turns
+// to run beside the edge, in swirls.
+const float WALL_WIDTH = 0.5;
+
+// Scales the flow so that Drift reads as a distance. The slope of the
+// landscape is mostly between 0 and 2, so half of it carries a typical
+// particle a little under the full Drift.
+const float FLOW_GAIN = 0.5;
+
+// How far to either side the flow looks to measure a slope, in swirls. Small
+// enough to follow the noise closely, large enough for the difference
+// between the two readings to be well above rounding error.
+const float SLOPE_REACH = 0.05;
+
+// How strong the gathering flow is beside the stirring one with Wisps at 1.
+// At two and a half times as strong, a middling Drift is enough to draw the
+// dust into strands.
+const float GATHER_GAIN = 2.5;
+
 // How much each channel adds to perceived brightness.
 const vec3 LUMA_WEIGHTS = vec3(0.2126, 0.7152, 0.0722);
 
@@ -69,6 +117,86 @@ float random(vec2 seed, float which) {
   return hash(seed + which * vec2(0.1031, 0.2377));
 }
 
+// The landscape the flow is made from: a smooth surface of hills and
+// hollows, one number for each place, that changes as `moment` goes by.
+// Hills are above zero and hollows below. `point` is measured in swirls.
+float flowHeight(vec2 point, float moment) {
+  // Two layers of smooth noise sliding across each other. One layer alone
+  // would only slide along in one piece. Two crossing make hills that rise,
+  // sink and merge, so the swirls keep changing shape. The second layer is
+  // turned by LAYER_TURN, from noise.glsl, and moved aside: the noise is
+  // built on a square grid, and two grids lying the same way would leave
+  // strands that run dead straight across and up. Each layer runs from 0 to
+  // 1, so taking 1 off the pair centres the landscape on zero.
+  return valueNoise(point + vec2(moment, 0.0)) +
+    valueNoise(LAYER_TURN * point + vec2(31.7, 11.3) - vec2(0.0, moment)) -
+    1.0;
+}
+
+// How freely the flow moves at a place: 0 at the edges of the frame, rising
+// to 1 a band's width inside. `frame` is the size of the frame in swirls.
+float wallFade(vec2 point, vec2 frame) {
+  // How far this place is from the nearest edge.
+  vec2 fromEdges = min(point, frame - point);
+  float fromEdge = min(fromEdges.x, fromEdges.y);
+
+  // That distance as a share of the band, on a curve that climbs at once
+  // and levels off as it reaches 1.
+  float inward = clamp(fromEdge / WALL_WIDTH, 0.0, 1.0);
+  return inward * (2.0 - inward);
+}
+
+// Which way the flow moves at a place, and how fast. It is the sum of two
+// flows read from the same landscape.
+//
+// The first follows the contour lines: it circles every hill and hollow and
+// never runs uphill or downhill. This is curl noise, from "Curl-Noise for
+// Procedural Fluid Flow" by Bridson, Houriham and Nordenstam (2007). A flow
+// like that cannot pile up anywhere or leave a gap, because as much always
+// arrives at a place as leaves it, so it stirs the dust and keeps it evenly
+// spread.
+//
+// The second runs straight downhill, and does the opposite: it gathers the
+// dust along the valley floors, where it shows as strands. `gather` sets how
+// much of it is added.
+vec2 flowAt(vec2 point, vec2 frame, float moment, float gather) {
+  // A short way right and a short way up, to look to either side with.
+  vec2 aside = vec2(SLOPE_REACH, 0.0);
+  vec2 ahead = vec2(0.0, SLOPE_REACH);
+
+  // The height a little to the right, left, above and below.
+  float right = flowHeight(point + aside, moment);
+  float left = flowHeight(point - aside, moment);
+  float above = flowHeight(point + ahead, moment);
+  float below = flowHeight(point - ahead, moment);
+
+  // The slope: how fast the height rises going right, and going up. Each is
+  // the difference between two readings divided by the distance between
+  // them. The slope points straight uphill.
+  vec2 slope = vec2(right - left, above - below) / (2.0 * SLOPE_REACH);
+
+  // The same slope for a landscape flattened to nothing along the edges of
+  // the frame. A landscape that is level along an edge has the edge itself
+  // as a contour line, so a flow along its contours runs beside the edges
+  // and never across them. No dust leaves the frame and none leaves a gap
+  // behind it. This is how the curl noise paper keeps a flow inside walls.
+  vec2 walledSlope =
+    vec2(
+      right * wallFade(point + aside, frame) - left * wallFade(point - aside, frame),
+      above * wallFade(point + ahead, frame) - below * wallFade(point - ahead, frame)
+    ) /
+    (2.0 * SLOPE_REACH);
+
+  // A quarter turn of a slope runs along the contour line: the stirring flow.
+  vec2 stirring = vec2(walledSlope.y, -walledSlope.x);
+
+  // Straight downhill is the slope turned around: the gathering flow. It
+  // fades out toward the edges so that it cannot carry dust over them.
+  vec2 gathering = -slope * wallFade(point, frame);
+
+  return stirring + gathering * gather * GATHER_GAIN;
+}
+
 void main() {
   // gl_VertexID is this particle's number, counting from 0. Splitting it
   // into a row and column gives every particle its own pair of small whole
@@ -78,16 +206,38 @@ void main() {
   // The particle's loose position: a random spot on the frame.
   vec2 loose = vec2(random(seed, 1.0), random(seed, 2.0));
 
-  // Wander around that spot. Smooth noise picks a direction that changes
-  // slowly over time, and nearby particles get similar directions, so they
-  // drift in loose currents instead of jittering.
-  float heading = valueNoise(loose * 3.0 + uTime * uSpeed * 0.2) * FULL_TURN * 2.0;
+  // Width divided by height, used to measure distance evenly on both axes.
+  float aspect = uResolution.x / uResolution.y;
 
-  // Each particle goes its own fraction of the full distance. If they all
-  // went the same distance, neighbours would stay in step and the dust would
-  // bunch into hard lines where two currents meet.
-  float reach = uDrift * random(seed, 8.0);
-  loose += vec2(cos(heading), sin(heading)) * reach;
+  // The size of the frame measured in swirls, and where the particle's spot
+  // is in it. Stretching x by the aspect keeps the swirls round on a wide
+  // frame.
+  vec2 frame = vec2(aspect, 1.0) / uSwirlSize;
+  vec2 adrift = loose * frame;
+
+  // Each particle is carried its own share of the full distance, from 0.3 to
+  // all of it, so neighbours part company and the dust has some depth.
+  // Under the stirring flow every share stays evenly spread on its own, so
+  // the mix does too.
+  float reach = uDrift * mix(0.3, 1.0, random(seed, 8.0));
+
+  // The length of one step, in swirls, for a flow of speed 1, and never
+  // longer than a step can safely be.
+  float stride = min(reach / uSwirlSize * FLOW_GAIN / float(FLOW_STEPS), MAX_STRIDE);
+
+  // Carry the particle along the flow a step at a time: ask the flow which
+  // way it runs here, move a short way, and ask again. Nothing is remembered
+  // from the frame before. The whole trip is walked afresh every frame, from
+  // the same starting spot, through a flow that has changed very slightly,
+  // so the particle's place moves smoothly as time passes. Dust that is
+  // being gathered gets part of the way to a valley floor in one trip and no
+  // farther, which is why the strands stay soft.
+  for (int stepNumber = 0; stepNumber < FLOW_STEPS; stepNumber++) {
+    adrift += flowAt(adrift, frame, uTime * uSpeed, uWisps) * stride;
+  }
+
+  // Back from swirls to a 0-1 position on the frame.
+  loose = adrift / frame;
 
   // Look for a home on a bright part of the second input. This is rejection
   // sampling: pick a random spot, keep it if the picture is bright there,
@@ -129,9 +279,6 @@ void main() {
 
   // Move from the loose position to home.
   vec2 position = mix(loose, home, gathered);
-
-  // Width divided by height, used to measure distance evenly on both axes.
-  float aspect = uResolution.x / uResolution.y;
 
   // The arrow from the pointer to the particle, and its length.
   vec2 fromPointer = (position - uMouse) * vec2(aspect, 1.0);

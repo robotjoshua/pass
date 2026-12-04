@@ -10,7 +10,8 @@
         "uPointSize": 6,
         "uBrightness": 0.25,
         "uDrift": 0.15,
-        "uSpeed": 0.6
+        "uSpeed": 0.6,
+        "uWisps": 1
       }
     },
     {
@@ -20,7 +21,8 @@
         "uBrightness": 0.7,
         "uColorB": "#ffffff",
         "uShimmer": 0,
-        "uDrift": 0.03
+        "uDrift": 0.03,
+        "uWisps": 0
       }
     }
   ]
