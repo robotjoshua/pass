@@ -35,9 +35,27 @@ All notable changes to PASS are recorded here. The format follows
 - Screen capture as a media input: a screen, a window or a browser tab.
 - "Show whole picture" on each input, which shrinks a picture to fit the
   frame where "Fill frame" crops it. Every exporter places it the same way.
+- A depth input, D, beside inputs A and B. It takes a grey picture in which
+  brightness is distance, and "White is near" or "White is far" in its menu
+  says which way round the file is drawn. A shader reads it through the new
+  built-in `uDepth`, where 0 is always the nearest point and 1 the farthest.
+- Three depth effects, which makes 30. Fog fades the distance into a colour
+  by the Beer-Lambert law, and can lie low and drift. Focus Blur is a depth
+  of field that keeps one distance sharp. Parallax turns a flat picture into
+  a shallow 3D scene that follows the pointer.
+- A Landscape sample and its depth map, to try the depth effects on.
+- Depth follows the chain. A layer that reads depth is wired to the nearest
+  layer before it that has a Depth output, such as Parallax, so effects after
+  one that moves the picture read a depth map moved the same way.
+- The page, web component and three.js exports carry the depth map:
+  `setInput('depth', image)`, a `src-depth` attribute, and `depth` in the
+  three.js `render()` call.
 
 ### Changed
 
+- A bypassed or deleted node with several outputs passes on, for each output,
+  the input of the same name, where it used to pass its main input on all of
+  them. A new layer takes over only the wires that carried the picture.
 - Bloom is rebuilt on a six-level pyramid and works on amounts of light. Its
   glow is now both tight and wide at once, where the old one stopped at a
   fixed radius. The Radius control is replaced by Spread, and the glow is

@@ -13,7 +13,7 @@ raw GLSL.
 
 - **A stack and a graph.** Layers with bypass, opacity and blend modes, and
   the same layers as nodes with wires for branching and merging.
-- **27 effects**, each one shader commented line by line: post-processing,
+- **30 effects**, each one shader commented line by line: post-processing,
   distortion, transitions, generative backgrounds, particles, feedback and
   utility nodes. See them all in [docs/effects.md](docs/effects.md).
 - **A live editor.** Shaders recompile as you type, errors land on the right
@@ -81,9 +81,9 @@ A frame has three parts ([renderer.ts](src/renderer/renderer.ts)):
 
 ### Media inputs
 
-A stack reads up to two pictures, input A and input B. Each row at the top of
-the left panel opens a menu of what the input can be, and files can also be
-dropped on a row or on the preview.
+A stack reads up to two pictures, input A and input B, and a depth map, input
+D. Each row at the top of the left panel opens a menu of what the input can
+be, and files can also be dropped on a row or on the preview.
 
 | Source           | What it is                                                         |
 | ---------------- | ------------------------------------------------------------------ |
@@ -109,6 +109,14 @@ dropped on a row or on the preview.
   the Font menu reads a TTF, OTF, WOFF or WOFF2 from disk. Size is the height
   of the letters as a share of the frame; a line too long for the frame
   shrinks the text until it fits.
+
+- **Depth.** Input D takes a depth map: a grey picture, the same shape as
+  input A, in which brightness says how far away each pixel is. Fog, Focus
+  Blur and Parallax read it. A mist pass rendered out of Blender is one, and
+  so is the output of a depth estimator run on a photograph. Most depth maps
+  are white where the scene is near; "White is far" in the row's menu is for
+  the ones drawn the other way. The Landscape sample has a matching Landscape
+  depth sample. With no depth map every pixel counts as nearest.
 
 Every source is, to the renderer, an element it can upload as a texture: an
 `<img>`, a `<video>` or a `<canvas>` ([media-input.ts](src/media/media-input.ts)).
@@ -180,20 +188,29 @@ every layer is a node, in the manner of Blender's compositor.
 
 - **Every node is a pass.** A node is an ordinary PASS shader with a header,
   controls and a Code tab, and a wire carries a whole picture from one node to
-  an input of another. Input A, Input B and Output are always there.
+  an input of another. Input A, Input B, Depth and Output are always there.
 - **Sockets come from the shader**
   ([sockets.ts](src/stack/sockets.ts)). Every node has the Image input,
   `uInput`, which is also what its opacity and blend mode mix over and what a
-  bypassed node passes on. A shader that mentions `uInputB` gets a B input.
-  Each sampler it declares for itself, such as
+  bypassed node passes on. A shader that mentions `uInputB` gets a B input,
+  and one that mentions `uDepth` gets a Depth input. Each sampler it declares
+  for itself, such as
   `uniform sampler2D uMask; // @ui label="Mask"`, becomes one more input. An
   input with no wire reads black.
 - **More than one output.** A header tag such as `@outputs Red, Green, Blue`
   gives a node several outputs. PASS draws the node once for each output that
-  has a wire, and sets the built-in `uOutput` to say which.
+  has a wire, and sets the built-in `uOutput` to say which. An output named
+  after one of the node's inputs stands for that input when the node is
+  bypassed or deleted: Parallax has Image and Depth outputs, and switched off
+  it passes its picture and its depth map straight through.
 - **The list and the graph edit the same thing.** Adding, deleting, moving or
   duplicating a layer in the list rewires its neighbours around it, so a stack
   built only from the list is a straight chain from Input A to Output.
+- **Depth follows the chain.** A layer that reads depth is wired to the
+  nearest layer before it with a Depth output, or to the Depth node when there
+  is none. Parallax moves the picture, so the effects after it read the depth
+  map Parallax moved the same way, and their fog and focus stay on the things
+  they belong to. A depth wire you place by hand is left alone.
 - **No loops.** A wire that would make a node depend on itself is refused,
   because neither pass could run first
   ([topology.ts](src/stack/topology.ts)). The same file puts the layers in an
@@ -221,6 +238,7 @@ define and the built-in uniforms:
 | -------------- | ----------- | --------------------------------------------------------------------- |
 | `uInput`       | `sampler2D` | The picture wired to the Image input                                  |
 | `uInputB`      | `sampler2D` | The picture wired to the B input                                      |
+| `uDepth`       | `sampler2D` | The depth map wired to the Depth input: 0 nearest, 1 farthest         |
 | `uFeedback`    | `sampler2D` | This pass's own output from the last frame                            |
 | `uPyramid`     | `sampler2D` | Pyramid effects: the picture from the draw before this one            |
 | `uPyramidDown` | `sampler2D` | Pyramid effects: what this level held on the way down                 |
@@ -295,7 +313,7 @@ the machine, not the work, so they are saved in the browser
 
 ## The effect library
 
-PASS ships with 27 effects. Each is a folder in
+PASS ships with 30 effects. Each is a folder in
 [src/shaders/presets/](src/shaders/presets/) holding one shader, commented line
 by line, and a `meta.json` with its category and presets. Adding a folder adds
 an effect; nothing else has to be registered.
@@ -306,15 +324,15 @@ an effect; nothing else has to be registered.
 
 Every effect is pictured in [docs/effects.md](docs/effects.md).
 
-| Category   | Effects                                            |
-| ---------- | -------------------------------------------------- |
-| Post       | Bloom, Blur, Colour Grade, Film Grain, Light Leaks |
-| Distort    | Mouse Displacement, RGB Split, Ripple              |
-| Generative | Gradient Mesh, Noise Flow                          |
-| Transition | Dissolve, Liquid, Morph, Pixelate, Reveal, Warp    |
-| Particles  | Particles                                          |
-| Stylize    | CRT, Dither, Halftone                              |
-| Feedback   | Trails                                             |
+| Category   | Effects                                                             |
+| ---------- | ------------------------------------------------------------------- |
+| Post       | Bloom, Blur, Colour Grade, Film Grain, Focus Blur, Fog, Light Leaks |
+| Distort    | Mouse Displacement, Parallax, RGB Split, Ripple                     |
+| Generative | Gradient Mesh, Noise Flow                                           |
+| Transition | Dissolve, Liquid, Morph, Pixelate, Reveal, Warp                     |
+| Particles  | Particles                                                           |
+| Stylize    | CRT, Dither, Halftone                                               |
+| Feedback   | Trails                                                              |
 
 The six utility nodes are plain effects too, made for wiring in the graph view:
 
@@ -334,6 +352,12 @@ The six utility nodes are plain effects too, made for wiring in the graph view:
   it.
 - **Particles** gather into the bright areas of input B as progress rises. Pick
   the Wordmark sample for B to see them form the word PASS.
+- **Fog, Focus Blur and Parallax** read the depth map in input D. Fog fades
+  far things into a colour, Focus Blur keeps one distance sharp, and Parallax
+  slides near things further than far ones as the pointer moves. Pick the
+  Landscape sample for A and Landscape depth for D to try them. Put a blur
+  after Parallax and not before it: a blurred edge no longer matches the
+  depth map, and Parallax would leave it behind.
 - **Presets** are named sets of control values. The menu at the top of the
   Controls tab applies one, and reads Custom once a control has been moved
   away from it. A preset lists only the values that differ from the defaults
@@ -382,6 +406,11 @@ const effect = new PassEffect(renderer);
 effect.set('uGrainAmount', 0.2);
 effect.render({ input: texture, time: clock.getElapsedTime() });
 ```
+
+A stack that reads a second picture or a depth map takes them the same way in
+each export: `src-b` and `src-depth` on the element, `setInput('b', image)`
+and `setInput('depth', image)` on the page's player, and `inputB` and `depth`
+in the three.js `render()` call.
 
 - **One plan, drawn three ways.** The list of steps a frame runs is worked out
   by [frame-plan.ts](src/renderer/frame-plan.ts), a function with no GPU in

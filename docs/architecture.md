@@ -118,7 +118,9 @@ calls nothing on the GPU, so it can be read, tested and reused without one.
   layer the output does not depend on never appears in the plan, and every
   layer comes after the ones it reads.
 - **It skips what cannot or need not run.** A bypassed layer, or one whose
-  shader has never compiled, is replaced by whatever feeds its main input.
+  shader has never compiled, is replaced by whatever feeds its main input. A
+  node with several outputs passes on, for each, the input of the same name,
+  so a bypassed Parallax hands its depth map on as the depth map.
 - **It decides whether a blend is needed.** At full opacity in Normal mode the
   effect's result is already the layer's result. Otherwise the step is marked
   as blended, and the renderer draws the effect to one side and mixes it over
@@ -146,7 +148,10 @@ value and calls `Renderer.render`
    A video or a live source is uploaded and fitted every frame. Anything else
    is done again only when the source's `revision` number has moved, which is
    how text, vector art and image sequences say that their canvas changed.
-   Effects therefore never deal with aspect ratio.
+   Effects therefore never deal with aspect ratio. The depth input goes
+   through the same pass, which also turns a white-is-near depth map over, so
+   that `uDepth` is 0 at the nearest point whichever way the file was drawn.
+   A media input nothing reads is not uploaded, and an empty one reads black.
 2. **Run the steps.** For each step in the plan, the renderer binds the
    step's program and its framebuffer, sets the viewport, binds the input
    textures, sends the uniforms and draws one triangle that covers the frame

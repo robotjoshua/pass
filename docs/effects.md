@@ -1,6 +1,6 @@
 # The effects of PASS
 
-PASS ships with 27 effects. Each one is a single shader, commented line by
+PASS ships with 30 effects. Each one is a single shader, commented line by
 line, in its own folder under [src/shaders/presets/](../src/shaders/presets/).
 The description and the interview line under each picture are read from the
 header comment at the top of that shader, which is also what the app's Info
@@ -73,6 +73,35 @@ the edges, so clean digital footage reads as shot on film.
 Source: [film-grain/shader.frag](../src/shaders/presets/film-grain/shader.frag).
 Shown: the Pushed 16mm preset, on the Shapes sample.
 
+### Focus Blur
+
+![Focus Blur](screenshots/focus-blur.webp)
+
+Keeps one distance sharp and blurs what is nearer and farther, the way a
+camera lens with a wide aperture does.
+
+> Depth of field is a blur whose radius, the circle of confusion, comes from
+> each pixel's distance from the focal plane. I gather samples on a
+> golden-angle spiral and weight each one by whether its own circle reaches
+> the pixel, which stops sharp edges bleeding into the blur.
+
+Source: [focus-blur/shader.frag](../src/shaders/presets/focus-blur/shader.frag).
+Shown: default settings, on the Landscape sample with its depth map.
+
+### Fog
+
+![Fog](screenshots/fog.webp)
+
+Fills the scene with fog that thickens with distance, so far things fade into
+it and near things stay clear. It can lie low and drift.
+
+> Depth fog is the Beer-Lambert law: the light that survives is e to the power
+> of minus density times distance. I read the distance from a depth map and
+> mix toward the fog colour by what was lost.
+
+Source: [fog/shader.frag](../src/shaders/presets/fog/shader.frag).
+Shown: the Ground fog preset, on the Landscape sample with its depth map.
+
 ### Light Leaks
 
 ![Light Leaks](screenshots/light-leaks.webp)
@@ -103,6 +132,21 @@ bend is strongest.
 > the effect stays local.
 
 Source: [mouse-displacement/shader.frag](../src/shaders/presets/mouse-displacement/shader.frag).
+
+### Parallax
+
+![Parallax](screenshots/parallax.webp)
+
+Turns a flat picture into a shallow 3D scene. As the viewpoint moves, near
+things slide further than far ones and pass in front of them.
+
+> This is parallax occlusion mapping. I treat the depth map as a height field,
+> march the view ray through it in layers until it passes below the surface,
+> then binary-search the last step so the hit is exact and edges do not break
+> into stripes.
+
+Source: [parallax/shader.frag](../src/shaders/presets/parallax/shader.frag).
+Shown: the Deep scene preset, on the Landscape sample with its depth map.
 
 ### RGB Split
 

@@ -35,6 +35,7 @@ author tests by hand.
 13. CRT and Colour Grade rebuilt in linear light, and three more transitions
 14. More media inputs: sharp SVG, text, image sequences, animations, screen
     capture, and a fill or whole-picture fit
+15. A depth input and `uDepth`, with Fog, Focus Blur and Parallax
 
 Stage 8 was added on 2026-12-03 at the author's request. The decisions behind
 it:
@@ -208,7 +209,13 @@ of source, add a file in `media/` that returns one, and keep to these rules:
   and screen tracks.
 - **The renderer and the exports fit a picture the same way.** A change to
   `fit.frag` or to the fit scale is made in `renderer.ts`,
-  `runtime-player.js` and `runtime-three.js` together.
+  `runtime-player.js` and `runtime-three.js` together. The same goes for the
+  list of pictures every frame starts with (black, A, B, depth) and for the
+  turning over of a white-is-near depth map, which the fit pass does.
+- **Depth travels down the chain.** `stack.ts` wires a layer's Depth input to
+  the nearest Depth output before it, and puts those wires right again when a
+  layer is added, moved, duplicated or removed. A wire someone placed by hand
+  is never touched. Keep that true when changing how the list rewires.
 
 ## Dependencies
 

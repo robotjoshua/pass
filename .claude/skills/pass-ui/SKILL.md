@@ -131,7 +131,9 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
   the picture is fitted, with a hairline between the groups and a check on
   the current choice. A source with settings shows them directly under its
   row as ordinary control rows, on the panel's left edge; there is no dialog
-  and no disclosure arrow. A text row is named by its first line.
+  and no disclosure arrow. A text row is named by its first line. The depth
+  input is the third row, lettered D. Its menu has the depth samples, "Choose
+  files…" and "None", the two fits, and "White is near" or "White is far".
 - **Text fields.** A multi-line field on `--color-bg` with a hairline border,
   4px radius and 13px Inter, two lines tall and not resizable. The border
   brightens to `--color-text-faint` on hover and takes the focus ring.

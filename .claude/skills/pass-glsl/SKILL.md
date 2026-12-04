@@ -39,6 +39,7 @@ precision highp float;
 #define PASS_QUALITY 1          // 1 = high, 0 = low
 uniform sampler2D uInput;       // the picture wired to the node's Image input
 uniform sampler2D uInputB;      // the picture wired to its B input, for transitions
+uniform sampler2D uDepth;       // the depth map wired to its Depth input: 0 nearest, 1 farthest
 uniform sampler2D uFeedback;    // this pass's own output from the last frame
 uniform sampler2D uPyramid;     // pyramid effects: the picture from the draw before this one
 uniform sampler2D uPyramidDown; // pyramid effects: what this level held on the way down
@@ -72,8 +73,9 @@ Because the prelude declares them, a shader must not redeclare the built-ins,
 do not invent new ones inside a shader.
 
 PASS detects what a pass needs from its source. A feedback buffer is allocated
-only if the shader mentions `uFeedback`, and the second input is bound only if
-it mentions `uInputB`. Nothing has to be declared in `meta.json`.
+only if the shader mentions `uFeedback`, the second input is bound only if it
+mentions `uInputB`, and the depth input only if it mentions `uDepth`. Nothing
+has to be declared in `meta.json`.
 
 ## Pyramid effects
 
@@ -118,6 +120,13 @@ shader too (`src/stack/sockets.ts`), so there is still one source of truth.
   bypassed node passes on.
 - **B.** A shader that mentions `uInputB` gets a second input. It starts wired
   to media input B, which is what a transition wants.
+- **Depth.** A shader that mentions `uDepth` gets a Depth input. Read its red
+  channel: 0 is the nearest point of the scene and 1 the farthest, whichever
+  way the file was drawn, because PASS turns a white-is-near map over before
+  any effect sees it. It starts wired to the depth map that goes with the
+  layer's picture: the Depth output of the nearest layer before it that has
+  one, or media input D. With no depth map it reads 0, nearest, everywhere,
+  so make sure the effect does something harmless then.
 - **More inputs.** A sampler the shader declares for itself is one more input,
   labelled by its annotation:
 
@@ -141,6 +150,13 @@ shader too (`src/stack/sockets.ts`), so there is still one source of truth.
   to its number, counted from 0 in the order the tag lists them. `main`
   branches on `uOutput` and writes that output's picture. A feedback effect
   has a single output, because it can only be drawn once a frame.
+
+- **An output named after an input stands for it.** When a node is bypassed
+  or deleted, each of its outputs passes on the input with the same label,
+  and the main input if there is none. An effect that moves the picture and
+  reads depth, as Parallax does, therefore declares `@outputs Image, Depth`
+  and writes the depth map moved the same way on output 1. The stack wires
+  the depth effects after it to that output.
 
 A wire carries an 8-bit picture, so anything a node writes is clipped to 0-1.
 
@@ -347,9 +363,9 @@ void main() {
 - **Coordinates.** `vUv` and `uMouse` run 0-1 with the origin at the bottom
   left. For anything that must stay round or square on screen, correct for
   aspect with `uResolution.x / uResolution.y`.
-- **Inputs are already fitted.** `uInput`, `uInputB` and `uFeedback` are the
-  same size as the render target. Media is fitted to the frame before the first
-  effect, so a shader never handles media aspect ratio.
+- **Inputs are already fitted.** `uInput`, `uInputB`, `uDepth` and `uFeedback`
+  are the same size as the render target. Media is fitted to the frame before
+  the first effect, so a shader never handles media aspect ratio.
 - **Alpha.** Write `1.0` unless the effect is specifically about transparency.
 - **Naming.** Uniforms `uPascalCase`, functions and locals `camelCase`,
   constants `UPPER_SNAKE_CASE`. Use whole words: `distanceFromCenter`, not `d`.
