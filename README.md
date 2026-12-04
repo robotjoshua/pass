@@ -388,6 +388,43 @@ full-screen draw, where a tool that fuses nodes into one shader would pay
 once. And pictures between nodes are 8 bits per channel, 0 to 1, so a value
 outside that range is clipped on the way.
 
+### The timeline
+
+The timeline chains transitions over time. It is a list of shots, each a
+picture, a video or an image sequence held for a number of seconds, and
+between each two shots a transition: one of the stack's transition layers (a
+layer that reads input B), how long it takes and how it eases. While shot N
+holds it is in input A and shot N + 1 waits in input B; then transition N
+runs its layer's progress from 0 to 1, B becomes A, and the next shot loads
+into B. Every other layer stays at 0, so a stack can hold several transitions
+and the timeline picks which one each cut uses. A gap set to Cut, or whose
+layer has left the stack, swaps the shots at once.
+
+`T` or the button in the top bar opens the strip under the preview
+([timeline-strip.ts](src/ui/timeline-strip.ts)). Its top row has Play (`K`),
+Loop, the time, and a track with a block for each shot and each transition,
+as wide as the time it takes, under a playhead. Press the track to move the
+playhead, drag to scrub, and press a block to edit it in the row beneath:
+a shot's picture, hold, place and removal, or a transition's layer, duration
+and easing. The easings are Linear, Ease in, Ease out, Ease in and out, and
+Custom curve, a cubic Bézier whose two handles are set by four scrubbers, as
+in CSS.
+
+The timeline plays only with two shots or more. Until then, and in every
+stack saved before it, PASS works exactly as it did, with the Progress slider
+under the preview; while it plays that slider is hidden, because the timeline
+sets progress. Shots are the timeline's own media
+([timeline-player.ts](src/media/timeline-player.ts)), so the input rows keep
+what they had and come back when the timeline stops playing. The clock moves
+by the frame's time while playing and is separate from the time effects
+animate by, so pausing the timeline does not stop a noise from drifting.
+
+How a share of the time becomes a share of the progress is a cubic Bézier
+from (0, 0) to (1, 1) whose x is time and y is progress. PASS finds the
+point on the curve whose x is the time asked for by Newton's method, falling
+back to halving the range, then reads its y
+([timeline.ts](src/stack/timeline.ts)).
+
 ### What PASS adds to a shader
 
 PASS never rewrites an effect's source. It adds two things, both visible in
@@ -542,12 +579,18 @@ preview works too. Opening a stack replaces the current one.
 
 A saved stack carries each layer's full shader source along with its bypass,
 opacity, blend mode, control values, the controls that follow the sound,
-wires and place in the graph view
+wires and place in the graph view, and the timeline
 ([stack-file.ts](src/presets/stack-file.ts)). It therefore keeps your edits,
 and still opens after the library changes. The file is validated when it is
 read: anything that is not a PASS stack is turned away, a malformed layer,
 wire or value falls back to its default, and a wire that would close a loop is
-cut. Files from before the graph (version 1) still open, wired as a chain.
+cut. Files from before the graph (version 1) still open, wired as a chain,
+and files from before the timeline open with an empty one.
+
+A sample shot is saved by its address, which must be one of PASS's samples,
+so a stack file cannot make PASS fetch from elsewhere. A shot from your own
+file keeps only its name, since the file is not saved: after a reload its
+block reads faint and its picture menu offers to choose the file again.
 
 ## Exporting
 
@@ -563,7 +606,7 @@ can be copied or downloaded, and every export runs as it is, with no edits.
 | Three.js      | `pass-effect.three.js`     | An ES module with a `PassEffect` class for a three.js renderer   |
 | GLSL          | `<effect>.frag` or `.vert` | The selected layer's shader, exactly as it is sent to the GPU    |
 | PNG           | `pass-frame.png`           | The current frame at the preview's pixel size                    |
-| WebM          | `pass-recording.webm`      | 3, 5 or 10 seconds of the preview, optionally sweeping progress  |
+| WebM          | `pass-recording.webm`      | 3, 5 or 10 seconds of the preview, or the whole timeline         |
 
 ```html
 <script src="pass-effect.js"></script>
@@ -596,6 +639,22 @@ player.setAudio(music);
 Until then the controls stay where they were set, so the export shows the
 stack at rest. The sound itself is not written into the file.
 
+A stack with a timeline plays it in every export, from the start, with the
+same holds, transitions and easing, and loops if the timeline does. The page
+and the element carry each shot as a PNG inside the file; the three.js class
+is given a texture for each shot. Each can be steered:
+
+```js
+player.pause(); // the page: also player.play(), player.seek(seconds)
+document.querySelector('pass-effect').seek(2.5); // the element
+effect.setShots([first, second, third]); // three.js, then render() as before
+```
+
+The element also has `currentTime` and `duration`, and the page's player and
+the three.js class `time`, `duration` and `setLoop(loop)`. A video shot
+travels as the frame the preview showed when you exported. WebM records the
+whole timeline from its start, however long it is.
+
 A 3D model travels as a still: the page and the element carry the frame the
 preview is showing when you export, at the preview's size, and it stands
 where the camera and its animation left it. The model's depth, when input D
@@ -614,6 +673,12 @@ and pass that as `input`, and its depth as `depth`.
   and the three.js class are ordinary files in `src/export/`, linted and
   formatted like the rest. An exporter fills in the stack and nothing else, so
   what you read in the repository is what you get in the file.
+- **The timeline is timed the same way.** The timing and the easing live
+  twice, in [timeline.ts](src/stack/timeline.ts) for the preview and in
+  [runtime-timeline.js](src/export/runtime-timeline.js) for the exports,
+  with the same steps and constants, and give the same shots and the same
+  progress for every moment, to the last digit. The runtime is written into
+  an export only when the stack has a timeline.
 - **Sound is measured the same way.** The measuring lives twice, in
   [audio-bands.ts](src/media/audio-bands.ts) for the preview and in
   [runtime-audio.js](src/export/runtime-audio.js) for the exports, with the
@@ -813,7 +878,8 @@ rest of the app needs.
 - **Preview**: the canvas, with the performance readout in its top-left corner
   ([perf-readout.ts](src/ui/perf-readout.ts)) and a strip beneath it for
   the Stack and Scratch switch with the scratch's actions, messages, the
-  progress slider and the frame size. The readout's figures sit
+  progress slider and the frame size. The timeline strip sits above it when
+  open. The readout's figures sit
   straight on the picture with a thin outline, so they stay readable over
   light and dark frames alike. It is hidden while the editor is over the
   preview.
@@ -843,6 +909,8 @@ Every colour, size and duration comes from
 | `[`         | Toggle left panel           |
 | `]`         | Toggle right panel          |
 | `N`         | Toggle the graph view       |
+| `T`         | Toggle the timeline         |
+| `K`         | Play or pause the timeline  |
 | `S`         | Show the stack or scratch   |
 | `P`         | Change the readout          |
 | `1` `2` `3` | Show Controls, Code or Info |
