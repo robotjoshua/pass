@@ -53,6 +53,7 @@ import type { Layer } from './stack/layer';
 import { DEPTH_INPUT, parseSockets } from './stack/sockets';
 import { createStack } from './stack/stack';
 import { createShell } from './ui/app-shell';
+import type { ScratchLink } from './assist/scratch-link';
 import type { AssistPanel } from './ui/assist-panel';
 import { createAudioRow } from './ui/audio-row';
 import { createCodePanel } from './ui/code-panel';
@@ -76,6 +77,9 @@ import { installTooltips } from './ui/tooltip';
 
 /** The inputs that can hold a 3D model. */
 const MODEL_SLOTS = ['a', 'b'] as const;
+
+/** Why there is no scratch, when the browser will not give PASS a second WebGL2 context. */
+const SCRATCH_REFUSED = 'The scratch needs a second WebGL2 context, which the browser refused.';
 
 /** How long typing must pause before the shader is recompiled. */
 const COMPILE_DELAY_MS = 300;
@@ -514,18 +518,25 @@ function start(): void {
             return layer ? (compiles.get(layer.id)?.header.name ?? 'Untitled') : null;
           },
           onWrite: async ({ description, image, mode }, onStatus, signal) => {
+            const working = mode === 'scratch' ? scratch : null;
+            if (mode === 'scratch' && !working) {
+              throw new Error(SCRATCH_REFUSED);
+            }
             const target = mode === 'change' ? stack.selected : null;
-            // Claude works on the stack, so the preview goes back to it.
-            setView('stack');
-            const result = await runAssist(
-              {
-                description,
-                image,
-                current: target && {
+            // Claude works on what it was asked to change, so the preview
+            // shows that while it works.
+            setView(working ? 'scratch' : 'stack');
+            const current = working
+              ? {
+                  name: scratchCompile?.header.name ?? 'Untitled',
+                  source: working.layer.source,
+                }
+              : target && {
                   name: compiles.get(target.id)?.header.name ?? 'Untitled',
                   source: target.source,
-                },
-              },
+                };
+            const result = await runAssist(
+              { description, image, current },
               {
                 pictures: {
                   a: renderer.readInput('a'),
@@ -538,6 +549,12 @@ function start(): void {
               },
             );
             const note = result.note === '' ? 'Done.' : result.note;
+            if (working) {
+              // Into the scratch's editor, as one edit undo takes back.
+              setView('scratch');
+              codePanel.replaceSource(result.source);
+              return `${note} ${formatModifier()}+Z in the Code tab undoes it.`;
+            }
             if (!target) {
               // A new effect goes in after the selected layer, as one from
               // the library does.
@@ -647,9 +664,12 @@ function start(): void {
   let scratchCompile: LayerCompile | undefined;
   /** Whether the scratch's source has been edited since it was last compiled. */
   let scratchEdited = false;
+  /** The scratch's file, under the dev server, which other tools can write the scratch through. */
+  let scratchLink: ScratchLink | null = null;
   const compileScratch = (): void => {
     if (scratch) {
       scratchCompile = compileWith(scratch.renderer, scratch.layer, scratchCompile);
+      scratchLink?.write(scratch.layer.source, scratchCompile.errors);
     }
   };
   compileScratch();
@@ -877,7 +897,7 @@ function start(): void {
       return;
     }
     if (next === 'scratch' && !scratch) {
-      previewBar.setStatus('The scratch needs a second WebGL2 context, which the browser refused.');
+      previewBar.setStatus(SCRATCH_REFUSED);
       previewBar.setView(view);
       return;
     }
@@ -961,7 +981,7 @@ function start(): void {
       return;
     }
     if (!scratch) {
-      previewBar.setStatus('The scratch needs a second WebGL2 context, which the browser refused.');
+      previewBar.setStatus(SCRATCH_REFUSED);
       return;
     }
     previewBar.setStatus('');
@@ -1271,6 +1291,26 @@ function start(): void {
     resizes.observe(scratch.canvas);
   }
   setView(shell.view);
+
+  // Under the dev server the scratch is kept in `.pass/scratch.frag` as well,
+  // and a change made to that file outside PASS, by hand or by Claude Code,
+  // comes into the scratch. A build has no `import.meta.hot`, and none of it.
+  const hot = import.meta.hot;
+  if (hot && scratch) {
+    void import('./assist/scratch-link').then(({ linkScratchFile }) => {
+      scratchLink = linkScratchFile(hot, scratch.layer.source, (source) => {
+        if (source === scratch.layer.source) {
+          return;
+        }
+        // The file goes into the editor as one edit, which undo takes back.
+        setView('scratch');
+        codePanel.replaceSource(source);
+        previewBar.setStatus(
+          `The scratch was changed in .pass/scratch.frag. ${formatModifier()}+Z in the Code tab undoes it.`,
+        );
+      });
+    });
+  }
 
   // Watch the stage, not the canvas, so the pointer still drives the effect
   // when the editor is laid over the preview.

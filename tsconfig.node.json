@@ -1,7 +1,8 @@
 {
   // The files that run in Node rather than the browser: the Vite config and
-  // the dev server's library writer. They get Node's types; the app in
-  // `tsconfig.json` does not, so browser code cannot reach for `process`.
+  // the dev server's library writer and scratch file. They get Node's types;
+  // the app in `tsconfig.json` does not, so browser code cannot reach for
+  // `process`.
   // The library writer checks meta.json with the app's own code, which names
   // WebGL types, so the DOM's types are here as well.
   "compilerOptions": {
@@ -24,5 +25,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["vite.config.ts", "vite-library.ts"]
+  "include": ["vite.config.ts", "vite-library.ts", "vite-scratch.ts"]
 }

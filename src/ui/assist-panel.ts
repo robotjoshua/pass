@@ -5,8 +5,8 @@ import { chooseFile } from './file-picker';
 import { createSegmented } from './segmented';
 import { formatModifier } from './shortcuts';
 
-/** Whether a request writes a new effect or changes the selected layer. */
-export type AssistMode = 'new' | 'change';
+/** Whether a request writes a new effect, changes the selected layer or changes the scratch. */
+export type AssistMode = 'new' | 'change' | 'scratch';
 
 /** What the author asked for in the tab. */
 export interface AssistInput {
@@ -142,6 +142,7 @@ export function createAssistPanel(options: AssistPanelOptions): AssistPanel {
     items: [
       { id: 'new', label: 'New effect' },
       { id: 'change', label: 'Change layer' },
+      { id: 'scratch', label: 'Scratch' },
     ],
     value: mode,
     onChange: (next) => {
@@ -166,11 +167,13 @@ export function createAssistPanel(options: AssistPanelOptions): AssistPanel {
   function arrange(): void {
     const target = options.selectedName();
     field.placeholder =
-      mode === 'change'
-        ? target === null
-          ? 'Select a layer to change'
-          : `Describe the change to ${target}`
-        : 'Describe the effect';
+      mode === 'scratch'
+        ? 'Describe the change to the scratch'
+        : mode === 'change'
+          ? target === null
+            ? 'Select a layer to change'
+            : `Describe the change to ${target}`
+          : 'Describe the effect';
     imageRow.hidden = image === null;
     attach.hidden = image !== null;
     write.textContent = task === 'write' ? 'Stop' : 'Write';

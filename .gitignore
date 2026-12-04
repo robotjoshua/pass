@@ -5,6 +5,9 @@ node_modules/
 dist/
 *.tsbuildinfo
 
+# The scratch's files, which the dev server keeps for editing from outside PASS
+.pass/
+
 # Local environment
 .env
 .env.*

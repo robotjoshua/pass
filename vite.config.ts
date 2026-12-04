@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import { defineConfig } from 'vite';
 import { libraryWriter } from './vite-library';
+import { scratchFile } from './vite-scratch';
 
 /**
  * The settings in `.env.local`, which git ignores. They are read from the
@@ -43,7 +44,9 @@ export default defineConfig(({ command }) => {
       __PASS_ASSIST_PATH__: JSON.stringify(assist ? claudePath : ''),
       __PASS_LIBRARY_PATH__: JSON.stringify(libraryPath),
     },
-    plugins: assist ? [libraryWriter(libraryPath)] : [],
+    // The scratch's file needs no key: anything on the author's machine,
+    // Claude Code included, can write the scratch through it.
+    plugins: [scratchFile(), ...(assist ? [libraryWriter(libraryPath)] : [])],
     build: {
       target: 'es2022',
       sourcemap: true,
