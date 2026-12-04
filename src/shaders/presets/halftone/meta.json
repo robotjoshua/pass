@@ -2,7 +2,7 @@
   "category": "Stylize",
   "presets": [
     { "name": "Newspaper", "values": {} },
-    { "name": "Fine screen", "values": { "uDotSize": 4, "uSoftness": 0.7, "uContrast": 1.3 } },
+    { "name": "Magazine", "values": { "uInks": 1, "uDotSize": 6, "uSoftness": 0.8 } },
     {
       "name": "Poster red",
       "values": { "uDotSize": 16, "uAngle": 15, "uInkColor": "#c8321e", "uPaperColor": "#f6efe2" }
