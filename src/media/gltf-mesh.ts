@@ -1,5 +1,12 @@
-import { indexOf, numberOf, readAccessor, recordOf, refuseUnreadable } from './gltf-buffers';
-import type { ModelGeometry } from './model';
+import {
+  indexOf,
+  listOf,
+  numberOf,
+  readAccessor,
+  recordOf,
+  refuseUnreadable,
+} from './gltf-buffers';
+import type { ModelGeometry, ModelMorphs } from './model';
 import { measure } from './model-bounds';
 
 type Json = Readonly<Record<string, unknown>>;
@@ -16,7 +23,9 @@ const wholeNumbers = (length: number): Uint32Array => new Uint32Array(length);
 
 /**
  * Read one primitive, a mesh drawn with one material, as a list of separate
- * triangles. Returns null for points and lines, which PASS does not draw.
+ * triangles, with the joints that bend it and the morph targets that
+ * reshape it when it has them. Returns null for points and lines, which
+ * PASS does not draw.
  */
 export function readPrimitive(
   name: string,
@@ -51,6 +60,19 @@ export function readPrimitive(
   const normals = sized(read('NORMAL', [3]), 3);
   const uvs = sized(read('TEXCOORD_0', [2]), 2);
   const colors = readColors(read('COLOR_0', [3, 4]), count);
+  // A skin needs both: which joints move each corner, and by how much.
+  const jointList = sized(read('JOINTS_0', [4]), 4);
+  const weightList = jointList && sized(read('WEIGHTS_0', [4]), 4);
+  const joints = weightList && jointList;
+  const jointWeights = weightList && evenOut(weightList);
+  const morphs = readMorphs(
+    name,
+    json,
+    buffers,
+    listOf(primitive.targets),
+    count,
+    normals !== null,
+  );
 
   // With no index list, the corners are used in the order they are stored.
   const indexAccessor = indexOf(primitive.indices);
@@ -76,11 +98,113 @@ export function readPrimitive(
       visitPoint(corner, 0);
     }
   });
-  const bounds = { middle: ball.center, reach: ball.radius };
+  const shape = {
+    middle: ball.center,
+    reach: ball.radius,
+    anchor: joints && jointWeights ? anchorOf(joints, jointWeights) : -1,
+    material,
+  };
   if (normals) {
-    return { positions, normals, uvs, colors, indices, ...bounds, material };
+    return { positions, normals, uvs, colors, indices, joints, jointWeights, morphs, ...shape };
   }
-  return { ...flatShade(positions, uvs, colors, indices), ...bounds, material };
+  // A mesh with no normals is given flat ones, which takes corners of its
+  // own for every triangle. Everything else stored for each corner is
+  // copied out to match.
+  return {
+    ...flatShade(positions, indices),
+    uvs: uvs && unshare(uvs, 2, indices),
+    colors: colors && unshare(colors, 4, indices),
+    indices: wholeNumbers(indices.length).map((_, index) => index),
+    joints: joints && unshare(joints, 4, indices),
+    jointWeights: jointWeights && unshare(jointWeights, 4, indices),
+    morphs: morphs && {
+      ...morphs,
+      positions: unshare(morphs.positions, 3, indices, morphs.count),
+      normals: null,
+    },
+    ...shape,
+  };
+}
+
+/**
+ * Make each corner's four joint weights add up to 1, so that a corner is
+ * moved by exactly one whole of its joints. A corner with no weight at all
+ * follows its first joint.
+ */
+function evenOut(weights: Float32Array): Float32Array {
+  for (let at = 0; at + 3 < weights.length; at += 4) {
+    const sum =
+      (weights[at] ?? 0) + (weights[at + 1] ?? 0) + (weights[at + 2] ?? 0) + (weights[at + 3] ?? 0);
+    for (let part = 0; part < 4; part += 1) {
+      const whole = part === 0 ? 1 : 0;
+      weights[at + part] = sum > 0 ? (weights[at + part] ?? 0) / sum : whole;
+    }
+  }
+  return weights;
+}
+
+/** The joint that carries the most weight over a whole mesh. */
+function anchorOf(joints: Float32Array, weights: Float32Array): number {
+  const totals = new Map<number, number>();
+  let anchor = -1;
+  let most = 0;
+  for (let at = 0; at < joints.length; at += 1) {
+    const joint = joints[at] ?? 0;
+    const total = (totals.get(joint) ?? 0) + (weights[at] ?? 0);
+    totals.set(joint, total);
+    if (total > most) {
+      most = total;
+      anchor = joint;
+    }
+  }
+  return anchor;
+}
+
+/**
+ * Read a primitive's morph targets. Each target lists how far it moves
+ * every corner and, when the mesh has normals, how far it turns each one. A
+ * target that leaves either out moves nothing there.
+ */
+function readMorphs(
+  name: string,
+  json: Json,
+  buffers: readonly ArrayBuffer[],
+  targets: readonly unknown[],
+  count: number,
+  withNormals: boolean,
+): ModelMorphs | null {
+  if (targets.length === 0) {
+    return null;
+  }
+  const read = (attributes: Json, attribute: string): Float32Array | null => {
+    const accessor = indexOf(attributes[attribute]);
+    if (accessor === null) {
+      return null;
+    }
+    const data = readAccessor(name, json, buffers, accessor, floats);
+    return data.size === 3 && data.count === count ? data.values : null;
+  };
+  const positions = floats(targets.length * count * 3);
+  const reaches = floats(targets.length);
+  let normals: Float32Array | null = null;
+  for (const [target, entry] of targets.entries()) {
+    const attributes = recordOf(entry);
+    const moved = read(attributes, 'POSITION');
+    if (moved) {
+      positions.set(moved, target * count * 3);
+      let reach = 0;
+      for (let at = 0; at + 2 < moved.length; at += 3) {
+        reach = Math.max(reach, Math.hypot(moved[at] ?? 0, moved[at + 1] ?? 0, moved[at + 2] ?? 0));
+      }
+      reaches[target] = reach;
+    }
+    const turned = withNormals ? read(attributes, 'NORMAL') : null;
+    if (turned) {
+      normals ??= floats(targets.length * count * 3);
+      normals.set(turned, target * count * 3);
+    }
+  }
+  return { count: targets.length, positions, normals, reaches };
 }
 
 /** Give every corner four colour numbers. A file may store three, with no alpha. */
@@ -126,43 +250,36 @@ function separateTriangles(listed: Uint32Array, mode: number): Uint32Array {
 }
 
 /**
+ * Give every use of a corner a copy of its own of something stored for each
+ * corner, in the order the triangles list them. `values` may hold several
+ * runs of the same length one after another, as morph targets do.
+ */
+function unshare(values: Float32Array, size: number, indices: Uint32Array, runs = 1): Float32Array {
+  const run = values.length / runs;
+  const out = floats(runs * indices.length * size);
+  for (let each = 0; each < runs; each += 1) {
+    for (let corner = 0; corner < indices.length; corner += 1) {
+      const from = each * run + (indices[corner] ?? 0) * size;
+      const to = (each * indices.length + corner) * size;
+      for (let part = 0; part < size; part += 1) {
+        out[to + part] = values[from + part] ?? 0;
+      }
+    }
+  }
+  return out;
+}
+
+/**
  * Work out normals for a mesh that has none. Each triangle gets corners of
  * its own, all facing the way the triangle does, which gives the faceted
  * look glTF asks for in this case.
  */
 function flatShade(
   positions: Float32Array,
-  uvs: Float32Array | null,
-  colors: Float32Array | null,
   indices: Uint32Array,
-): Omit<ModelGeometry, 'material' | 'middle' | 'reach'> {
-  const corners = indices.length;
-  const flat = {
-    positions: floats(corners * 3),
-    normals: floats(corners * 3),
-    uvs: uvs && floats(corners * 2),
-    colors: colors && floats(corners * 4),
-    indices: wholeNumbers(corners).map((_, index) => index),
-  };
-  const copy = (
-    from: Float32Array | null,
-    to: Float32Array | null,
-    size: number,
-    corner: number,
-  ): void => {
-    const source = (indices[corner] ?? 0) * size;
-    for (let part = 0; part < size; part += 1) {
-      if (from && to) {
-        to[corner * size + part] = from[source + part] ?? 0;
-      }
-    }
-  };
-  for (let corner = 0; corner < corners; corner += 1) {
-    copy(positions, flat.positions, 3, corner);
-    copy(uvs, flat.uvs, 2, corner);
-    copy(colors, flat.colors, 4, corner);
-  }
-  const p = flat.positions;
+): Pick<ModelGeometry, 'positions' | 'normals'> {
+  const p = unshare(positions, 3, indices);
+  const normals = floats(p.length);
   for (let at = 0; at + 8 < p.length; at += 9) {
     // Two edges of the triangle. The direction at a right angle to both is
     // the way it faces.
@@ -177,10 +294,10 @@ function flatShade(
     const nz = ux * vy - uy * vx;
     const length = Math.hypot(nx, ny, nz) || 1;
     for (let corner = 0; corner < 3; corner += 1) {
-      flat.normals[at + corner * 3] = nx / length;
-      flat.normals[at + corner * 3 + 1] = ny / length;
-      flat.normals[at + corner * 3 + 2] = nz / length;
+      normals[at + corner * 3] = nx / length;
+      normals[at + corner * 3 + 1] = ny / length;
+      normals[at + corner * 3 + 2] = nz / length;
     }
   }
-  return flat;
+  return { positions: p, normals };
 }

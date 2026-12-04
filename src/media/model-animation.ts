@@ -25,13 +25,17 @@ function at(values: Float32Array, index: number): number {
  * Make the poser for a model. Everything it needs is set aside here, so that
  * posing, which happens every frame while a clip plays, creates nothing.
  *
- * A pose is worked out in three steps: each animated node takes its move,
- * turn or scale from the clip; each node's matrix is multiplied onto its
- * parent's, which is what makes a hand follow its arm; and each mesh takes
- * the matrix of the node it hangs from.
+ * A pose is worked out in four steps: each animated node takes its move,
+ * turn or scale from the clip, and each morphing mesh its weights; each
+ * node's matrix is multiplied onto its parent's, which is what makes a hand
+ * follow its arm; each joint of a skin gets the matrix that carries its
+ * corners from where they were modelled to where the joint is now; and each
+ * mesh takes the matrix of the node it hangs from.
  */
-export function createPose(model: Pick<Model, 'nodes' | 'instances' | 'geometries'>): ModelPose {
-  const { nodes, instances, geometries } = model;
+export function createPose(
+  model: Pick<Model, 'nodes' | 'instances' | 'geometries' | 'skins'>,
+): ModelPose {
+  const { nodes, instances, geometries, skins } = model;
   const poses = new Float32Array(nodes.length * POSE_SIZE);
   // Views of each node's three parts, made once.
   const parts = nodes.map((_, index) => {
@@ -44,17 +48,40 @@ export function createPose(model: Pick<Model, 'nodes' | 'instances' | 'geometrie
   });
   const worlds = nodes.map(() => identity());
   const local = identity();
+  // The morph weights in use on each node, which its meshes share.
+  const shapes: (Float32Array | null)[] = nodes.map(() => null);
+  for (const instance of instances) {
+    shapes[instance.node] ??= instance.morphWeights;
+  }
+  // Views of each joint's matrices, made once.
+  const joints = skins.map((skin) =>
+    skin.joints.map((node, joint) => ({
+      world: worlds[node],
+      inverseBind: skin.inverseBind.subarray(joint * 16, joint * 16 + 16),
+      matrix: skin.matrices.subarray(joint * 16, joint * 16 + 16),
+    })),
+  );
 
   return {
     update: (animation, seconds) => {
       for (let index = 0; index < nodes.length; index += 1) {
-        const rest = nodes[index]?.rest;
-        if (rest) {
-          poses.set(rest, index * POSE_SIZE);
+        const node = nodes[index];
+        if (node) {
+          poses.set(node.rest, index * POSE_SIZE);
+          if (node.morphWeights) {
+            shapes[index]?.set(node.morphWeights);
+          }
         }
       }
       for (const channel of animation?.channels ?? []) {
-        sampleChannel(channel, seconds, poses, channel.node * POSE_SIZE + OFFSETS[channel.path]);
+        if (channel.path !== 'weights') {
+          sampleChannel(channel, seconds, poses, channel.node * POSE_SIZE + OFFSETS[channel.path]);
+          continue;
+        }
+        const shape = shapes[channel.node];
+        if (shape) {
+          sampleChannel(channel, seconds, shape, 0);
+        }
       }
 
       // Parents come before their children in the list, so by the time a
@@ -79,16 +106,39 @@ export function createPose(model: Pick<Model, 'nodes' | 'instances' | 'geometrie
         }
       }
 
+      // A joint's matrix first undoes the pose the joint had when the mesh
+      // was tied to it, then applies the pose it has now. What is left is
+      // only the change between the two, which is what moves the corners.
+      for (const skin of joints) {
+        for (const joint of skin) {
+          if (joint.world) {
+            multiply(joint.matrix, joint.world, joint.inverseBind);
+          }
+        }
+      }
+
       for (const instance of instances) {
         const world = worlds[instance.node];
-        const middle = geometries[instance.geometry]?.middle;
-        if (!world || !middle) {
+        const geometry = geometries[instance.geometry];
+        if (!world || !geometry) {
           continue;
         }
+        const { middle } = geometry;
         instance.matrix.set(world);
         instance.mirrored = normalMatrix(instance.normalMatrix, world);
-        // The middle of the mesh, moved with it.
-        transformPoint(instance.center, world, at(middle, 0), at(middle, 1), at(middle, 2));
+        // The middle of the mesh, moved with it. A skinned mesh is moved by
+        // its joints, so its middle follows the joint that moves most of it.
+        const anchor = joints[instance.skin]?.[geometry.anchor];
+        if (anchor) {
+          instance.mirrored = false;
+        }
+        transformPoint(
+          instance.center,
+          anchor?.matrix ?? world,
+          at(middle, 0),
+          at(middle, 1),
+          at(middle, 2),
+        );
       }
     },
   };
@@ -108,8 +158,7 @@ function sampleChannel(
   out: Float32Array,
   start: number,
 ): void {
-  const { times, values, path, interpolation } = channel;
-  const size = PART_SIZES[path];
+  const { times, values, path, size, interpolation } = channel;
   const last = times.length - 1;
 
   // Find the last key at or before this moment by halving the search each

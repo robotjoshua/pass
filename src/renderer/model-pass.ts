@@ -3,6 +3,8 @@ import type {
   Model,
   ModelGeometry,
   ModelMaterial,
+  ModelMorphs,
+  ModelSkin,
   ModelTexture,
   TextureWrap,
 } from '../media/model';
@@ -25,6 +27,28 @@ const POSITION = 0;
 const NORMAL = 1;
 const UV = 2;
 const COLOR = 3;
+const JOINTS = 4;
+const JOINT_WEIGHTS = 5;
+
+/**
+ * The most morph targets mixed into a mesh in one draw. `model.vert` names
+ * the same number. A mesh can have more; the strongest are the ones sent.
+ */
+const MORPH_LIMIT = 32;
+
+/** How many pixels wide a morph picture is made, where the GPU allows it. */
+const MORPH_WIDTH = 2048;
+
+/** A mesh's morph targets on the GPU, as a picture the vertex shader reads. */
+interface GpuMorphs {
+  readonly texture: WebGLTexture;
+  /** How many corners the mesh has: the pixels one target takes. */
+  readonly corners: number;
+  /** How many targets the picture holds. */
+  readonly targets: number;
+  /** True when the picture holds the targets' normals after their positions. */
+  readonly normals: boolean;
+}
 
 /** One mesh on the GPU. */
 interface GpuMesh {
@@ -33,6 +57,7 @@ interface GpuMesh {
   readonly buffers: readonly WebGLBuffer[];
   /** How many indices it draws: three for each triangle. */
   readonly count: number;
+  readonly morphs: GpuMorphs | null;
 }
 
 const ALPHA_MODES = { opaque: 0, mask: 1, blend: 2 } as const;
@@ -52,6 +77,10 @@ const PICTURES: readonly {
   { uniform: 'uEmissiveTexture', of: (material) => material.emissiveTexture },
 ];
 
+/** The texture units after the pictures: a skin's joints and a mesh's morph targets. */
+const JOINT_UNIT = PICTURES.length;
+const MORPH_UNIT = PICTURES.length + 1;
+
 /**
  * Draws a 3D model into a render target. Unlike every other pass in PASS,
  * which covers the frame with one triangle, this one draws real geometry: it
@@ -62,6 +91,12 @@ const PICTURES: readonly {
  *
  * The same draw writes a second picture, how far each surface is from the
  * camera as a grey, which can be copied out as the model's depth map.
+ *
+ * A mesh that bends or changes shape is not rebuilt here. Its corners stay
+ * on the GPU as they were modelled, and the vertex shader moves them each
+ * frame from two pictures of numbers: one holding the matrices of a skin's
+ * joints, sent again whenever the pose changes, and one holding a mesh's
+ * morph targets, sent once.
  */
 export class ModelPass {
   private readonly program: WebGLProgram;
@@ -90,6 +125,12 @@ export class ModelPass {
   private model: Model | null = null;
   private meshes: GpuMesh[] = [];
   private readonly textures = new Map<ModelTexture, WebGLTexture>();
+  /** A picture of joint matrices for each of the model's skins. */
+  private jointTextures: WebGLTexture[] = [];
+  /** The morph targets chosen for the draw in hand, and how much of each. */
+  private readonly morphTargets = new Int32Array(MORPH_LIMIT);
+  private readonly morphWeights = new Float32Array(MORPH_LIMIT);
+  private readonly maxTextureSize: number;
   /** The instances drawn first, in any order, and those drawn after, far to near. */
   private solid: number[] = [];
   private blended: number[] = [];
@@ -129,6 +170,15 @@ export class ModelPass {
         'uEye',
         'uLight',
         'uRange',
+        'uSkinned',
+        'uJointTexture',
+        'uMorphCount',
+        'uMorphTargets',
+        'uMorphWeights',
+        'uMorphTexture',
+        'uMorphCorners',
+        'uMorphTotal',
+        'uMorphNormals',
       ].map((name) => [name, gl.getUniformLocation(linked.program, name)]),
     );
 
@@ -147,6 +197,8 @@ export class ModelPass {
     this.colorOnly = [gl.COLOR_ATTACHMENT0, gl.NONE];
     const most: unknown = gl.getParameter(gl.MAX_SAMPLES);
     this.samples = Math.min(SAMPLES, typeof most === 'number' ? most : SAMPLES);
+    const largest: unknown = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    this.maxTextureSize = typeof largest === 'number' ? largest : MORPH_WIDTH;
   }
 
   /**
@@ -163,6 +215,7 @@ export class ModelPass {
       return;
     }
     this.meshes = model.geometries.map((geometry) => this.createMesh(geometry));
+    this.jointTextures = model.skins.map((skin) => this.createJointTexture(skin));
     for (const material of model.materials) {
       for (const picture of PICTURES) {
         const texture = picture.of(material);
@@ -226,9 +279,29 @@ export class ModelPass {
     for (let unit = 0; unit < PICTURES.length; unit += 1) {
       gl.uniform1i(uniforms[PICTURES[unit]?.uniform ?? ''] ?? null, unit);
     }
+    gl.uniform1i(uniforms.uJointTexture ?? null, JOINT_UNIT);
+    gl.uniform1i(uniforms.uMorphTexture ?? null, MORPH_UNIT);
     // What a mesh without UVs or corner colours reads in their place.
     gl.vertexAttrib2f(UV, 0, 0);
     gl.vertexAttrib4f(COLOR, 1, 1, 1, 1);
+
+    // Send each skin's joints as they stand at this moment. The matrices
+    // were worked out before the frame; this only copies them across.
+    gl.activeTexture(gl.TEXTURE0 + JOINT_UNIT);
+    for (const [index, skin] of model.skins.entries()) {
+      gl.bindTexture(gl.TEXTURE_2D, this.jointTextures[index] ?? null);
+      gl.texSubImage2D(
+        gl.TEXTURE_2D,
+        0,
+        0,
+        0,
+        4,
+        skin.joints.length,
+        gl.RGBA,
+        gl.FLOAT,
+        skin.matrices,
+      );
+    }
 
     for (const index of this.solid) {
       this.drawInstance(model, index);
@@ -323,6 +396,28 @@ export class ModelPass {
       gl.bindTexture(gl.TEXTURE_2D, (picture && this.textures.get(picture)) ?? this.white);
     }
 
+    // The joints that bend it, when it has a skin. The white pixel stands
+    // in otherwise, so the unit always holds a texture the shader may read.
+    const joints = this.jointTextures[instance.skin];
+    gl.uniform1i(uniforms.uSkinned ?? null, joints ? 1 : 0);
+    gl.activeTexture(gl.TEXTURE0 + JOINT_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, joints ?? this.white);
+
+    // The morph targets in use at this moment, when it has any.
+    const { morphs } = mesh;
+    const mixed =
+      morphs && instance.morphWeights ? this.pickMorphs(instance.morphWeights, morphs.targets) : 0;
+    gl.uniform1i(uniforms.uMorphCount ?? null, mixed);
+    gl.activeTexture(gl.TEXTURE0 + MORPH_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, morphs?.texture ?? this.white);
+    if (morphs && mixed > 0) {
+      gl.uniform1iv(uniforms.uMorphTargets ?? null, this.morphTargets);
+      gl.uniform1fv(uniforms.uMorphWeights ?? null, this.morphWeights);
+      gl.uniform1i(uniforms.uMorphCorners ?? null, morphs.corners);
+      gl.uniform1i(uniforms.uMorphTotal ?? null, morphs.targets);
+      gl.uniform1i(uniforms.uMorphNormals ?? null, morphs.normals ? 1 : 0);
+    }
+
     // Triangles facing away from the camera are skipped, which halves the
     // work on a closed mesh. Which way a triangle faces is told from the
     // order of its corners on screen, and a mirrored mesh has them reversed.
@@ -335,6 +430,40 @@ export class ModelPass {
 
     gl.bindVertexArray(mesh.vertexArray);
     gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
+  }
+
+  /**
+   * Choose the morph targets to mix in for one draw: every one with a weight
+   * that is not zero, or the strongest of them when there are more than the
+   * shader takes. Returns how many were chosen.
+   */
+  private pickMorphs(weights: Float32Array, targets: number): number {
+    let mixed = 0;
+    for (let target = 0; target < Math.min(weights.length, targets); target += 1) {
+      const weight = weights[target] ?? 0;
+      if (weight === 0) {
+        continue;
+      }
+      let slot = mixed;
+      if (mixed < MORPH_LIMIT) {
+        mixed += 1;
+      } else {
+        // The list is full: this one takes the place of the weakest in it,
+        // if it is stronger.
+        slot = 0;
+        for (let other = 1; other < MORPH_LIMIT; other += 1) {
+          if (Math.abs(this.morphWeights[other] ?? 0) < Math.abs(this.morphWeights[slot] ?? 0)) {
+            slot = other;
+          }
+        }
+        if (Math.abs(this.morphWeights[slot] ?? 0) >= Math.abs(weight)) {
+          continue;
+        }
+      }
+      this.morphTargets[slot] = target;
+      this.morphWeights[slot] = weight;
+    }
+    return mixed;
   }
 
   /** Size the multisampled colour and depth buffers to the frame. */
@@ -390,13 +519,79 @@ export class ModelPass {
     attribute(NORMAL, geometry.normals, 3);
     attribute(UV, geometry.uvs, 2);
     attribute(COLOR, geometry.colors, 4);
+    attribute(JOINTS, geometry.joints, 4);
+    attribute(JOINT_WEIGHTS, geometry.jointWeights, 4);
 
     const indices = gl.createBuffer();
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, geometry.indices, gl.STATIC_DRAW);
     buffers.push(indices);
     gl.bindVertexArray(null);
-    return { vertexArray, buffers, count: geometry.indices.length };
+    const corners = geometry.positions.length / 3;
+    const morphs = geometry.morphs && this.createMorphs(geometry.morphs, corners);
+    return { vertexArray, buffers, count: geometry.indices.length, morphs };
+  }
+
+  /**
+   * Put a mesh's morph targets in a texture of numbers: one pixel for each
+   * corner of each target, holding how far that target moves that corner,
+   * then the same again for the normals. The pixels run on from row to row.
+   * Returns null when they will not fit in one texture, and the mesh is
+   * then drawn in its own shape.
+   */
+  private createMorphs(morphs: ModelMorphs, corners: number): GpuMorphs | null {
+    const { gl } = this;
+    const pixels = morphs.count * corners * (morphs.normals ? 2 : 1);
+    const width = Math.min(MORPH_WIDTH, this.maxTextureSize);
+    const height = Math.ceil(pixels / width);
+    if (pixels === 0 || height > this.maxTextureSize) {
+      return null;
+    }
+    // The rows have to be whole, so the last one is padded with zeros.
+    const data = new Float32Array(width * height * 3);
+    data.set(morphs.positions);
+    if (morphs.normals) {
+      data.set(morphs.normals, morphs.positions.length);
+    }
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    // Three 32-bit floats a pixel, stored exactly. A texture like this can
+    // be read one pixel at a time but not blended, which is all it needs.
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB32F, width, height, 0, gl.RGB, gl.FLOAT, data);
+    this.readExactly();
+    return { texture, corners, targets: morphs.count, normals: morphs.normals !== null };
+  }
+
+  /**
+   * Make the texture that holds a skin's joint matrices: four pixels across
+   * for the four columns of a matrix, and a row for each joint.
+   */
+  private createJointTexture(skin: ModelSkin): WebGLTexture {
+    const { gl } = this;
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA32F,
+      4,
+      skin.joints.length,
+      0,
+      gl.RGBA,
+      gl.FLOAT,
+      skin.matrices,
+    );
+    this.readExactly();
+    return texture;
+  }
+
+  /** Set the bound texture to give back single pixels, unblended and unrepeated. */
+  private readExactly(): void {
+    const { gl } = this;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   }
 
   /** Upload one of a model's pictures, with smaller copies for when it is far away. */
@@ -443,7 +638,12 @@ export class ModelPass {
       for (const buffer of mesh.buffers) {
         gl.deleteBuffer(buffer);
       }
+      gl.deleteTexture(mesh.morphs?.texture ?? null);
     }
+    for (const texture of this.jointTextures) {
+      gl.deleteTexture(texture);
+    }
+    this.jointTextures = [];
     for (const texture of this.textures.values()) {
       gl.deleteTexture(texture);
     }

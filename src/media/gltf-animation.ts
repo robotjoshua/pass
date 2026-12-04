@@ -1,22 +1,23 @@
 import { indexOf, listOf, readAccessor, recordOf } from './gltf-buffers';
-import type { ModelAnimation, ModelChannel } from './model';
+import type { ModelAnimation, ModelChannel, ModelNode } from './model';
 import { PART_SIZES } from './model-animation';
 
 type Json = Readonly<Record<string, unknown>>;
 
-const PATHS = ['translation', 'rotation', 'scale'] as const;
+const PATHS = ['translation', 'rotation', 'scale', 'weights'] as const;
 
 const floats = (length: number): Float32Array => new Float32Array(length);
 
 /**
  * Read a file's animation clips. A clip is a set of channels, and each
- * channel moves, turns or scales one node through a list of keys.
+ * channel moves, turns or scales one node, or sets the morph weights of the
+ * mesh on it, through a list of keys.
  *
  * `nodeOf` gives a node's place in the model for its number in the file.
- * `seen` holds the nodes with a mesh on them or below them. A channel on any
- * other node would move nothing that is drawn, which is the case for the
- * bones of a rigged character, so it is left out, and so is a clip that has
- * no channels left. Channels that drive morph targets are left out too.
+ * `seen` holds the nodes whose movement shows: those with a mesh on them or
+ * below them, and the joints of a skin that bends one. A channel on any
+ * other node would move nothing that is drawn, so it is left out, and so is
+ * a clip that has no channels left.
  */
 export function readAnimations(
   name: string,
@@ -24,6 +25,7 @@ export function readAnimations(
   buffers: readonly ArrayBuffer[],
   nodeOf: ReadonlyMap<number, number>,
   seen: ReadonlySet<number>,
+  nodes: readonly ModelNode[],
 ): ModelAnimation[] {
   // Channels often share their key times, so each accessor is read once.
   const read = new Map<number, ReturnType<typeof readAccessor<Float32Array>>>();
@@ -58,17 +60,21 @@ export function readAnimations(
       }
       const times = accessor(input);
       const values = accessor(output);
+      // Morph weights are stored as single numbers, one for each of the
+      // mesh's targets at every key; the rest as whole values.
+      const size = path === 'weights' ? (nodes[node]?.morphWeights?.length ?? 0) : PART_SIZES[path];
       // A curved channel stores three values for each key.
       const perKey = interpolation === 'cubic' ? 3 : 1;
       if (
+        size === 0 ||
         times.count === 0 ||
         times.size !== 1 ||
-        values.size !== PART_SIZES[path] ||
-        values.count !== times.count * perKey
+        values.size !== (path === 'weights' ? 1 : size) ||
+        values.values.length !== times.count * perKey * size
       ) {
         return [];
       }
-      return [{ node, path, times: times.values, values: values.values, interpolation }];
+      return [{ node, path, size, times: times.values, values: values.values, interpolation }];
     });
     if (channels.length === 0) {
       return [];

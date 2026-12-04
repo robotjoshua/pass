@@ -54,6 +54,22 @@ export interface ModelMaterial {
   readonly doubleSided: boolean;
 }
 
+/**
+ * A mesh's morph targets: other shapes it can be pulled toward, such as a
+ * smile on a face. Each target is stored as how far it moves every corner,
+ * and a weight for each says how much of it is mixed in.
+ */
+export interface ModelMorphs {
+  /** How many targets there are. */
+  readonly count: number;
+  /** For each target in turn, how far it moves each corner: x, y, z. */
+  readonly positions: Float32Array;
+  /** The same for each corner's normal, or null when no target turns them. */
+  readonly normals: Float32Array | null;
+  /** For each target, how far it moves the corner it moves most. */
+  readonly reaches: Float32Array;
+}
+
 /** One mesh: its corners, and the triangles that join them. */
 export interface ModelGeometry {
   /** x, y, z for each corner. */
@@ -66,6 +82,17 @@ export interface ModelGeometry {
   readonly colors: Float32Array | null;
   /** Three corner numbers for each triangle. */
   readonly indices: Uint32Array;
+  /**
+   * For each corner, the four joints of a skin that move it, as places in
+   * the skin's list, or null for a mesh that no skin bends.
+   */
+  readonly joints: Float32Array | null;
+  /** How much each of those four joints counts. Each corner's four add up to 1. */
+  readonly jointWeights: Float32Array | null;
+  /** The joint that moves most of the mesh, which its middle follows, or -1. */
+  readonly anchor: number;
+  /** Its morph targets, or null with none. */
+  readonly morphs: ModelMorphs | null;
   /** The middle of the box the mesh fills, in its own space: x, y, z. */
   readonly middle: Float32Array;
   /** How far the farthest corner of the mesh is from that middle. */
@@ -91,6 +118,36 @@ export interface ModelInstance {
   mirrored: boolean;
   /** The middle of it in the scene, x, y, z. */
   readonly center: Float32Array;
+  /**
+   * The skin that bends it, as a place in the model's list, or -1. A skinned
+   * mesh is placed by its joints, and its own matrix is not used.
+   */
+  readonly skin: number;
+  /**
+   * How much of each morph target is mixed in at this moment, or null for a
+   * mesh with none. Meshes that hang from one node share the same weights.
+   */
+  readonly morphWeights: Float32Array | null;
+}
+
+/**
+ * A skin: the set of nodes, its joints, that bend a mesh the way bones move
+ * a body. Each corner of the mesh follows up to four of them.
+ */
+export interface ModelSkin {
+  /** Its joints, as places in the model's list of nodes. */
+  readonly joints: readonly number[];
+  /**
+   * For each joint, sixteen numbers: the matrix that takes a corner from
+   * where the mesh was modelled into that joint's own space. It undoes the
+   * pose the skeleton had when the mesh was tied to it.
+   */
+  readonly inverseBind: Float32Array;
+  /**
+   * For each joint, sixteen numbers: where the joint puts its corners in
+   * the scene at this moment. Kept up to date as an animation plays.
+   */
+  readonly matrices: Float32Array;
 }
 
 /**
@@ -107,19 +164,28 @@ export interface ModelNode {
   readonly rest: Float32Array;
   /** Its matrix, when the file gives one in place of a pose. Never animated. */
   readonly matrix: Matrix4 | null;
+  /**
+   * The morph weights of the mesh on it when nothing is animated, or null
+   * when its mesh has no morph targets.
+   */
+  readonly morphWeights: Float32Array | null;
 }
 
-/** One node's move, turn or scale over time, as a list of keys. */
+/**
+ * One node's move, turn or scale over time, or the morph weights of its
+ * mesh, as a list of keys.
+ */
 export interface ModelChannel {
   /** The node it drives, as a place in the model's list. */
   readonly node: number;
-  readonly path: 'translation' | 'rotation' | 'scale';
+  readonly path: 'translation' | 'rotation' | 'scale' | 'weights';
+  /** How many numbers make one value: 3, 4 for a turn, or one for each morph target. */
+  readonly size: number;
   /** The time of each key in seconds, rising. */
   readonly times: Float32Array;
   /**
-   * The value at each key: three numbers, or four for a turn. A `cubic`
-   * channel holds three values for each key: the slope arriving, the value
-   * and the slope leaving.
+   * The value at each key. A `cubic` channel holds three values for each
+   * key: the slope arriving, the value and the slope leaving.
    */
   readonly values: Float32Array;
   /** How the value is found between two keys. */
@@ -141,6 +207,8 @@ export interface Model {
   readonly materials: readonly ModelMaterial[];
   /** The scene's tree, with every parent before its children. */
   readonly nodes: readonly ModelNode[];
+  /** The skins that bend its meshes. Empty for a model with no bones. */
+  readonly skins: readonly ModelSkin[];
   /** The clips that move meshes. Empty for a model that stands still. */
   readonly animations: readonly ModelAnimation[];
   /** The middle of the whole scene, x, y, z. */

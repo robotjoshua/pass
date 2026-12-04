@@ -151,6 +151,21 @@ export function lookAt(out: Matrix4, eye: Vector3, target: Vector3): void {
   out[15] = 1;
 }
 
+/**
+ * How much a matrix enlarges what it moves: the longest of the three axes it
+ * turns x, y and z into.
+ */
+export function stretchOf(matrix: Matrix4): number {
+  let longest = 0;
+  for (let axis = 0; axis < 12; axis += 4) {
+    longest = Math.max(
+      longest,
+      Math.hypot(at(matrix, axis), at(matrix, axis + 1), at(matrix, axis + 2)),
+    );
+  }
+  return longest;
+}
+
 /** Move a point by a matrix, into `out` as x, y and z. */
 export function transformPoint(
   out: Vector3,

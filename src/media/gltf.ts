@@ -14,21 +14,20 @@ import {
 } from './gltf-buffers';
 import { readAnimations } from './gltf-animation';
 import { readPrimitive } from './gltf-mesh';
-import { identity, transformPoint } from './matrix';
+import { readSkins } from './gltf-skin';
+import { identity } from './matrix';
 import type {
   Model,
   ModelGeometry,
   ModelInstance,
   ModelMaterial,
   ModelNode,
+  ModelSkin,
   ModelTexture,
   TextureWrap,
 } from './model';
 import { createPose, POSE_SIZE } from './model-animation';
-import { measure, stretchOf } from './model-bounds';
-
-/** How many moments of each clip are looked at to find how far a model moves. */
-const MOMENTS = 16;
+import { frameModel } from './model-bounds';
 
 /** The sampler settings PASS reads, as glTF numbers them. */
 const FILTER_NEAREST = 9728;
@@ -77,10 +76,9 @@ const floats = (length: number): Float32Array => new Float32Array(length);
  * other files a `.gltf` refers to, by name. The result is plain data: every
  * mesh as arrays of numbers, each placed in the scene by a matrix.
  *
- * Geometry, the node tree, the materials with their pictures, and the
- * animations that move, turn or scale nodes are read. Skins, morph targets,
- * cameras and lights are passed over, so a mesh moved by bones stands in
- * the pose it was modelled in.
+ * Geometry, the node tree, the materials with their pictures, skins, morph
+ * targets and the animations that drive any of them are read. Cameras and
+ * lights are passed over.
  */
 export async function readGltf(name: string, data: ArrayBuffer, find: FindFile): Promise<Model> {
   const file = openGltf(name, data);
@@ -147,7 +145,9 @@ export async function readGltf(name: string, data: ArrayBuffer, find: FindFile):
     // the tree is what puts the mesh in the scene.
     const nodes = listOf(json.nodes);
     const tree: ModelNode[] = [];
-    const instances: ModelInstance[] = [];
+    // Each mesh a node places, with the skin the file asks for by number.
+    const hung: { geometry: number; node: number; skin: number; weights: Float32Array | null }[] =
+      [];
     const placed = new Map<number, number>();
     const visit = (index: number, parent: number): void => {
       // A node belongs to one parent. A damaged file that says otherwise
@@ -161,19 +161,25 @@ export async function readGltf(name: string, data: ArrayBuffer, find: FindFile):
       rest.set(numbersOf(node.translation, 3) ?? [0, 0, 0], 0);
       rest.set(numbersOf(node.rotation, 4) ?? [0, 0, 0, 1], 3);
       rest.set(numbersOf(node.scale, 3) ?? [1, 1, 1], 7);
-      const place = tree.push({ parent, rest, matrix: given ? new Float32Array(given) : null }) - 1;
+      const meshIndex = indexOf(node.mesh);
+      const parts = meshIndex === null ? [] : geometriesOf(meshIndex);
+      // The morph weights the mesh starts from: the node's own, or else the
+      // mesh's, or else none of any target.
+      const targets = Math.max(0, ...parts.map((part) => geometries[part]?.morphs?.count ?? 0));
+      const morphWeights = targets > 0 ? floats(targets) : null;
+      const own = listOf(node.weights);
+      const start =
+        own.length > 0 ? own : listOf(recordOf(listOf(json.meshes)[meshIndex ?? -1]).weights);
+      morphWeights?.set(start.slice(0, targets).map((weight) => numberOf(weight, 0)));
+      const place =
+        tree.push({ parent, rest, matrix: given ? new Float32Array(given) : null, morphWeights }) -
+        1;
       placed.set(index, place);
 
-      const meshIndex = indexOf(node.mesh);
-      for (const geometry of meshIndex === null ? [] : geometriesOf(meshIndex)) {
-        instances.push({
-          geometry,
-          node: place,
-          matrix: identity(),
-          normalMatrix: floats(9),
-          mirrored: false,
-          center: floats(3),
-        });
+      // Meshes on one node share one set of weights, which the pose fills in.
+      const weights = morphWeights && floats(targets);
+      for (const geometry of parts) {
+        hung.push({ geometry, node: place, skin: indexOf(node.skin) ?? -1, weights });
       }
       for (const child of listOf(node.children)) {
         const childIndex = indexOf(child);
@@ -186,65 +192,59 @@ export async function readGltf(name: string, data: ArrayBuffer, find: FindFile):
       visit(root, -1);
     }
 
-    // The nodes with a mesh on them or below them: the ones whose movement
-    // can be seen.
+    // Keep the skins that bend a mesh. A mesh is skinned when it says which
+    // joints move each corner and its node names a skin that can be posed.
+    const read = readSkins(name, json, buffers, placed);
+    const skins: ModelSkin[] = [];
+    const skinPlaces = new Map<number, number>();
+    const highest = new Map<number, number>();
+    const instances = hung.map((each): ModelInstance => {
+      const geometry = geometries[each.geometry];
+      const skin = read[each.skin];
+      let place = -1;
+      if (skin && geometry?.joints) {
+        let top = highest.get(each.geometry);
+        if (top === undefined) {
+          top = geometry.joints.reduce((most, joint) => Math.max(most, joint), 0);
+          highest.set(each.geometry, top);
+        }
+        if (top >= skin.joints.length) {
+          throw new Error(`${name} is damaged: a corner is tied to a joint that is not there.`);
+        }
+        place = skinPlaces.get(each.skin) ?? skins.push(skin) - 1;
+        skinPlaces.set(each.skin, place);
+      }
+      return {
+        geometry: each.geometry,
+        node: each.node,
+        matrix: identity(),
+        normalMatrix: floats(9),
+        mirrored: false,
+        center: floats(3),
+        skin: place,
+        morphWeights: geometry?.morphs ? each.weights : null,
+      };
+    });
+
+    // The nodes whose movement can be seen: those with a mesh on them or
+    // below them, and the joints of the skins, with everything above each.
     const seen = new Set<number>();
-    for (const instance of instances) {
-      for (
-        let node = instance.node;
-        node >= 0 && !seen.has(node);
-        node = tree[node]?.parent ?? -1
-      ) {
+    const see = (from: number): void => {
+      for (let node = from; node >= 0 && !seen.has(node); node = tree[node]?.parent ?? -1) {
         seen.add(node);
       }
-    }
-    const animations = readAnimations(name, json, buffers, placed, seen);
-
-    // Put every mesh in its rest pose, then find the ball the camera frames.
-    const pose = createPose({ nodes: tree, instances, geometries });
-    pose.update(null, 0);
-    const point = floats(3);
-    const { center, radius } = measure((visitPoint) => {
-      if (animations.length === 0) {
-        // A model that stands still is measured corner by corner, which
-        // fits it as closely as can be.
-        for (const instance of instances) {
-          const positions = geometries[instance.geometry]?.positions ?? floats(0);
-          for (let at = 0; at + 2 < positions.length; at += 3) {
-            transformPoint(
-              point,
-              instance.matrix,
-              positions[at] ?? 0,
-              positions[at + 1] ?? 0,
-              positions[at + 2] ?? 0,
-            );
-            visitPoint(point, 0);
-          }
-        }
-        return;
-      }
-      // One that moves is measured at moments spread along each clip, so
-      // the camera holds all of the movement and the model never leaves the
-      // frame. Each mesh is stood in for by the ball that holds it: a ball
-      // is the same from every side, so a mesh that turns between two of
-      // the moments is still inside it.
-      const balls = (): void => {
-        for (const instance of instances) {
-          const geometry = geometries[instance.geometry];
-          if (geometry) {
-            visitPoint(instance.center, geometry.reach * stretchOf(instance.matrix));
-          }
-        }
-      };
-      balls();
-      for (const animation of animations) {
-        for (let moment = 0; moment <= MOMENTS; moment += 1) {
-          pose.update(animation, (animation.duration * moment) / MOMENTS);
-          balls();
-        }
-      }
-      pose.update(null, 0);
+    };
+    instances.forEach((instance) => {
+      see(instance.node);
     });
+    skins.forEach((skin) => {
+      skin.joints.forEach(see);
+    });
+    const animations = readAnimations(name, json, buffers, placed, seen, tree);
+
+    // Find the ball the camera frames, which leaves every mesh in its rest pose.
+    const shape = { geometries, instances, skins, animations };
+    const { center, radius } = frameModel(shape, createPose({ ...shape, nodes: tree }));
     if (instances.length === 0 || !Number.isFinite(radius) || radius === 0) {
       throw new Error(`${name} has no meshes to draw.`);
     }
@@ -254,6 +254,7 @@ export async function readGltf(name: string, data: ArrayBuffer, find: FindFile):
       instances,
       materials,
       nodes: tree,
+      skins,
       animations,
       center,
       radius,
