@@ -26,6 +26,9 @@ uniform float uZoom; // @ui label="Zoom" group="Trail" min=-0.03 max=0.03 step=0
 // toward it as it ages. White leaves the colours alone.
 uniform vec3 uTint; // @ui label="Tint" group="Trail" default=#ffffff
 
+// One of the 256 levels a texture can hold in each channel.
+const float ONE_LEVEL = 1.0 / 255.0;
+
 void main() {
   // The picture arriving from the layer before this one.
   vec3 fresh = texture(uInput, vUv).rgb;
@@ -40,6 +43,12 @@ void main() {
 
   // Dim the history so it fades, and tint it so it changes colour as it does.
   vec3 faded = history * uPersistence * uTint;
+
+  // Take one more level off, and never go below black. A texture holds only
+  // 256 levels per channel, and a dark level multiplied by 0.99 rounds
+  // straight back to itself. Without this, a long trail would stop fading
+  // part of the way down and leave a faint ghost that never clears.
+  faded = max(faded - ONE_LEVEL, 0.0);
 
   // Keep the brighter of the two at each pixel. The new picture always shows
   // in full, and the trail only shows where it is brighter than what is there.
