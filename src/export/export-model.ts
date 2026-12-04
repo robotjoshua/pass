@@ -54,6 +54,8 @@ export interface ExportLayer {
   readonly feedback: boolean;
   /** How many half-size levels a pyramid effect draws through, or 0. */
   readonly pyramid: number;
+  /** How many draws an iterate effect makes before its result, or 0. */
+  readonly iterate: number;
   /** The sampler uniforms the shader reads its pictures through, in order. */
   readonly inputs: readonly string[];
   readonly uniforms: readonly ExportUniform[];
@@ -225,6 +227,7 @@ export function buildExportModel(stack: StackDocument, settings: ExportSettings)
         particles: particlesOf(layer) ?? 0,
         feedback: traits.keepsFeedback,
         pyramid: traits.pyramidLevels,
+        iterate: traits.iterations,
         inputs: traits.inputNames,
         uniforms: (bindings[index] ?? []).map((binding, at) => ({
           name: binding.name,

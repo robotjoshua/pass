@@ -13,7 +13,8 @@ import { GpuTimer } from './gpu-timer';
 import { ModelPass } from './model-pass';
 import pointFragmentSource from './point.frag?raw';
 import type { Quality } from './prelude';
-import { RenderTarget } from './render-target';
+import type { RenderTargetFormat } from './render-target';
+import { RenderTarget, enableHalfFloatTargets } from './render-target';
 import { compileShader, linkProgram } from './shader-program';
 import { createBlackTexture, createTexture, hasPixels, uploadMedia } from './texture';
 import type { UniformBinding } from './uniforms';
@@ -77,6 +78,11 @@ interface GpuResources {
   readonly scratch: RenderTarget;
   /** Times passes on the GPU, or null where the browser cannot. */
   readonly timer: GpuTimer | null;
+  /**
+   * How an iterate pass stores its draws: in half floats where the browser
+   * can draw into them, which is nearly everywhere, and in bytes elsewhere.
+   */
+  readonly iterateFormat: RenderTargetFormat;
 }
 
 /** What one layer costs to draw. */
@@ -101,13 +107,15 @@ export interface FrameCost {
   readonly milliseconds: number | null;
   /**
    * How many draws the frame takes: one for each effect that runs, one more
-   * for each blend and for each level a pyramid effect goes down and comes
-   * back up, and one to copy the result to the screen.
+   * for each blend, for each level a pyramid effect goes down and comes back
+   * up and for each draw an iterate effect makes before its result, and one
+   * to copy the result to the screen.
    */
   readonly draws: number;
   /**
    * How many pixels those draws fill, in frames. A full-size draw counts as
-   * 1 and a pyramid level as a quarter, a sixteenth and so on.
+   * 1, as each draw of an iterate pass does, and a pyramid level as a
+   * quarter, a sixteenth and so on.
    */
   readonly coverage: number;
   /** The layers the frame draws, in the order they run. */
@@ -399,8 +407,9 @@ export class Renderer {
     let coverage = 1;
     steps.forEach((step, index) => {
       const levels = step.pass.pyramidLevels;
-      // A pyramid of N levels is N draws down and N - 1 back up.
-      draws += (step.blended ? 2 : 1) + Math.max(0, levels * 2 - 1);
+      // A pyramid of N levels is N draws down and N - 1 back up, and an
+      // iterate pass draws N times before its result.
+      draws += (step.blended ? 2 : 1) + Math.max(0, levels * 2 - 1) + step.pass.iterations;
       coverage += step.pass.coverage + (step.blended ? 1 : 0);
       const milliseconds = known(index);
       // A node with several outputs runs once for each one in use. Its steps
@@ -585,6 +594,7 @@ export class Renderer {
       quality: this.quality,
       width: this.canvas.width,
       height: this.canvas.height,
+      iterateFormat: this.gpu.iterateFormat,
     };
   }
 
@@ -866,6 +876,7 @@ function createGpuResources(
     pool: [],
     scratch: new RenderTarget(gl, width, height),
     timer: GpuTimer.create(gl),
+    iterateFormat: enableHalfFloatTargets(gl) ? 'half' : 'byte',
   };
 }
 

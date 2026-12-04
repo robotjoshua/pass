@@ -11,6 +11,9 @@ export type BuiltinUniform =
   | 'uPyramidDown'
   | 'uStage'
   | 'uLevel'
+  | 'uIterated'
+  | 'uIteration'
+  | 'uIterations'
   | 'uResolution'
   | 'uTime'
   | 'uDelta'
@@ -73,7 +76,10 @@ uniform sampler2D uFeedback;    // this pass's own output from the last frame
 uniform sampler2D uPyramid;     // pyramid effects: the picture from the draw before this one
 uniform sampler2D uPyramidDown; // pyramid effects: what this level held on the way down
 uniform int uStage;             // pyramid effects: 1 going down, 2 coming back up, 0 the full-size draw
-uniform int uLevel;             // pyramid effects: how many times the frame has been halved, from 0`;
+uniform int uLevel;             // pyramid effects: how many times the frame has been halved, from 0
+uniform sampler2D uIterated;    // iterate effects: the picture the draw before this one made
+uniform int uIteration;         // iterate effects: which draw this is, from 0, and uIterations for the result
+uniform int uIterations;        // iterate effects: how many draws come before the result`;
   const common = `
 uniform vec2 uResolution;       // render target size in pixels
 uniform float uTime;            // seconds since the stack started

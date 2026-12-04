@@ -1,0 +1,27 @@
+{
+  "category": "Transition",
+  "tier": "common",
+  "presets": [
+    { "name": "Title reveal", "values": {} },
+    {
+      "name": "Embers",
+      "values": {
+        "uRoughness": 0.08,
+        "uSoftness": 0.003,
+        "uEdgeWidth": 0.008,
+        "uEdgeColor": "#ff8a3d",
+        "uEdgeGlow": 1.6
+      }
+    },
+    {
+      "name": "Soft outline",
+      "values": {
+        "uGrowFrom": 1,
+        "uSoftness": 0.04,
+        "uEdgeWidth": 0.012,
+        "uEdgeColor": "#a8d8ff",
+        "uEdgeGlow": 0.5
+      }
+    }
+  ]
+}

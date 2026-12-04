@@ -80,9 +80,16 @@ function createMaterial(vertexShader, fragmentShader, uniforms, settings = {}) {
   });
 }
 
-/** A texture that can be drawn into, so a later step can read the result. */
-function createTarget(width, height) {
-  return new THREE.WebGLRenderTarget(width, height, { depthBuffer: false });
+/**
+ * A texture that can be drawn into, so a later step can read the result. It
+ * holds 8 bits a channel, or a 16-bit float a channel when `half` is set,
+ * which is how an iterate effect keeps numbers between its draws.
+ */
+function createTarget(width, height, half = false) {
+  return new THREE.WebGLRenderTarget(width, height, {
+    depthBuffer: false,
+    type: half ? THREE.HalfFloatType : THREE.UnsignedByteType,
+  });
 }
 
 /** The size of a pyramid level: the frame halved `level` times, never below one pixel. */
@@ -161,6 +168,13 @@ export class PassEffect {
       uMode: { value: 0 },
     });
 
+    // Drawing into half floats needs one of these two extensions, which
+    // nearly every browser has. Without them an iterate effect keeps its
+    // draws in 8 bits, as PASS's preview does on the same machine.
+    const half =
+      renderer.extensions.has('EXT_color_buffer_float') ||
+      renderer.extensions.has('EXT_color_buffer_half_float');
+
     /** The sound the driven controls follow, measured once a frame. */
     this.audio = createPassAudio(STACK.audio);
     /** Each control's uniform, by the control's key. */
@@ -172,6 +186,9 @@ export class PassEffect {
         uPyramidDown: { value: null },
         uStage: { value: 0 },
         uLevel: { value: 0 },
+        uIterated: { value: null },
+        uIteration: { value: 0 },
+        uIterations: { value: layer.iterate },
         uResolution: { value: new THREE.Vector2() },
         uTime: { value: 0 },
         uDelta: { value: 0 },
@@ -224,6 +241,15 @@ export class PassEffect {
             }
           : null,
         pyramid: layer.pyramid > 0 ? createPyramid(layer.pyramid, this.width, this.height) : null,
+        // An iterate effect draws into these two in turn before its result.
+        iterate:
+          layer.iterate > 0
+            ? {
+                count: layer.iterate,
+                first: createTarget(this.width, this.height, half),
+                second: createTarget(this.width, this.height, half),
+              }
+            : null,
       };
     });
 
@@ -388,6 +414,9 @@ export class PassEffect {
         layer.feedback ? [layer.feedback.previous, layer.feedback.next] : [],
       ),
       ...this.layers.flatMap((layer) =>
+        layer.iterate ? [layer.iterate.first, layer.iterate.second] : [],
+      ),
+      ...this.layers.flatMap((layer) =>
         layer.pyramid ? [...layer.pyramid.down, ...layer.pyramid.up] : [],
       ),
     ];
@@ -429,7 +458,8 @@ export class PassEffect {
   /**
    * Run one layer into `shared`, or into its own feedback target, and return
    * the result. A pyramid effect is first drawn down a chain of half-size
-   * targets and back up, and its shader is told which draw it is in.
+   * targets and back up, and an iterate effect into its own two targets in
+   * turn, and the shader is told which draw it is in.
    */
   drawLayer(step, shared, time, delta) {
     const layer = this.layers[step.layer];
@@ -474,6 +504,24 @@ export class PassEffect {
       // The full-size draw below reads the last picture of the way up.
       uniforms.uPyramid.value = previous;
       uniforms.uPyramidDown.value = previous;
+    }
+    if (layer.iterate) {
+      const { count, first, second } = layer.iterate;
+      // The first draw reads the Image input, and each one after it the
+      // target the draw before it wrote, while it writes the other one.
+      let previous = this.pictures[step.inputs[layer.inputs.indexOf('uInput')]];
+      uniforms.uResolution.value.set(this.width, this.height);
+      for (let index = 0; index < count; index += 1) {
+        const into = index % 2 === 0 ? first : second;
+        uniforms.uIterated.value = previous;
+        uniforms.uIteration.value = index;
+        this.draw(layer.material, into);
+        previous = into.texture;
+      }
+      // The result draw below reads the last of them, and is told it is the
+      // result by uIteration equal to uIterations.
+      uniforms.uIterated.value = previous;
+      uniforms.uIteration.value = count;
     }
     uniforms.uStage.value = 0;
     uniforms.uLevel.value = 0;

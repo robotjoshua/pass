@@ -111,10 +111,20 @@ function createPassPlayer(canvas, stack) {
     return texture;
   }
 
-  /** A texture that can be drawn into, so a later step can read the result. */
-  function createTarget(width, height) {
-    const target = { texture: createTexture(), framebuffer: gl.createFramebuffer(), width, height };
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  /**
+   * A texture that can be drawn into, so a later step can read the result.
+   * It holds 8 bits a channel, or a 16-bit float a channel when `half` is
+   * set, which is how an iterate effect keeps numbers between its draws.
+   */
+  function createTarget(width, height, half = false) {
+    const target = {
+      texture: createTexture(),
+      framebuffer: gl.createFramebuffer(),
+      width: 0,
+      height: 0,
+      half,
+    };
+    sizeTarget(target, width, height);
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target.texture, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -124,7 +134,11 @@ function createPassPlayer(canvas, stack) {
   /** Give a target a new size. Its picture is lost. */
   function sizeTarget(target, width, height) {
     gl.bindTexture(gl.TEXTURE_2D, target.texture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    if (target.half) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    } else {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    }
     target.width = width;
     target.height = height;
   }
@@ -167,6 +181,12 @@ function createPassPlayer(canvas, stack) {
     const point = compile(gl.FRAGMENT_SHADER, stack.shaders.point);
     const fit = link(vertex, compile(gl.FRAGMENT_SHADER, stack.shaders.fit));
     const blend = link(vertex, compile(gl.FRAGMENT_SHADER, stack.shaders.blend));
+    // Drawing into half floats needs one of these two extensions, which
+    // nearly every browser has. Without them an iterate effect keeps its
+    // draws in 8 bits, as PASS's preview does on the same machine.
+    const half =
+      gl.getExtension('EXT_color_buffer_float') !== null ||
+      gl.getExtension('EXT_color_buffer_half_float') !== null;
 
     const black = createTexture();
     const pixel = new Uint8Array([0, 0, 0, 255]);
@@ -229,6 +249,18 @@ function createPassPlayer(canvas, stack) {
             ? { previous: createTarget(width, height), next: createTarget(width, height) }
             : null,
           pyramid: layer.pyramid > 0 ? createPyramid(layer.pyramid, width, height) : null,
+          uIterated: locate('uIterated'),
+          uIteration: locate('uIteration'),
+          uIterations: locate('uIterations'),
+          // An iterate effect draws into these two in turn before its result.
+          iterate:
+            layer.iterate > 0
+              ? {
+                  count: layer.iterate,
+                  first: createTarget(width, height, half),
+                  second: createTarget(width, height, half),
+                }
+              : null,
         };
       }),
       slots: {
@@ -363,7 +395,8 @@ function createPassPlayer(canvas, stack) {
   /**
    * Run one layer into `shared`, or into its own feedback texture, and return
    * the result. A pyramid effect is first drawn down a chain of half-size
-   * textures and back up, and its shader is told which draw it is in.
+   * textures and back up, and an iterate effect into its own two textures
+   * in turn, and the shader is told which draw it is in.
    */
   function drawLayer(step, shared, seconds, delta) {
     const layer = gpu.layers[step.layer];
@@ -418,6 +451,31 @@ function createPassPlayer(canvas, stack) {
       gl.bindTexture(gl.TEXTURE_2D, previous);
       gl.activeTexture(gl.TEXTURE0 + unit + 1);
       gl.bindTexture(gl.TEXTURE_2D, previous);
+    }
+
+    if (layer.iterate) {
+      const { count, first, second } = layer.iterate;
+      // `uIterated` takes the next texture unit.
+      gl.uniform1i(layer.uIterated, unit);
+      gl.uniform1i(layer.uIterations, count);
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      // The first draw reads the Image input, and each one after it the
+      // texture the draw before it wrote, while it writes the other one.
+      let previous = gpu.pictures[step.inputs[layer.mainInput]];
+      for (let index = 0; index < count; index += 1) {
+        const into = index % 2 === 0 ? first : second;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, into.framebuffer);
+        gl.viewport(0, 0, into.width, into.height);
+        gl.bindTexture(gl.TEXTURE_2D, previous);
+        gl.uniform2f(layer.uResolution, into.width, into.height);
+        gl.uniform1i(layer.uIteration, index);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        previous = into.texture;
+      }
+      // The result draw below reads the last of them, and is told it is the
+      // result by uIteration equal to uIterations.
+      gl.bindTexture(gl.TEXTURE_2D, previous);
+      gl.uniform1i(layer.uIteration, count);
     }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
@@ -542,6 +600,10 @@ function createPassPlayer(canvas, stack) {
           levels.forEach((level, index) => {
             sizeTarget(level, levelSize(width, index + 1), levelSize(height, index + 1));
           });
+        }
+        if (layer.iterate) {
+          sizeTarget(layer.iterate.first, width, height);
+          sizeTarget(layer.iterate.second, width, height);
         }
       }
     },

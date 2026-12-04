@@ -2,6 +2,7 @@ import { MAIN_INPUT } from '../stack/layer';
 import type { FrameInputs } from './frame-inputs';
 import type { BuiltinUniform, Quality } from './prelude';
 import { assembleSource } from './prelude';
+import type { RenderTargetFormat } from './render-target';
 import { RenderTarget } from './render-target';
 import { linkProgram } from './shader-program';
 import { readShaderTraits } from './shader-traits';
@@ -32,6 +33,8 @@ export interface PassEnvironment {
   /** The frame size in real pixels. */
   readonly width: number;
   readonly height: number;
+  /** How an iterate pass stores its draws: half floats where the browser allows. */
+  readonly iterateFormat: RenderTargetFormat;
 }
 
 /**
@@ -85,6 +88,18 @@ interface Pyramid {
   readonly up: RenderTarget[];
 }
 
+/**
+ * The two textures an iterate pass draws into in turn. Each draw reads the
+ * one the draw before it wrote, so they swap roles every draw, the same
+ * ping-pong a chain of effects uses but inside one pass.
+ */
+interface Iterations {
+  /** How many draws come before the result draw. */
+  readonly count: number;
+  readonly first: RenderTarget;
+  readonly second: RenderTarget;
+}
+
 /** The size of a pyramid level: the frame halved `level` times, never below one pixel. */
 function levelSize(size: number, level: number): number {
   return Math.max(1, Math.floor(size / 2 ** level));
@@ -106,6 +121,7 @@ export class EffectPass {
   private boundUniforms: BoundUniform[] = [];
   private feedback: FeedbackPair | null = null;
   private pyramid: Pyramid | null = null;
+  private iterate: Iterations | null = null;
   private names: readonly string[] = [];
 
   constructor(private readonly gl: WebGL2RenderingContext) {}
@@ -137,13 +153,19 @@ export class EffectPass {
     return this.pyramid?.down.length ?? 0;
   }
 
+  /** How many draws an iterate pass makes before its result, or 0 for an ordinary effect. */
+  get iterations(): number {
+    return this.iterate?.count ?? 0;
+  }
+
   /**
    * How much the pass fills each time it runs, in frames: 1 for the full-size
-   * draw, plus a quarter, a sixteenth and so on for each pyramid level, which
-   * is drawn once going down and, all but the smallest, once coming back up.
+   * draw, 1 more for each draw of an iterate pass, and a quarter, a sixteenth
+   * and so on for each pyramid level, which is drawn once going down and, all
+   * but the smallest, once coming back up.
    */
   get coverage(): number {
-    let total = 1;
+    let total = 1 + this.iterations;
     for (const targets of [this.pyramid?.down ?? [], this.pyramid?.up ?? []]) {
       targets.forEach((_, index) => {
         total += 0.25 ** (index + 1);
@@ -223,6 +245,21 @@ export class EffectPass {
         };
       }
     }
+
+    // And an iterate pass's pair, which follows the `@iterate` tag. A new
+    // count keeps the textures, since they are always the frame's size.
+    if (traits.iterations === 0) {
+      this.releaseIterations();
+    } else if (this.iterate) {
+      this.iterate = { ...this.iterate, count: traits.iterations };
+    } else {
+      const { width, height, iterateFormat } = environment;
+      this.iterate = {
+        count: traits.iterations,
+        first: new RenderTarget(gl, width, height, iterateFormat),
+        second: new RenderTarget(gl, width, height, iterateFormat),
+      };
+    }
     return { ok: true, compiled, addedLines };
   }
 
@@ -234,6 +271,7 @@ export class EffectPass {
     this.effect = null;
     this.feedback = null;
     this.pyramid = null;
+    this.iterate = null;
     this.recompile(environment);
   }
 
@@ -295,6 +333,8 @@ export class EffectPass {
         target.resize(levelSize(width, index + 1), levelSize(height, index + 1));
       });
     }
+    this.iterate?.first.resize(width, height);
+    this.iterate?.second.resize(width, height);
   }
 
   /**
@@ -311,6 +351,13 @@ export class EffectPass {
    * then reads the last of those. The shader is told which draw it is in
    * through `uStage` and `uLevel`.
    *
+   * An iterate pass is drawn `uIterations` times before that, into its own
+   * two textures in turn, at the frame's size. The first draw reads the
+   * Image input in `uIterated` and every later one the draw before it; the
+   * wired inputs stay bound throughout, so any draw can read them. The
+   * result draw reads the last of those and has `uIteration` equal to
+   * `uIterations`.
+   *
    * `delta` is how long the frame lasted, in seconds.
    */
   draw(
@@ -320,7 +367,7 @@ export class EffectPass {
     frame: FrameInputs,
     delta: number,
   ): WebGLTexture {
-    const { gl, effect, feedback, pyramid } = this;
+    const { gl, effect, feedback, pyramid, iterate } = this;
     if (!effect) {
       // The renderer leaves a pass with no program out of the frame.
       return shared.texture;
@@ -391,6 +438,33 @@ export class EffectPass {
       }
     }
 
+    if (iterate) {
+      // `uIterated` takes the next texture unit.
+      gl.uniform1i(effect.uniforms.uIterated, unit);
+      gl.uniform1i(effect.uniforms.uIterations, iterate.count);
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      // The first draw reads the Image input, and each one after it the
+      // texture the draw before it wrote, while it writes the other one.
+      let previous = inputs[effect.mainInput];
+      for (let index = 0; index < iterate.count && previous; index += 1) {
+        const into = index % 2 === 0 ? iterate.first : iterate.second;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, into.framebuffer);
+        gl.viewport(0, 0, into.width, into.height);
+        gl.bindTexture(gl.TEXTURE_2D, previous);
+        gl.uniform2f(effect.uniforms.uResolution, into.width, into.height);
+        gl.uniform1i(effect.uniforms.uIteration, index);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        previous = into.texture;
+      }
+      // The result draw below reads the last of them, and is told it is the
+      // result by `uIteration` equal to `uIterations`. An ordinary effect
+      // never sets either, so both are 0 for it, which reads the same way.
+      if (previous) {
+        gl.bindTexture(gl.TEXTURE_2D, previous);
+      }
+      gl.uniform1i(effect.uniforms.uIteration, iterate.count);
+    }
+
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
     gl.viewport(0, 0, target.width, target.height);
     gl.uniform2f(effect.uniforms.uResolution, target.width, target.height);
@@ -430,6 +504,7 @@ export class EffectPass {
     this.feedback?.next.dispose();
     this.feedback = null;
     this.releasePyramid();
+    this.releaseIterations();
   }
 
   /**
@@ -459,6 +534,12 @@ export class EffectPass {
     gl.uniform1i(effect.uniforms.uStage, stage);
     gl.uniform1i(effect.uniforms.uLevel, level);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  private releaseIterations(): void {
+    this.iterate?.first.dispose();
+    this.iterate?.second.dispose();
+    this.iterate = null;
   }
 
   private releasePyramid(): void {
@@ -508,6 +589,9 @@ function lookUpBuiltins(
     uPyramidDown: locate('uPyramidDown'),
     uStage: locate('uStage'),
     uLevel: locate('uLevel'),
+    uIterated: locate('uIterated'),
+    uIteration: locate('uIteration'),
+    uIterations: locate('uIterations'),
     uResolution: locate('uResolution'),
     uTime: locate('uTime'),
     uDelta: locate('uDelta'),

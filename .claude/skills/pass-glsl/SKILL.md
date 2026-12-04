@@ -45,6 +45,9 @@ uniform sampler2D uPyramid;     // pyramid effects: the picture from the draw be
 uniform sampler2D uPyramidDown; // pyramid effects: what this level held on the way down
 uniform int uStage;             // pyramid effects: 1 going down, 2 coming back up, 0 the full-size draw
 uniform int uLevel;             // pyramid effects: how many times the frame has been halved, from 0
+uniform sampler2D uIterated;    // iterate effects: the picture the draw before this one made
+uniform int uIteration;         // iterate effects: which draw this is, from 0, and uIterations for the result
+uniform int uIterations;        // iterate effects: how many draws come before the result
 uniform vec2 uResolution;       // render target size in pixels
 uniform float uTime;            // seconds since the stack started
 uniform float uDelta;           // seconds since the frame before this one
@@ -110,6 +113,47 @@ highlights there and Blur keeps everything. Include `color.glsl` before it.
 
 A pyramid effect always has the Image input, cannot be a particle effect, and
 costs 2N-1 small draws that together shade about two thirds of a frame.
+
+## Iterate effects
+
+Some work is a loop over the whole picture: a jump flood, a relaxation
+solve, a sort. An effect that needs one adds a tag to its header after
+`@interview`:
+
+```glsl
+ * @iterate 13
+```
+
+PASS then draws the shader N times a frame (at most 32) into a pair of
+frame-sized textures of the pass's own, in turn, and once more for the result:
+
+| Draws        | `uIteration` | `uIterated`                                    | Draws into                  |
+| ------------ | ------------ | ---------------------------------------------- | --------------------------- |
+| N iterations | 0 up to N-1  | the draw before; the Image input for the first | the pair, in turn           |
+| 1 result     | N            | the last iteration                             | the node's output, as usual |
+
+`uIterations` is N on every draw, so `main` branches on `uIteration <
+uIterations`. Only the result draw leaves the node, and only it is blended.
+Every wired input (`uInput`, `uInputB`, `uDepth`, the effect's own samplers)
+is bound on every draw, so any draw can read the original pictures.
+`uResolution` is the frame's size throughout.
+
+The pair holds half floats (`RGBA16F`) where the browser can draw into them,
+which is nearly everywhere, so an iteration can store numbers such as pixel
+positions or values outside 0-1. Read it with `texelFetch` when it holds
+positions, so neighbouring values are not blended into a third. On the rare
+browser without `EXT_color_buffer_float` or `EXT_color_buffer_half_float` it
+falls back to 8 bits. Keep a computation that needs the precision inside one
+effect, because the wires between nodes carry 8-bit pictures.
+
+`jump-flood.glsl` has a jump flood: `jumpFloodSeed(insideShape)` for draw 0,
+`jumpFloodStep()` for the draws after it, which jump from 2048 pixels down to
+1 when the effect asks for 13 draws, and `floodSignedDistance(uIterated,
+pixel)` in the result draw. Shape Wipe shows the whole pattern.
+
+An iterate effect always has the Image input, cannot be a particle effect or
+a pyramid (a shader with both tags is a pyramid), and costs N full-frame
+draws more than an ordinary effect.
 
 ## Sockets
 
@@ -306,7 +350,7 @@ scale it by `uResolution.y`) and `vColor` (rgb is the colour, a is the
 brightness).
 
 Its prelude differs from the one above: there is no `uFeedback`, no pyramid
-built-in, no `vUv` or `fragColor`, and it adds `uniform int uParticleCount;`
+or iterate built-in, no `vUv` or `fragColor`, and it adds `uniform int uParticleCount;`
 and `out vec4 vColor;`.
 PASS links the shader with its own `src/renderer/point.frag`, which draws each
 point as a soft round dot, clears the target to black and adds the points

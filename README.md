@@ -13,7 +13,7 @@ raw GLSL.
 
 - **A stack and a graph.** Layers with bypass, opacity and blend modes, and
   the same layers as nodes with wires for branching and merging.
-- **34 effects**, each one shader commented line by line: post-processing,
+- **35 effects**, each one shader commented line by line: post-processing,
   distortion, transitions, generative backgrounds, particles, feedback and
   utility nodes. See them all in [docs/effects.md](docs/effects.md).
 - **A live editor.** Shaders recompile as you type, errors land on the right
@@ -325,6 +325,21 @@ follow.
   about two thirds of a frame's worth of extra pixels. Bloom and Blur are
   built this way, and the helpers they share are in
   [pyramid.glsl](src/shaders/common/pyramid.glsl).
+- **Iterate passes.** Some work is a loop: each step needs the whole picture
+  the step before made. A shader whose header carries `@iterate 13` is drawn
+  13 times a frame, at the frame's size, into its own pair of textures in
+  turn, each draw reading the last through `uIterated`, and then once more
+  for its result ([effect-pass.ts](src/renderer/effect-pass.ts)). The first
+  draw reads the Image input in `uIterated`, and every wired input stays
+  bound on every draw. `uIteration` counts the draws from 0 and equals
+  `uIterations` on the result draw, the only one that leaves the node. The
+  pair stores 16-bit floats where the browser can draw into them
+  (`EXT_color_buffer_float` or `EXT_color_buffer_half_float`, which nearly
+  every browser has), so a draw can keep numbers such as pixel positions
+  that 8 bits cannot hold; elsewhere it falls back to 8 bits. That is also
+  why a computation like this stays inside one node: the wires between nodes
+  carry 8-bit pictures. Iterations are capped at 32. Shape Wipe is built
+  this way: twelve draws of a jump flood turn a mask into a distance field.
 - **Planned ahead.** When the stack changes, the renderer works out the list
   of passes a frame will run, backward from the output. A layer nothing reads
   is not drawn at all. A bypassed layer, or one that has never compiled, is
@@ -395,22 +410,25 @@ the Compiled view ([prelude.ts](src/renderer/prelude.ts)). The first is a
 fixed prelude in front, which declares the version, the precision, the quality
 define and the built-in uniforms:
 
-| Uniform        | Type        | Meaning                                                               |
-| -------------- | ----------- | --------------------------------------------------------------------- |
-| `uInput`       | `sampler2D` | The picture wired to the Image input                                  |
-| `uInputB`      | `sampler2D` | The picture wired to the B input                                      |
-| `uDepth`       | `sampler2D` | The depth map wired to the Depth input: 0 nearest, 1 farthest         |
-| `uFeedback`    | `sampler2D` | This pass's own output from the last frame                            |
-| `uPyramid`     | `sampler2D` | Pyramid effects: the picture from the draw before this one            |
-| `uPyramidDown` | `sampler2D` | Pyramid effects: what this level held on the way down                 |
-| `uStage`       | `int`       | Pyramid effects: 1 going down, 2 coming back up, 0 the full-size draw |
-| `uLevel`       | `int`       | Pyramid effects: how many times the frame has been halved             |
-| `uResolution`  | `vec2`      | Render target size in pixels                                          |
-| `uTime`        | `float`     | Seconds since the stack started                                       |
-| `uDelta`       | `float`     | Seconds since the frame before this one                               |
-| `uMouse`       | `vec2`      | Pointer position, 0-1, origin bottom-left                             |
-| `uProgress`    | `float`     | Transition progress, 0-1                                              |
-| `uOutput`      | `int`       | Which of the node's outputs is being drawn                            |
+| Uniform        | Type        | Meaning                                                                   |
+| -------------- | ----------- | ------------------------------------------------------------------------- |
+| `uInput`       | `sampler2D` | The picture wired to the Image input                                      |
+| `uInputB`      | `sampler2D` | The picture wired to the B input                                          |
+| `uDepth`       | `sampler2D` | The depth map wired to the Depth input: 0 nearest, 1 farthest             |
+| `uFeedback`    | `sampler2D` | This pass's own output from the last frame                                |
+| `uPyramid`     | `sampler2D` | Pyramid effects: the picture from the draw before this one                |
+| `uPyramidDown` | `sampler2D` | Pyramid effects: what this level held on the way down                     |
+| `uStage`       | `int`       | Pyramid effects: 1 going down, 2 coming back up, 0 the full-size draw     |
+| `uLevel`       | `int`       | Pyramid effects: how many times the frame has been halved                 |
+| `uIterated`    | `sampler2D` | Iterate effects: the picture the draw before this one made                |
+| `uIteration`   | `int`       | Iterate effects: which draw this is, from 0; `uIterations` for the result |
+| `uIterations`  | `int`       | Iterate effects: how many draws come before the result                    |
+| `uResolution`  | `vec2`      | Render target size in pixels                                              |
+| `uTime`        | `float`     | Seconds since the stack started                                           |
+| `uDelta`       | `float`     | Seconds since the frame before this one                                   |
+| `uMouse`       | `vec2`      | Pointer position, 0-1, origin bottom-left                                 |
+| `uProgress`    | `float`     | Transition progress, 0-1                                                  |
+| `uOutput`      | `int`       | Which of the node's outputs is being drawn                                |
 
 The prelude ends with `#line 1`, so compiler error line numbers match the
 author's source. If a shader fails to compile, the previous one keeps running.
@@ -419,15 +437,17 @@ The second is shared code. A line such as `#include "noise.glsl"` is replaced
 by that file from [src/shaders/common/](src/shaders/common/), wrapped in
 `#line` directives so the lines after it keep their numbers. An error inside
 an included file is reported as such, since it has no line in the editor.
-There are three such files. [noise.glsl](src/shaders/common/noise.glsl) has
+There are four such files. [noise.glsl](src/shaders/common/noise.glsl) has
 the hash, smooth and fractal noise, and a dither for the last line of a
 shader. [color.glsl](src/shaders/common/color.glsl) has luminance, the
 conversion between display values and amounts of light, and OKLab, a colour
 space in which blends stay vivid. [pyramid.glsl](src/shaders/common/pyramid.glsl)
-has the shrink and enlarge filters of a pyramid effect.
+has the shrink and enlarge filters of a pyramid effect, and
+[jump-flood.glsl](src/shaders/common/jump-flood.glsl) the seed and jump
+draws of a jump flood, with the signed distance that comes out of it.
 
 A particle effect gets the same prelude without `uFeedback`, the pyramid
-built-ins, `vUv` and `fragColor`, and with `uParticleCount` and the output
+and iterate built-ins, `vUv` and `fragColor`, and with `uParticleCount` and the output
 `vColor` instead.
 
 ### Measuring a frame
@@ -475,7 +495,7 @@ the machine, not the work, so they are saved in the browser
 
 ## The effect library
 
-PASS ships with 34 effects. Each is a folder in
+PASS ships with 35 effects. Each is a folder in
 [src/shaders/presets/](src/shaders/presets/) holding one shader, commented line
 by line, and a `meta.json` with its category, tier and presets. Adding a folder adds
 an effect; nothing else has to be registered.
@@ -491,7 +511,7 @@ Every effect is pictured in [docs/effects.md](docs/effects.md).
 | Post       | Bloom, Blur, Colour Grade, Film Grain, Focus Blur, Fog, Light Leaks       |
 | Distort    | Aberration Rings, Mouse Displacement, Parallax, RGB Split, Ripple         |
 | Generative | Gradient Mesh, Mercury Pool Wave, Microscope Slide, Noise Flow, Wet Slate |
-| Transition | Dissolve, Liquid, Morph, Pixelate, Reveal, Warp                           |
+| Transition | Dissolve, Liquid, Morph, Pixelate, Reveal, Shape Wipe, Warp               |
 | Particles  | Particles                                                                 |
 | Stylize    | CRT, Dither, Halftone                                                     |
 | Feedback   | Trails                                                                    |
@@ -509,6 +529,12 @@ The six utility nodes are plain effects too, made for wiring in the graph view:
 
 - **Transitions** blend input A into input B as the Progress slider under the
   preview moves from 0 to 1. Reveal is built to be driven by scroll position.
+  Shape Wipe grows B out of a shape: put a title in input A with the Text
+  source, or an SVG logo, and B fills the letters and spreads outward along
+  their outline. Its Mask input starts on the same picture as the Image
+  input; in the graph view it can be wired to any picture. A 3D model on a
+  dark background works too, with Level turned down until the whole
+  silhouette counts.
 - **Generative effects and Particles** draw their own picture and ignore the
   layer beneath. Set the layer's blend mode to Add or Screen to lay them over
   it.

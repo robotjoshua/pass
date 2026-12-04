@@ -29,6 +29,7 @@ const BUILT_IN_SAMPLERS: readonly string[] = [
   'uFeedback',
   'uPyramid',
   'uPyramidDown',
+  'uIterated',
 ];
 
 /**
