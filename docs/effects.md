@@ -1,6 +1,6 @@
 # The effects of PASS
 
-PASS ships with 24 effects. Each one is a single shader, commented line by
+PASS ships with 27 effects. Each one is a single shader, commented line by
 line, in its own folder under [src/shaders/presets/](../src/shaders/presets/).
 The description and the interview line under each picture are read from the
 header comment at the top of that shader, which is also what the app's Info
@@ -47,12 +47,14 @@ Shown: default settings, on the Shapes sample.
 
 ![Colour Grade](screenshots/color-grade.webp)
 
-Adjusts exposure, contrast, saturation and white balance, and tints the
-shadows and highlights separately, to give footage a look.
+Adjusts exposure, contrast, saturation and white balance, shapes the shadows
+and midtones, and tints the dark and bright areas separately, to give footage
+a look.
 
-> A colour grade is a chain of per-pixel maths with no texture lookups beyond
-> the first: multiply for exposure, pivot around grey for contrast, lerp to
-> luminance for saturation.
+> A colour grade is a chain of per-pixel maths with one texture read. I do the
+> photographic steps in linear light, where a stop of exposure is a plain
+> multiply by two, roll the highlights off so they never clip, then shape the
+> tones in display space.
 
 Source: [color-grade/shader.frag](../src/shaders/presets/color-grade/shader.frag).
 Shown: the Teal and orange preset, on the Shapes sample.
@@ -190,6 +192,35 @@ fades, and the second settles into place out of the same movement.
 Source: [liquid/shader.frag](../src/shaders/presets/liquid/shader.frag).
 Shown: progress at 0.5, from the Chart sample to the Shapes sample.
 
+### Morph
+
+![Morph](screenshots/morph.webp)
+
+Cross-fades from the picture to the second input while each one bends toward
+the other, so shapes seem to flow from one picture into the next.
+
+> A morph is a cross-fade with displacement, where the displacement map is
+> built from the two images' own colours. Each image is offset in the opposite
+> direction, so one distorts away exactly as the other resolves.
+
+Source: [morph/shader.frag](../src/shaders/presets/morph/shader.frag).
+Shown: the Molten preset with progress at 0.5, from the Chart sample to the
+Shapes sample.
+
+### Pixelate
+
+![Pixelate](screenshots/pixelate.webp)
+
+Breaks the picture into larger and larger squares, swaps to the second input
+while the squares are at their biggest, and sharpens again.
+
+> Pixelation is snapping the UVs to a grid: floor the coordinate to a cell and
+> sample the cell's centre. I animate the cell size up and back down, and
+> cross-fade at the peak, when neither image is recognisable.
+
+Source: [pixelate/shader.frag](../src/shaders/presets/pixelate/shader.frag).
+Shown: progress at 0.62, from the Chart sample to the Shapes sample.
+
 ### Reveal
 
 ![Reveal](screenshots/reveal.webp)
@@ -203,6 +234,21 @@ so a section uncovers itself as it enters view.
 > a slower rate for parallax.
 
 Source: [reveal/shader.frag](../src/shaders/presets/reveal/shader.frag).
+Shown: progress at 0.5, from the Chart sample to the Shapes sample.
+
+### Warp
+
+![Warp](screenshots/warp.webp)
+
+Sweeps from the picture to the second input. Where the sweep passes, the first
+picture rushes toward the viewer and fades, and the second shrinks into place
+behind it.
+
+> A warp transition is a wipe whose edge also drives a zoom: one number per
+> pixel scales the UVs of both images in opposite directions and cross-fades
+> them, so the cut reads as movement and not as a line.
+
+Source: [warp/shader.frag](../src/shaders/presets/warp/shader.frag).
 Shown: progress at 0.5, from the Chart sample to the Shapes sample.
 
 ## Particles
@@ -251,13 +297,16 @@ Effects that redraw the picture in the manner of an older medium.
 ![CRT](screenshots/crt.webp)
 
 Makes the picture look as if it is shown on an old glass television: a
-slightly bulging screen, dark lines between the rows, fine red, green and blue
-stripes, and dim corners.
+slightly bulging screen with rounded corners, glowing rows with dark gaps
+between them, a fine pattern of red, green and blue phosphor, and dim corners.
 
-> A CRT effect is a barrel distortion of the UVs, then a sine for scanlines
-> and a three-pixel repeating colour mask, all multiplied over the image.
+> A CRT effect is a barrel distortion of the UVs, then scanlines and a
+> phosphor mask. I draw each scanline as a Gaussian beam in linear light and
+> keep its total energy constant, so the lines fade out in the highlights the
+> way they do on a real tube.
 
 Source: [crt/shader.frag](../src/shaders/presets/crt/shader.frag).
+Shown: the Arcade cabinet preset, on the Shapes sample.
 
 ### Dither
 
