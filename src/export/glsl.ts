@@ -2,6 +2,7 @@ import { parseUniforms } from '../controls/uniform-parser';
 import { resolveBindings } from '../controls/uniform-values';
 import type { Quality } from '../renderer/prelude';
 import { assembleSource } from '../renderer/prelude';
+import { readShaderTraits } from '../renderer/shader-traits';
 import { parseShaderHeader } from '../shaders/shader-header';
 import type { Layer } from '../stack/layer';
 import type { ExportFile } from './export-text';
@@ -15,6 +16,7 @@ import { printValue } from './export-text';
  */
 export function exportGlsl(layer: Layer, quality: Quality): ExportFile {
   const { text, particleCount } = assembleSource(layer.source, quality);
+  const { iterations } = readShaderTraits(layer.source, particleCount !== null);
   const { name } = parseShaderHeader(layer.source);
   const values = resolveBindings(parseUniforms(layer.source), layer.values);
 
@@ -24,6 +26,17 @@ export function exportGlsl(layer: Layer, quality: Quality): ExportFile {
           'This is a whole fragment shader, as PASS sends it to the GPU. Draw it',
           'over the full frame with a vertex shader that passes `vUv`, running 0-1',
           'across the frame from the bottom left, and set the uniforms below.',
+          ...(iterations > 0
+            ? [
+                '',
+                `It is an iterate effect. Set \`uIterations\` to ${iterations} and draw it that many`,
+                'times into two frame-sized RGBA16F targets in turn, with `uIteration`',
+                'counting from 0 and `uIterated` reading the target the draw before',
+                'wrote (the Image input for the first draw). Then draw it once more,',
+                'into your output, with `uIteration` set to the same number reading the',
+                'last target.',
+              ]
+            : []),
         ]
       : [
           'This is a whole vertex shader, as PASS sends it to the GPU. Draw',
