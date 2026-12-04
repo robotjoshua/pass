@@ -136,6 +136,10 @@ All notable changes to PASS are recorded here. The format follows
   colour where it was the accent. The colours are tokens in `tokens.css`, set
   through `data-step` (`src/ui/pipeline-step.ts`), and the `pass-ui` skill
   says where each may appear.
+- The accent is white instead of blue, so it no longer reads as the Load
+  step. It still marks focus, the slider in use, a switch that is on and the
+  active tab. Numbers in the editor keep their accent and are set in medium
+  weight, which now sets them apart from keywords.
 - Particles drift on a flow made from curl noise, walked a few steps each
   frame, where they used to follow a noise direction. The flow stirs the dust
   without squeezing it into hard lines, stays inside the frame, and a second

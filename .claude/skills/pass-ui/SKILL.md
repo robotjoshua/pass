@@ -1,6 +1,6 @@
 ---
 name: pass-ui
-description: Interface design rules for PASS, the WebGL2 effects tool - palette with its accent and five pipeline step colours, type, the 4px/8px grid, component sizes, states, motion, copy, layout and the screenshot review checklist. Use this whenever you build, restyle or review anything a person sees or clicks in PASS (panels, the top bar, stack rows, controls, tabs, menus, dialogs, the editor chrome, tooltips, empty states, wording), and before judging a screenshot of the app, even for a small CSS tweak or a single new button.
+description: Interface design rules for PASS, the WebGL2 effects tool - palette with its neutral accent and five pipeline step colours, type, the 4px/8px grid, component sizes, states, motion, copy, layout and the screenshot review checklist. Use this whenever you build, restyle or review anything a person sees or clicks in PASS (panels, the top bar, stack rows, controls, tabs, menus, dialogs, the editor chrome, tooltips, empty states, wording), and before judging a screenshot of the app, even for a small CSS tweak or a single new button.
 ---
 
 # PASS interface rules
@@ -33,10 +33,15 @@ look inconsistent.
 | `--color-text-faint` | `#5A5A5E` | Disabled text, placeholder              |
 | `--color-selection`  | `#2C2C31` | Selected text in the editor             |
 | `--color-scrim`      | 72% of bg | Editor backing in overlay, text outline |
-| `--color-accent`     | `#6B8AFD` | Focus and controls in use               |
+| `--color-accent`     | `#FFFFFF` | Focus and controls in use               |
 
 The neutrals are steps of one grey ramp, not extra colours. PASS has a single
 dark theme by design.
+
+**The accent is neutral.** It is white, the one step brighter than
+`--color-text`, so it never competes with the step colours: a blue accent
+read as Load. It works by brightness against the greys around it, which is
+why it stays rationed.
 
 **The accent is rationed.** It marks exactly these things: the keyboard focus
 ring, the filled part of the slider in use, a switch that is on, the selected
@@ -90,15 +95,16 @@ How they are used:
   control, and do not mark something that does not belong to a step (the
   library, the Controls tab, the top bar).
 
-**No other hue in the chrome.** Besides the accent and the step colours,
-nothing in the chrome has a hue. Errors and warnings do not get red or amber.
+**No other hue in the chrome.** The step colours are the only hues in the
+chrome. Errors and warnings do not get red or amber.
 They are carried by an icon, primary-weight text and position (an error marker
 in the editor gutter, a message row under the editor). Colours inside the
 preview and inside colour swatches are content, not chrome.
 
 **Syntax highlighting** in the editor is content too, but stays restrained:
 neutral greys for most tokens, `--color-text` for identifiers, and the accent
-for at most one token class.
+in medium weight for at most one token class (numbers), since the accent alone
+is barely brighter than `--color-text`.
 
 ### Type
 
@@ -321,8 +327,7 @@ this list before calling UI work done. Fix what fails rather than noting it.
 
 1. Squint: is the preview the first thing you see? If a panel wins, quiet it.
 2. Count accent uses. More than three on screen means some must go.
-3. Is there any hue in the chrome other than the accent and the step
-   colours, and is every step colour a small marker on something that
+3. Is there any hue in the chrome other than the step colours, and is every step colour a small marker on something that
    belongs to that step?
 4. Do left edges, label columns and value columns line up across groups?
 5. Is every gap a multiple of 4px, and do like things share the same gap?

@@ -20,9 +20,10 @@
   --color-selection: #2c2c31;
   --color-scrim: rgb(11 11 12 / 0.72);
 
-  /* The accent, for focus and controls in use. See the pass-ui skill for where
-     it may appear. */
-  --color-accent: #6b8afd;
+  /* The accent, for focus and controls in use. It is neutral, the one step
+     brighter than the text, so the only hues in the chrome are the pipeline
+     steps below. See the pass-ui skill for where it may appear. */
+  --color-accent: #ffffff;
 
   /* The five steps of the render pipeline, each a marker colour: a picture is
      loaded into an input, uploaded to the GPU, fitted to the frame, run through
