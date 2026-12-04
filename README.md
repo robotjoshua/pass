@@ -477,7 +477,7 @@ the machine, not the work, so they are saved in the browser
 
 PASS ships with 30 effects. Each is a folder in
 [src/shaders/presets/](src/shaders/presets/) holding one shader, commented line
-by line, and a `meta.json` with its category and presets. Adding a folder adds
+by line, and a `meta.json` with its category, tier and presets. Adding a folder adds
 an effect; nothing else has to be registered.
 
 | Dissolve                                    | Halftone                                    | Noise Flow                                      |
@@ -758,8 +758,11 @@ rest of the app needs.
   panels and sections, the active tab) and saves it to `localStorage`, so the
   arrangement is remembered between visits. Stored data is validated on load.
 - **Left panel**: the media inputs A, B and D and the sound, then the effect
-  stack, then the library, which lists every effect by category. An input set
-  to text, an image sequence or a 3D model shows its controls under its row
+  stack, then the library, which lists every effect by category, essential
+  effects first, with a dot in one green, bright to dim, for its tier
+  (essential, common or specialist). An input set
+  to text, an image sequence or a 3D model shows its controls under its row,
+  which a chevron in the row's gutter folds away
   ([model-options.ts](src/ui/model-options.ts), with [camera-options.ts](src/ui/camera-options.ts) for its camera and [shape-options.ts](src/ui/shape-options.ts) for its shape keys), and so does the sound ([audio-row.ts](src/ui/audio-row.ts)). Click an effect to add it
   after the selected layer. Drag the line above the library to give it more or
   less of the panel; the stack and the library scroll separately.

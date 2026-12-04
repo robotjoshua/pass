@@ -134,8 +134,17 @@ All notable changes to PASS are recorded here. The format follows
   `ANTHROPIC_API_KEY` in `.env.local`: the dev server adds the key on its way
   to the API, behind a path made new each start, and a build leaves the
   feature out entirely.
+- The library ranks its effects as essential, common or specialist. Each row
+  has a dot in one green, bright to dim by tier, essential effects come first
+  in each category, and a key above the list names the three. The tier is a
+  new required `tier` field in each effect's `meta.json`.
+- An input's settings, such as a text input's font and size or a model's
+  camera, and the sound's settings fold away with a chevron in the row's
+  gutter, so a tall input no longer crowds the stack. The fold is remembered.
 
 ### Changed
+
+- Every fold's chevron turns in 120ms rather than jumping.
 
 - The interface is colour-coded by the five steps of the render pipeline,
   Load, Upload, Fit, Effects and Output, with the hues the tutorial deck uses.

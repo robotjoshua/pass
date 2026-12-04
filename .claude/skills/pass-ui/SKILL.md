@@ -90,8 +90,25 @@ How they are used:
   control, and do not mark something that does not belong to a step (the
   library, the Controls tab, the top bar).
 
-**No other hue in the chrome.** Besides the accent and the step colours,
-nothing in the chrome has a hue. Errors and warnings do not get red or amber.
+### Library tier colours
+
+The library ranks its effects in three tiers, and a 6px dot in each row's
+gutter shows the tier. The three are one green stepped from bright to dim, so
+the order reads without a legend, though one sits at the top of the library.
+Green is used by nothing else, so a tier is never mistaken for a step.
+
+| Tier       | Token                     | Value     | Meaning                               |
+| ---------- | ------------------------- | --------- | ------------------------------------- |
+| Essential  | `--color-tier-essential`  | `#A6D987` | Where most work starts                |
+| Common     | `--color-tier-common`     | `#739E5E` | Often useful                          |
+| Specialist | `--color-tier-specialist` | `#52703F` | A narrow job, often a node in a graph |
+
+They are dots only (`.tier-dot` with `data-tier`), and only in the library
+and its key: never a fill, text or a mark anywhere else. The dimmest is 3:1
+against `--color-panel`. An effect's tier is the `tier` in its `meta.json`.
+
+**No other hue in the chrome.** Besides the accent, the step colours and the
+library's tier dots, nothing in the chrome has a hue. Errors and warnings do not get red or amber.
 They are carried by an icon, primary-weight text and position (an error marker
 in the editor gutter, a message row under the editor). Colours inside the
 preview and inside colour swatches are content, not chrome.
@@ -182,8 +199,11 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
   opens a menu. The menu lists the samples, then the other sources, then how
   the picture is fitted, with a hairline between the groups and a check on
   the current choice. A source with settings shows them directly under its
-  row as ordinary control rows, on the panel's left edge; there is no dialog
-  and no disclosure arrow. A text row is named by its first line. A 3D model
+  row as ordinary control rows, on the panel's left edge; there is no dialog.
+  A 12px chevron in the row's gutter, exactly under the section's chevron,
+  folds the settings away and turns sideways when they are shut; it shows
+  only on a row with settings, and the fold is remembered with the layout.
+  A text row is named by its first line. A 3D model
   row reads "Model" and shows its camera: Spin, Rotate, Tilt, Distance, Lens
   and Light as sliders, then a Background swatch, and for a model with
   animations an Animation choice row (the clips, with "None" first) and a
@@ -201,12 +221,16 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
   in `--color-border` filled in `--color-text-muted` to the sound's level.
   The meter is the only thing in the chrome that moves on its own, and it is
   allowed to because it is a reading, not decoration. Sensitivity, Smoothing
-  and Mute sit under the row while a sound is in use.
+  and Mute sit under the row while a sound is in use, and fold away the same
+  way as an input's settings.
 - **Text fields.** A multi-line field on `--color-bg` with a hairline border,
   4px radius and 13px Inter, two lines tall and not resizable. The border
   brightens to `--color-text-faint` on hover and takes the focus ring.
 - **Library rows.** Effects listed under category headings in the section
-  label style, `--color-text-faint`. A click adds the effect after the
+  label style, `--color-text-faint`, essential effects first, then common,
+  then specialist, by name within each. Each row has its tier's dot in the
+  gutter, and a one-line key of the three tiers in 12px muted text sits above
+  the first category. A click adds the effect after the
   selected layer; a small plus appears at the right of the row in use. The
   library and the stack scroll separately.
 - **Preset menu.** The first row of the Controls tab: the label "Preset" at
@@ -248,7 +272,8 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
   from this one group and carry no icon of their own, which keeps a panel of
   sliders quiet.
 - **Collapsible groups.** A section label with a 12px chevron. Collapsing is
-  instant or a 120ms height change, never a flourish.
+  instant or a 120ms height change, never a flourish. The chevron turns in
+  120ms with `--ease-out`, the same in every fold.
 - **Menus and popovers.** `--color-panel`, a hairline border, 6px radius, and
   one soft shadow (`0 8px 24px rgb(0 0 0 / 0.4)`). This is the only shadow in
   the app, and it exists so a floating surface separates from the panel behind.

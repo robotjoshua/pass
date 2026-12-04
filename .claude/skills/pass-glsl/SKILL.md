@@ -17,11 +17,11 @@ Each effect lives in `src/shaders/presets/<effect-id>/`:
 - `shader.frag`: the fragment shader. Owns the prose (name, what, how,
   interview line) and the controls (uniform annotations). A particle effect
   has a `shader.vert` instead (see "Particle effects").
-- `meta.json`: the data that is not GLSL (category and named presets).
+- `meta.json`: the data that is not GLSL (category, tier and named presets).
 
 The library is built from these folders at build time
 (`src/shaders/effects.ts`), so adding a folder adds an effect. A folder whose
-`meta.json` is missing or names an unknown category stops PASS from starting,
+`meta.json` is missing or names an unknown category or tier stops PASS from starting,
 with a message naming the effect.
 
 `<effect-id>` is kebab-case and is the effect's stable identifier in saved
@@ -408,6 +408,7 @@ void main() {
 ```json
 {
   "category": "Post",
+  "tier": "essential",
   "presets": [
     { "name": "Fine 35mm", "values": { "uGrainAmount": 0.12, "uVignetteStrength": 0.25 } },
     { "name": "Pushed 16mm", "values": { "uGrainAmount": 0.4, "uVignetteStrength": 0.5 } }
@@ -418,6 +419,10 @@ void main() {
 - `category` is one of `Post`, `Distort`, `Generative`, `Transition`,
   `Particles`, `Stylize`, `Feedback`, `Utility`. Utility is for nodes made to
   be wired to other nodes in the graph view, such as Mix and Math.
+- `tier` is `essential`, `common` or `specialist`: how much the effect
+  matters, which orders it within its category in the library and colours its
+  dot. Essential is where most work starts, specialist a narrow job. Keep
+  essential to a few effects, or the ranking says nothing.
 - Ship two or three presets per effect. An effect with no controls has an
   empty `presets` list. A preset lists only the values that
   differ from the annotation defaults, keyed by uniform name.
