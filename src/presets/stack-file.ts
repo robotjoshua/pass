@@ -1,15 +1,8 @@
 import { parseUniforms } from '../controls/uniform-parser';
 import { AUDIO_BANDS } from '../media/audio-bands';
+import type { Drive } from '../media/audio-drive';
 import type { InputSlot } from '../media/media-input';
-import type {
-  BlendMode,
-  Drive,
-  FixedNode,
-  Layer,
-  Point,
-  Source,
-  StackDocument,
-} from '../stack/layer';
+import type { BlendMode, FixedNode, Layer, Point, Source, StackDocument } from '../stack/layer';
 import { BLEND_MODES, MAIN_INPUT } from '../stack/layer';
 import { DEPTH_INPUT, SECOND_INPUT, parseSockets } from '../stack/sockets';
 import type { JsonValue } from './json-values';

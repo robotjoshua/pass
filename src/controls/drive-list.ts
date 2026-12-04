@@ -1,9 +1,9 @@
 import { ChevronDown, Plus, X } from 'lucide';
 import { AUDIO_BANDS } from '../media/audio-bands';
-import type { Drive } from '../stack/layer';
+import type { Drive } from '../media/audio-drive';
+import { DEFAULT_DRIVE } from '../media/audio-drive';
 import { el, icon, iconButton } from '../ui/dom';
 import { openMenu } from '../ui/menu';
-import { DEFAULT_DRIVE } from './drive';
 import { createScrubber } from './scrubber';
 
 /** A control that can follow the sound: one of the effect's sliders. */

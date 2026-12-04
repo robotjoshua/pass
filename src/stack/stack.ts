@@ -1,14 +1,6 @@
 import type { UniformBinding } from '../renderer/uniforms';
-import type {
-  BlendMode,
-  Drive,
-  FixedNode,
-  Layer,
-  LayerData,
-  Point,
-  Source,
-  StackDocument,
-} from './layer';
+import type { Drive } from '../media/audio-drive';
+import type { BlendMode, FixedNode, Layer, LayerData, Point, Source, StackDocument } from './layer';
 import { MAIN_INPUT } from './layer';
 import { DEPTH_INPUT, SECOND_INPUT, parseSockets, passedInput } from './sockets';
 import { dependsOn, runOrder } from './topology';

@@ -1,5 +1,14 @@
-import type { BandValues } from '../media/audio-bands';
-import type { Drive } from '../stack/layer';
+import type { AudioBand, BandValues } from './audio-bands';
+
+/**
+ * A control that follows the sound. Its value is the one the user set, plus
+ * the band's loudness times `amount` of the control's range.
+ */
+export interface Drive {
+  readonly band: AudioBand;
+  /** How far the control moves at full loudness, as a share of its range, -1 to 1. */
+  readonly amount: number;
+}
 
 /** What a control follows when it is first driven: the bass, by half its range. */
 export const DEFAULT_DRIVE: Drive = { band: 'bass', amount: 0.5 };

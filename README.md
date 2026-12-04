@@ -682,7 +682,7 @@ given.
   of the four measurements of the sound input, from the Audio group under the
   controls. The value you set stays the control's value; the frame sends that
   value moved by the sound, held inside the control's range
-  ([drive.ts](src/controls/drive.ts)).
+  ([audio-drive.ts](src/media/audio-drive.ts)).
 
 Drag a slider to set it, hold `Shift` while dragging for fine adjustment, and
 double-click to reset. Arrow keys step a focused slider or stepper, and

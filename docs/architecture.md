@@ -193,7 +193,7 @@ Before the frame is drawn, the sound is measured.
 Audio analyser, sums it into four bands and lets each value rise fast and fall
 back slowly, by the time since the last frame. For every slider that follows a
 band, [main.ts](../src/main.ts) works out the value for this frame
-([drive.ts](../src/controls/drive.ts)) and hands it to the renderer with
+([audio-drive.ts](../src/media/audio-drive.ts)) and hands it to the renderer with
 `driveUniform`, which changes the number the pass sends and leaves the value
 the user set where it is. The list of driven sliders is rebuilt when the stack
 changes, never in the frame. The meter in the sound's row and the marks on the

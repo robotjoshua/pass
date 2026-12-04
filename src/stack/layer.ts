@@ -1,4 +1,4 @@
-import type { AudioBand } from '../media/audio-bands';
+import type { Drive } from '../media/audio-drive';
 import type { InputSlot } from '../media/media-input';
 import type { UniformBinding } from '../renderer/uniforms';
 
@@ -26,16 +26,6 @@ export type Source =
       /** Which of the layer's outputs, counting from 0. Most layers have one. */
       readonly output: number;
     };
-
-/**
- * A control that follows the sound. Its value is the one the user set, plus
- * the band's loudness times `amount` of the control's range.
- */
-export interface Drive {
-  readonly band: AudioBand;
-  /** How far the control moves at full loudness, as a share of its range, -1 to 1. */
-  readonly amount: number;
-}
 
 /** A place in the graph view, in CSS pixels. */
 export interface Point {

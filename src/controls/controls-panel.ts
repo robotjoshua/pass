@@ -1,12 +1,12 @@
 import type { BandValues } from '../media/audio-bands';
+import type { Drive } from '../media/audio-drive';
+import { drivenValue } from '../media/audio-drive';
 import type { Preset } from '../presets/effect-meta';
 import type { UniformBinding } from '../renderer/uniforms';
-import type { Drive } from '../stack/layer';
 import { el, emptyState } from '../ui/dom';
 import { createSection } from '../ui/section';
 import { createChoice } from './choice';
 import { createColorSwatch } from './color-swatch';
-import { drivenValue } from './drive';
 import { createDriveList } from './drive-list';
 import { createPresetMenu } from './preset-menu';
 import { createSlider } from './slider';
