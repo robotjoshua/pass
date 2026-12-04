@@ -30,11 +30,11 @@ export function exportGlsl(layer: Layer, quality: Quality): ExportFile {
             ? [
                 '',
                 `It is an iterate effect. Set \`uIterations\` to ${iterations} and draw it that many`,
-                'times into two frame-sized RGBA16F targets in turn, with `uIteration`',
-                'counting from 0 and `uIterated` reading the target the draw before',
-                'wrote (the Image input for the first draw). Then draw it once more,',
-                'into your output, with `uIteration` set to the same number reading the',
-                'last target.',
+                `times into two RGBA16F targets ${quality === 'high' ? 'the size of the frame' : "half the frame's size each way"} in turn, with`,
+                '`uIteration` counting from 0, `uIterated` reading the target the draw',
+                'before wrote (the Image input for the first draw) and `uResolution`',
+                'the size of the targets. Then draw it once more, into your output, with',
+                '`uIteration` set to the same number, reading the last target.',
               ]
             : []),
         ]

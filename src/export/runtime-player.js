@@ -143,7 +143,10 @@ function createPassPlayer(canvas, stack) {
     target.height = height;
   }
 
-  /** The size of a pyramid level: the frame halved `level` times, never below one pixel. */
+  /**
+   * The size of a pyramid level, or of an iterate effect's textures: the
+   * frame halved `level` times, never below one pixel.
+   */
   function levelSize(size, level) {
     return Math.max(1, Math.floor(size / 2 ** level));
   }
@@ -252,13 +255,24 @@ function createPassPlayer(canvas, stack) {
           uIterated: locate('uIterated'),
           uIteration: locate('uIteration'),
           uIterations: locate('uIterations'),
-          // An iterate effect draws into these two in turn before its result.
+          // An iterate effect draws into these two in turn before its
+          // result. They are the frame's size, or half of it each way when
+          // the stack was exported at low quality.
           iterate:
             layer.iterate > 0
               ? {
                   count: layer.iterate,
-                  first: createTarget(width, height, half),
-                  second: createTarget(width, height, half),
+                  level: layer.iterateLevel,
+                  first: createTarget(
+                    levelSize(width, layer.iterateLevel),
+                    levelSize(height, layer.iterateLevel),
+                    half,
+                  ),
+                  second: createTarget(
+                    levelSize(width, layer.iterateLevel),
+                    levelSize(height, layer.iterateLevel),
+                    half,
+                  ),
                 }
               : null,
         };
@@ -602,8 +616,9 @@ function createPassPlayer(canvas, stack) {
           });
         }
         if (layer.iterate) {
-          sizeTarget(layer.iterate.first, width, height);
-          sizeTarget(layer.iterate.second, width, height);
+          const { level, first, second } = layer.iterate;
+          sizeTarget(first, levelSize(width, level), levelSize(height, level));
+          sizeTarget(second, levelSize(width, level), levelSize(height, level));
         }
       }
     },
