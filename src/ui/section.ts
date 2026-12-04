@@ -1,10 +1,14 @@
 import { ChevronDown } from 'lucide';
 import { el, icon } from './dom';
+import type { PipelineStep } from './pipeline-step';
+import { markStep, stepDot } from './pipeline-step';
 
 export interface SectionOptions {
   readonly title: string;
   readonly collapsed: boolean;
   readonly onToggle: (collapsed: boolean) => void;
+  /** The step of the pipeline the section holds, marked by a dot after its title. */
+  readonly step?: PipelineStep;
 }
 
 /**
@@ -28,6 +32,7 @@ export function createSection(options: SectionOptions): Section {
   const header = el('button', { class: 'section__header', attrs: { type: 'button' } }, [
     chevron,
     el('span', { class: 'label', text: options.title }),
+    ...(options.step === undefined ? [] : [stepDot(options.step)]),
   ]);
   const body = el('div', { class: 'section__body' });
 
@@ -43,5 +48,10 @@ export function createSection(options: SectionOptions): Section {
     options.onToggle(collapsed);
   });
 
-  return { element: el('section', { class: 'section' }, [header, body]), body };
+  const element = el('section', { class: 'section' }, [header, body]);
+  // Whatever is inside can then use the step's colour as its marker.
+  if (options.step !== undefined) {
+    markStep(element, options.step);
+  }
+  return { element, body };
 }

@@ -1,5 +1,6 @@
 import { createSlider } from '../controls/slider';
 import { el } from './dom';
+import { stepDot } from './pipeline-step';
 
 export interface PreviewBar {
   /** Show a one-line message, such as a media error. Pass '' to clear it. */
@@ -10,14 +11,16 @@ export interface PreviewBar {
 
 /**
  * Fill the strip under the preview: a message area, the progress slider that
- * drives transitions, and the frame size.
+ * drives transitions, and the frame size, which is what the output draws and
+ * so carries the Output step's dot.
  */
 export function createPreviewBar(
   container: HTMLElement,
   onProgress: (progress: number) => void,
 ): PreviewBar {
   const status = el('p', { class: 'preview__status', attrs: { role: 'status' } });
-  const size = el('span', { class: 'preview__size' });
+  const sizeText = el('span');
+  const size = el('span', { class: 'preview__size' }, [stepDot('output'), sizeText]);
   const progress = createSlider({
     label: 'Progress',
     min: 0,
@@ -36,7 +39,7 @@ export function createPreviewBar(
       status.textContent = message;
     },
     setSize: (width, height) => {
-      size.textContent = `${width} × ${height}`;
+      sizeText.textContent = `${width} × ${height}`;
     },
   };
 }

@@ -1,6 +1,6 @@
 ---
 name: pass-ui
-description: Interface design rules for PASS, the WebGL2 effects tool - palette and the single accent, type, the 4px/8px grid, component sizes, states, motion, copy, layout and the screenshot review checklist. Use this whenever you build, restyle or review anything a person sees or clicks in PASS (panels, the top bar, stack rows, controls, tabs, menus, dialogs, the editor chrome, tooltips, empty states, wording), and before judging a screenshot of the app, even for a small CSS tweak or a single new button.
+description: Interface design rules for PASS, the WebGL2 effects tool - palette with its accent and five pipeline step colours, type, the 4px/8px grid, component sizes, states, motion, copy, layout and the screenshot review checklist. Use this whenever you build, restyle or review anything a person sees or clicks in PASS (panels, the top bar, stack rows, controls, tabs, menus, dialogs, the editor chrome, tooltips, empty states, wording), and before judging a screenshot of the app, even for a small CSS tweak or a single new button.
 ---
 
 # PASS interface rules
@@ -33,19 +33,65 @@ look inconsistent.
 | `--color-text-faint` | `#5A5A5E` | Disabled text, placeholder              |
 | `--color-selection`  | `#2C2C31` | Selected text in the editor             |
 | `--color-scrim`      | 72% of bg | Editor backing in overlay, text outline |
-| `--color-accent`     | `#6B8AFD` | The one accent                          |
+| `--color-accent`     | `#6B8AFD` | Focus and controls in use               |
 
 The neutrals are steps of one grey ramp, not extra colours. PASS has a single
 dark theme by design.
 
 **The accent is rationed.** It marks exactly these things: the keyboard focus
 ring, the filled part of the slider in use, a switch that is on, the selected
-tab's underline, the selected layer's edge marker, and the one primary action
-in a dialog. It is never used
-for body text, large fills, borders in general, icons at rest or decoration.
-If a screen shows the accent in more than three places at once, remove some.
+tab's underline, a selected row in a list that belongs to no step, and the one
+primary action in a dialog. It is never used for body text, large fills,
+borders in general, icons at rest or decoration. If a screen shows the accent
+in more than three places at once, remove some.
 
-**No other hue in the chrome.** Errors and warnings do not get red or amber.
+### Pipeline step colours
+
+A picture goes through five steps on its way to the screen, and the chrome is
+colour-coded by them, so a person can see which step a part of the interface
+belongs to. The tutorial deck that explains the pipeline uses the same five
+hues; keep the two in step.
+
+| Step    | Token                  | Value     | Deck on white | What it covers                                        |
+| ------- | ---------------------- | --------- | ------------- | ----------------------------------------------------- |
+| Load    | `--color-step-load`    | `#7FA6DB` | `#3E6FB0`     | A file, sample, camera, text or model fills A, B or D |
+| Upload  | `--color-step-upload`  | `#6CC2B4` | `#2E8C7E`     | Its pixels are copied to a GPU texture                |
+| Fit     | `--color-step-fit`     | `#E0B567` | `#B7832A`     | The fit pass crops or shrinks it to the frame         |
+| Effects | `--color-step-effects` | `#AC93DA` | `#7B5BB0`     | The stack's layers and the graph's nodes run          |
+| Output  | `--color-step-output`  | `#DE8FA0` | `#B5546A`     | The picture wired to the output reaches the screen    |
+
+PASS is dark only, so the app uses the first value; the deck's values are
+listed so the two can be checked against each other. Every step colour is at
+least 6:1 against `--color-bg`, `--color-panel`, `--color-hover` and
+`--color-active`, so it may colour small text as well as marks.
+
+How they are used:
+
+- **Mark, never fill.** A step colour is a 6px dot (`.step-dot`) after a
+  title, a 2px rule on a left edge, an input's letter, a menu check, a wire
+  or a wired socket. Never a background, a border all round, a button, body
+  text or an icon at rest.
+- **Mark with `data-step`.** `markStep` and `stepDot` in
+  `src/ui/pipeline-step.ts` set it; the element and everything in it then
+  have `var(--step)`. A component uses `var(--step)`, never a step token by
+  name, so the same rule serves every step.
+- **Where each step appears.** Load: the Input section's dot, and the letters
+  A, B and D of the input rows (the sound row stays grey: it is not a
+  picture). Fit: the check beside the current fit and white-is-near choice in
+  an input's menu. Effects: the Stack section's dot, and the edge marker of
+  the selected layer, which replaces the accent there. Output: the dot before
+  the frame size in the bar under the preview and after the Export dialog's
+  title. In the graph, each node has a 2px rule in its step (inputs Load,
+  layers Effects, the output Output) and a wire and the sockets at its ends
+  take the step of the node it leaves. Upload has no part of the chrome of
+  its own and so no marker; its colour is defined so the palette matches
+  the deck.
+- **One step per place.** Do not put two step colours side by side on one
+  control, and do not mark something that does not belong to a step (the
+  library, the Controls tab, the top bar).
+
+**No other hue in the chrome.** Besides the accent and the step colours,
+nothing in the chrome has a hue. Errors and warnings do not get red or amber.
 They are carried by an icon, primary-weight text and position (an error marker
 in the editor gutter, a message row under the editor). Colours inside the
 preview and inside colour swatches are content, not chrome.
@@ -128,7 +174,7 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
   underline when active. No pill backgrounds.
 - **Stack rows.** Drag handle, bypass toggle, name, blend mode, opacity. The
   first layer to run is at the top, like a modifier stack. The selected row
-  uses `--color-active` and a 2px accent marker on its left edge. A bypassed
+  uses `--color-active` and a 2px Effects step marker on its left edge. A bypassed
   layer dims its name to `--color-text-faint`. The handle shows on hover, and
   a 1px `--color-text` line marks where a dragged row will land.
 - **Input rows.** One row for each media input: its letter, the source's
@@ -179,12 +225,17 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
   hairline border: a 28px title in 12px medium, then a 24px row for each
   output (label right) and each input (label left), in `--color-text-muted`.
   The selected node takes `--color-active` and a `--color-text-faint` border.
-  It does not take the accent, which is already on the same layer's row in the
-  stack. A bypassed node dims its title to `--color-text-faint`.
+  A 2px rule on its left edge is the colour of its step: Load for an input,
+  Effects for a layer, Output for the output. The selected node does not take
+  the accent and its rule does not change; the selected layer is marked
+  once, on its row in the stack. A bypassed node dims its title to
+  `--color-text-faint`.
 - **Sockets and wires.** A socket is an 8px circle astride the node's edge,
   hollow when empty and filled `--color-text-muted` when wired. Wires are
   1.5px curves in `--color-text-faint`, drawn under the nodes; the one being
-  dragged is `--color-text-muted`. Wires and sockets are never colour-coded.
+  dragged is `--color-text-muted`. A wire in place, and a wired socket at
+  either end of it, takes the step colour of the node it leaves: Load from
+  an input, Effects from a layer. Nothing else in the graph is colour-coded.
   The row a dragged wire would plug into shows the hover fill.
 - **Scrubbers.** Where a slider will not fit, a mono number that is dragged
   sideways to change it, muted at rest. Shift-drag is ten times finer and
@@ -270,7 +321,9 @@ this list before calling UI work done. Fix what fails rather than noting it.
 
 1. Squint: is the preview the first thing you see? If a panel wins, quiet it.
 2. Count accent uses. More than three on screen means some must go.
-3. Is there any hue in the chrome other than the accent?
+3. Is there any hue in the chrome other than the accent and the step
+   colours, and is every step colour a small marker on something that
+   belongs to that step?
 4. Do left edges, label columns and value columns line up across groups?
 5. Is every gap a multiple of 4px, and do like things share the same gap?
 6. Are numbers in mono with tabular figures, and is nothing larger than 13px?

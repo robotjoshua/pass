@@ -68,6 +68,38 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Pipeline steps. An element marked with a step, and everything inside it,
+   can use var(--step) for that step's colour. See src/ui/pipeline-step.ts. */
+
+[data-step='load'] {
+  --step: var(--color-step-load);
+}
+
+[data-step='upload'] {
+  --step: var(--color-step-upload);
+}
+
+[data-step='fit'] {
+  --step: var(--color-step-fit);
+}
+
+[data-step='effects'] {
+  --step: var(--color-step-effects);
+}
+
+[data-step='output'] {
+  --step: var(--color-step-output);
+}
+
+/* The dot set beside the title of what belongs to a step. */
+.step-dot {
+  flex: none;
+  width: var(--size-step-dot);
+  height: var(--size-step-dot);
+  background: var(--step);
+  border-radius: 50%;
+}
+
 /* Section label */
 
 .label {
@@ -511,6 +543,12 @@
   background: var(--color-active);
 }
 
+/* An item that belongs to a step of the pipeline, such as how a picture is
+   fitted, shows its check in that step's colour. */
+.menu__item[data-step] > .icon {
+  color: var(--step);
+}
+
 .menu__separator {
   height: 1px;
   margin: var(--space-1) 0;
@@ -588,6 +626,9 @@
 }
 
 .dialog__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   font-weight: var(--weight-medium);
 }
 

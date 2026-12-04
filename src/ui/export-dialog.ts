@@ -4,6 +4,7 @@ import { downloadBlob } from '../export/download';
 import type { CodeFormat } from '../export/export-code';
 import type { ExportFile } from '../export/export-text';
 import { el, icon, iconButton } from './dom';
+import { stepDot } from './pipeline-step';
 import { createSegmented } from './segmented';
 
 /** What can be exported at the moment the dialog opens. */
@@ -116,7 +117,11 @@ export function createExportDialog(options: ExportDialogOptions): ExportDialog {
   const body = el('div', { class: 'dialog__body' });
   dialog.append(
     el('header', { class: 'dialog__header' }, [
-      el('h2', { class: 'dialog__title', text: 'Export', attrs: { id: 'export-title' } }),
+      // Exporting is the Output step, as the preview is.
+      el('h2', { class: 'dialog__title', attrs: { id: 'export-title' } }, [
+        'Export',
+        stepDot('output'),
+      ]),
       iconButton({
         icon: X,
         label: 'Close',

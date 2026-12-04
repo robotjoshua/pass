@@ -24,6 +24,12 @@
   transform: rotate(-90deg);
 }
 
+/* A section that holds one step of the pipeline has that step's dot after
+   its label, clear of it by the gap between related controls. */
+.section__header > .step-dot {
+  margin-left: var(--space-1);
+}
+
 /* Left panel sections: the input on top, then the stack, then the library */
 
 .panel--left .section {
@@ -98,9 +104,11 @@
   background: var(--color-hover);
 }
 
+/* The selected row's edge marker is the colour of the step its list belongs
+   to (the stack's is Effects), and the accent where there is none. */
 .row.is-selected {
   background: var(--color-active);
-  box-shadow: inset 2px 0 0 var(--color-accent);
+  box-shadow: inset var(--size-step-rule) 0 0 var(--step, var(--color-accent));
 }
 
 .row__slot {
@@ -108,6 +116,11 @@
   color: var(--color-text-faint);
   font-family: var(--font-mono);
   font-size: var(--text-sm);
+}
+
+/* An input's letter is the marker of the step that fills it: Load. */
+.row[data-step] .row__slot {
+  color: var(--step);
 }
 
 .row__name {

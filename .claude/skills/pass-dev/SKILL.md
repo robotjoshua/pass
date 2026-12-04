@@ -44,6 +44,7 @@ author tests by hand.
 21. Shader follow-ups: CMYK Halftone, Dither patterns, curl-noise Particles,
     and `uDelta`, which makes Trails independent of the frame rate
 22. A model's camera sliders can follow the sound, and blue noise for Dither
+23. The interface colour-coded by the five steps of the render pipeline
 
 Stage 8 was added on 2026-12-03 at the author's request. The decisions behind
 it:

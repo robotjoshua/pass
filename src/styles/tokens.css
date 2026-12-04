@@ -20,8 +20,20 @@
   --color-selection: #2c2c31;
   --color-scrim: rgb(11 11 12 / 0.72);
 
-  /* The one accent. See the pass-ui skill for where it may appear. */
+  /* The accent, for focus and controls in use. See the pass-ui skill for where
+     it may appear. */
   --color-accent: #6b8afd;
+
+  /* The five steps of the render pipeline, each a marker colour: a picture is
+     loaded into an input, uploaded to the GPU, fitted to the frame, run through
+     the effects and sent to the output. They mark which step a part of the
+     interface belongs to, never fill it. The tutorial deck draws the same
+     steps on white in #3e6fb0, #2e8c7e, #b7832a, #7b5bb0 and #b5546a. */
+  --color-step-load: #7fa6db;
+  --color-step-upload: #6cc2b4;
+  --color-step-fit: #e0b567;
+  --color-step-effects: #ac93da;
+  --color-step-output: #de8fa0;
 
   /* Type */
   --font-ui: 'Inter Variable', system-ui, sans-serif;
@@ -54,6 +66,8 @@
   --size-wire: 1.5px;
   --size-outline: 2px;
   --size-track: 2px;
+  --size-step-dot: 6px;
+  --size-step-rule: 2px;
 
   /* Shape */
   --radius-control: 4px;

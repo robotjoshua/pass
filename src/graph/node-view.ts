@@ -1,4 +1,6 @@
 import { el } from '../ui/dom';
+import type { PipelineStep } from '../ui/pipeline-step';
+import { markStep } from '../ui/pipeline-step';
 import type { GraphNode, InputRef, OutputRef } from './graph-model';
 
 /** A node's element, and each of its sockets by key. */
@@ -16,9 +18,13 @@ export const inputKey = (ref: InputRef): string => `${ref.node}<${ref.input}`;
 /**
  * Build one node: its title, then a row for each output with the socket on
  * the right edge, then a row for each input with the socket on the left.
- * `wired` holds the keys of the sockets that have a wire.
+ * `wired` holds the keys of the sockets that have a wire, each with the step
+ * of the wire's source, whose colour the socket takes.
  */
-export function createNodeView(node: GraphNode, wired: ReadonlySet<string>): NodeView {
+export function createNodeView(
+  node: GraphNode,
+  wired: ReadonlyMap<string, PipelineStep>,
+): NodeView {
   const sockets = new Map<string, HTMLElement>();
 
   const row = (
@@ -28,7 +34,11 @@ export function createNodeView(node: GraphNode, wired: ReadonlySet<string>): Nod
     data: Readonly<Record<string, string>>,
   ): HTMLElement => {
     const socket = el('span', { class: 'node__socket' });
-    socket.classList.toggle('is-wired', wired.has(key));
+    const step = wired.get(key);
+    socket.classList.toggle('is-wired', step !== undefined);
+    if (step !== undefined) {
+      markStep(socket, step);
+    }
     sockets.set(key, socket);
     return el('div', { class: `node__row node__row--${kind}`, attrs: data }, [
       el('span', { class: 'node__label', text: label }),
@@ -53,6 +63,7 @@ export function createNodeView(node: GraphNode, wired: ReadonlySet<string>): Nod
       }),
     ),
   ]);
+  markStep(element, node.step);
   element.classList.toggle('is-selected', node.selected);
   element.classList.toggle('is-bypassed', node.bypassed);
   return { element, sockets };

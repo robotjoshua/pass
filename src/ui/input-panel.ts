@@ -16,6 +16,7 @@ import type { MenuItem } from './menu';
 import { openMenu } from './menu';
 import type { ModelOptions } from './model-options';
 import { createModelOptions } from './model-options';
+import { markStep } from './pipeline-step';
 import { createTextOptions } from './text-options';
 
 export interface InputPanelOptions {
@@ -144,6 +145,7 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
       },
       [el('span', { class: 'row__slot', text: SLOT_LETTERS[slot] }), name, kind, chevron],
     );
+    markStep(element, 'load');
 
     const setFit = (fit: FitMode): void => {
       fits[slot] = fit;
@@ -223,6 +225,7 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
           {
             label: 'Fill frame',
             checked: fits[slot] === 'fill',
+            step: 'fit',
             onSelect: () => {
               setFit('fill');
             },
@@ -230,6 +233,7 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
           {
             label: 'Show whole picture',
             checked: fits[slot] === 'whole',
+            step: 'fit',
             onSelect: () => {
               setFit('whole');
             },
@@ -243,6 +247,7 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
           {
             label: 'White is near',
             checked: depthWhite === 'near',
+            step: 'fit',
             onSelect: () => {
               setDepthWhite('near');
             },
@@ -250,6 +255,7 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
           {
             label: 'White is far',
             checked: depthWhite === 'far',
+            step: 'fit',
             onSelect: () => {
               setDepthWhite('far');
             },

@@ -206,7 +206,7 @@ function start(): void {
       inputs.clear('depth');
     }
   };
-  const inputSection = shell.addSection('input', 'Input').body;
+  const inputSection = shell.addSection('input', 'Input', 'content', 'load').body;
   const inputPanel = createInputPanel(inputSection, {
     samples: SAMPLES,
     modelSamples: MODEL_SAMPLES,
@@ -339,7 +339,7 @@ function start(): void {
     );
   };
 
-  const stackPanel = createStackPanel(shell.addSection('stack', 'Stack', 'fill').body, {
+  const stackPanel = createStackPanel(shell.addSection('stack', 'Stack', 'fill', 'effects').body, {
     onSelect: stack.select,
     onBypass: stack.setBypass,
     onOpacity: stack.setOpacity,

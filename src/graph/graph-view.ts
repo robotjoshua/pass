@@ -1,5 +1,6 @@
 import type { Point } from '../stack/layer';
 import { el } from '../ui/dom';
+import type { PipelineStep } from '../ui/pipeline-step';
 import { arrangeNodes } from './graph-layout';
 import type { Graph, GraphWire, InputRef, OutputRef } from './graph-model';
 import { createNodeView, inputKey, outputKey } from './node-view';
@@ -125,7 +126,7 @@ export function createGraphView(container: HTMLElement, options: GraphViewOption
       const to = sockets.get(inputKey(wire.to));
       // A wire that has been pulled off its input is drawn loose instead.
       if (from && to && wire !== lifted) {
-        paths.push(createWire(center(from), center(to)));
+        paths.push(createWire(center(from), center(to), wire.step));
       }
     }
     if (drag?.kind === 'wire') {
@@ -135,8 +136,8 @@ export function createGraphView(container: HTMLElement, options: GraphViewOption
       if (fixed) {
         paths.push(
           drag.from
-            ? createWire(center(fixed), drag.pointer, true)
-            : createWire(drag.pointer, center(fixed), true),
+            ? createWire(center(fixed), drag.pointer, 'loose')
+            : createWire(drag.pointer, center(fixed), 'loose'),
         );
       }
     }
@@ -156,7 +157,12 @@ export function createGraphView(container: HTMLElement, options: GraphViewOption
         ? document.activeElement.closest<HTMLElement>('.node')?.dataset.node
         : undefined;
 
-    const wired = new Set(graph.wires.flatMap((wire) => [outputKey(wire.from), inputKey(wire.to)]));
+    const wired = new Map(
+      graph.wires.flatMap((wire): [string, PipelineStep][] => [
+        [outputKey(wire.from), wire.step],
+        [inputKey(wire.to), wire.step],
+      ]),
+    );
     nodeElements = new Map();
     sockets = new Map();
     for (const node of graph.nodes) {

@@ -1,6 +1,7 @@
 import { PanelLeft, PanelRight, Workflow } from 'lucide';
 import { el, iconButton } from './dom';
 import type { Layout, RightTab } from './layout-store';
+import type { PipelineStep } from './pipeline-step';
 import { PANEL_LIMITS, loadLayout, saveLayout } from './layout-store';
 import { createResizer } from './panel-resizer';
 import type { Section, SectionSizing } from './section';
@@ -27,9 +28,10 @@ export interface Shell {
   readonly setOverlay: (overlay: boolean) => void;
   /**
    * Add a collapsible section to the left panel. A `sized` section gets a
-   * handle on its top edge for dragging it taller or shorter.
+   * handle on its top edge for dragging it taller or shorter. A section that
+   * holds one step of the pipeline is marked with it.
    */
-  addSection(id: string, title: string, sizing?: SectionSizing): Section;
+  addSection(id: string, title: string, sizing?: SectionSizing, step?: PipelineStep): Section;
   readonly toggleLeft: () => void;
   readonly toggleRight: () => void;
   readonly toggleGraph: () => void;
@@ -199,9 +201,10 @@ export function createShell(root: HTMLElement): Shell {
       layout.overlay = overlay;
       saveLayout(layout);
     },
-    addSection: (id, title, sizing = 'content') => {
+    addSection: (id, title, sizing = 'content', step) => {
       const section = createSection({
         title,
+        step,
         collapsed: layout.collapsed.includes(id),
         onToggle: (collapsed) => {
           layout.collapsed = layout.collapsed.filter((other) => other !== id);

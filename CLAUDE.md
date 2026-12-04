@@ -17,8 +17,11 @@ visuals.
   the `<pass-effect>` element.
 - **Design.** Clean, calm, professional, nothing cheesy. The effects are the
   star and the interface stays quiet. No neon, UI gradients, glassmorphism,
-  heavy shadows, emojis, novelty styling or playful copy. One accent colour,
-  used sparingly. Colours, type, spacing and motion come from
+  heavy shadows, emojis, novelty styling or playful copy. One accent colour
+  for focus and controls in use, and five step colours that code the
+  interface by the steps of the render pipeline (Load, Upload, Fit, Effects,
+  Output), used only as small markers: a dot, a thin rule, a letter, a wire,
+  never a fill. Colours, type, spacing and motion come from
   `src/styles/tokens.css`; do not hard-code them elsewhere.
 - **Renderer.** Raw WebGL2 only in the core. Three.js appears solely as an
   export target in `src/export/`.

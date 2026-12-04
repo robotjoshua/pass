@@ -253,7 +253,11 @@
   width: 240px;
 }
 
+/* The size of the frame the output draws, after the Output step's dot. */
 .preview__size {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   color: var(--color-text-muted);
   font-family: var(--font-mono);
   font-size: var(--text-sm);

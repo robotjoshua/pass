@@ -50,13 +50,22 @@
   stroke-width: var(--size-wire);
 }
 
+/* A wire carries the picture its source made, so it takes the colour of the
+   step that source belongs to: Load from an input, Effects from a layer. */
+
+.wire[data-step] {
+  stroke: var(--step);
+}
+
 /* The wire being dragged. */
 
 .wire--loose {
   stroke: var(--color-text-muted);
 }
 
-/* Node: a title, then one row for each output and each input */
+/* Node: a title, then one row for each output and each input. A 2px rule on
+   its left edge marks the step of the pipeline it stands for: Load for the
+   inputs, Effects for a layer, Output for the output. */
 
 .node {
   position: absolute;
@@ -65,6 +74,7 @@
   background: var(--color-panel);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
+  box-shadow: inset var(--size-step-rule) 0 0 var(--step);
 }
 
 /* The selected node is lifted and outlined in grey. The accent stays on the
@@ -140,6 +150,13 @@
 .node__socket.is-wired {
   background: var(--color-text-muted);
   border-color: var(--color-text-muted);
+}
+
+/* A wired socket is the colour of the wire plugged into it. */
+
+.node__socket.is-wired[data-step] {
+  background: var(--step);
+  border-color: var(--step);
 }
 
 .node__row:hover .node__socket,

@@ -1,6 +1,7 @@
 import type { FixedNode, Layer, Point, Source, StackDocument } from '../stack/layer';
 import type { InputSocket, Sockets } from '../stack/sockets';
 import type { Target } from '../stack/stack';
+import type { PipelineStep } from '../ui/pipeline-step';
 
 /** One end of a wire where a picture leaves a node. */
 export interface OutputRef {
@@ -19,6 +20,8 @@ export interface InputRef {
 export interface GraphWire {
   readonly from: OutputRef;
   readonly to: InputRef;
+  /** The step of the node the wire leaves: Load from an input, Effects from a layer. */
+  readonly step: PipelineStep;
 }
 
 /** A node as the graph view draws it. */
@@ -40,6 +43,8 @@ export interface GraphNode {
   readonly after: string | null;
   readonly selected: boolean;
   readonly bypassed: boolean;
+  /** The step of the render pipeline the node stands for, which colours its marker and wires. */
+  readonly step: PipelineStep;
 }
 
 export interface Graph {
@@ -105,6 +110,7 @@ export function buildGraph(
     after: null,
     selected: false,
     bypassed: false,
+    step: 'load',
   }));
   const wires: GraphWire[] = [];
   const outputCounts = new Map<string, number>(MEDIA_NODES.map(({ id }) => [id, 1]));
@@ -113,7 +119,7 @@ export function buildGraph(
   const addWire = (source: Source, to: InputRef): void => {
     const from = refOf(source);
     if (from.output < (outputCounts.get(from.node) ?? 0)) {
-      wires.push({ from, to });
+      wires.push({ from, to, step: source.kind === 'media' ? 'load' : 'effects' });
     }
   };
 
@@ -139,6 +145,7 @@ export function buildGraph(
       after,
       selected: layer.id === selectedId,
       bypassed: layer.bypass,
+      step: 'effects',
     });
   }
 
@@ -156,6 +163,7 @@ export function buildGraph(
     after: stack.output ? refOf(stack.output).node : (stack.layers.at(-1)?.id ?? null),
     selected: false,
     bypassed: false,
+    step: 'output',
   });
 
   return { nodes, wires };

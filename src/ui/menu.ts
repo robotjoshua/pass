@@ -1,11 +1,15 @@
 import { Check } from 'lucide';
 import { el, icon } from './dom';
+import type { PipelineStep } from './pipeline-step';
+import { markStep } from './pipeline-step';
 
 export type MenuItem =
   | {
       readonly label: string;
       /** Marks the item as the current choice. */
       readonly checked?: boolean;
+      /** The step of the pipeline the choice belongs to, whose colour its check takes. */
+      readonly step?: PipelineStep;
       readonly onSelect: () => void;
     }
   | { readonly separator: true };
@@ -59,6 +63,9 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[]): void 
     );
     if (item.checked === true) {
       button.append(icon(Check));
+    }
+    if (item.step !== undefined) {
+      markStep(button, item.step);
     }
     button.addEventListener('click', () => {
       close();

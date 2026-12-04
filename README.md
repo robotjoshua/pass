@@ -758,6 +758,16 @@ rest of the app needs.
   with a draggable top edge. It is plain DOM for the nodes and one SVG layer
   for the wires, and it draws from the stack without keeping a copy of it.
 
+The chrome is grey apart from one accent for focus and controls in use, and
+five step colours, one for each step a picture takes to the screen: Load,
+Upload, Fit, Effects and Output. They are small markers only
+([pipeline-step.ts](src/ui/pipeline-step.ts)). Load marks the Input section
+and the letters A, B and D; Fit marks the current fit in an input's menu;
+Effects marks the Stack section and the selected layer; Output marks the frame
+size under the preview and the Export dialog. In the graph each node carries
+a rule in its step's colour, and each wire the colour of the node it leaves.
+Upload has no control of its own, so it has no marker in the app.
+
 Every colour, size and duration comes from
 [tokens.css](src/styles/tokens.css). The rules behind them are in the
 `pass-ui` skill.

@@ -126,6 +126,16 @@ All notable changes to PASS are recorded here. The format follows
 
 ### Changed
 
+- The interface is colour-coded by the five steps of the render pipeline,
+  Load, Upload, Fit, Effects and Output, with the hues the tutorial deck uses.
+  Each step colour is a small marker: a dot after the Input and Stack section
+  titles, the frame size and the Export title, the letters A, B and D of the
+  inputs, the check on the current fit in an input's menu, a rule on the left
+  of every graph node, and the wires and wired sockets, which take the colour
+  of the node they leave. The selected layer's edge marker is the Effects
+  colour where it was the accent. The colours are tokens in `tokens.css`, set
+  through `data-step` (`src/ui/pipeline-step.ts`), and the `pass-ui` skill
+  says where each may appear.
 - Particles drift on a flow made from curl noise, walked a few steps each
   frame, where they used to follow a noise direction. The flow stirs the dust
   without squeezing it into hard lines, stays inside the frame, and a second
