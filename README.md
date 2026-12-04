@@ -687,6 +687,13 @@ a layer.
   a new layer. Neither runs while the scratch has an error.
 - **It stays.** The scratch, and the layer it came from, are kept in the
   browser between visits (`pass.scratch`).
+- **It is a file too.** Under `npm run dev`, the dev server
+  ([vite-scratch.ts](vite-scratch.ts)) keeps the scratch in
+  `.pass/scratch.frag`, which git ignores, and what its last compile said in
+  `.pass/scratch-errors.txt`. Change the file in any editor, or ask Claude
+  Code to, and the scratch shows it at once, as one edit undo takes back;
+  read the errors file to see whether it compiled. This needs no API key.
+  Every PASS page open on the dev server follows the file.
 
 ### Writing with Claude
 
@@ -703,8 +710,9 @@ the shared GLSL and two library effects as examples.
   second apart, go back to Claude, which fixes or refines the shader, up to
   six versions.
 - **Nothing changes behind your back.** A new effect is added after the
-  selected layer. A change is made in the editor as one edit, which undo
-  takes back, and every shader carries a credit line with the request.
+  selected layer. A change, to a layer or to the scratch (the tab's third
+  choice), is made in the editor as one edit, which undo takes back, and
+  every shader carries a credit line with the request.
 - **The key stays on the server.** Put `ANTHROPIC_API_KEY=...` in
   `.env.local`, which git ignores, and for a key that is not tied to a
   workspace, `ANTHROPIC_WORKSPACE_ID=...` as well. PASS reads both from that

@@ -152,6 +152,14 @@ All notable changes to PASS are recorded here. The format follows
   to layer writes it back as one edit that undo takes back, and Add to stack
   puts it in the stack as a new layer, values and drives included. A shader
   with an error stays in the scratch.
+- The scratch's file. Under `npm run dev` the scratch is also
+  `.pass/scratch.frag`, which git ignores: PASS writes it on each compile,
+  with what the compile said in `.pass/scratch-errors.txt`, and a change to
+  the file from an editor or from Claude Code shows in the scratch at once,
+  as one edit undo takes back. No key is needed. The dev server carries the
+  messages over its own HMR connection, so a build has none of it.
+- The Claude tab can write into the scratch: a third choice, Scratch, beside
+  New effect and Change layer, changes the scratch's shader the same way.
 - Wet Slate, the 31st effect and the first saved through PASS itself: a dark
   slate with pale veins and a slow film of water that catches soft
   highlights, written with Claude.
