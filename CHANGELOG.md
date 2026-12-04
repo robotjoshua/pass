@@ -25,6 +25,16 @@ All notable changes to PASS are recorded here. The format follows
 - CRT has a Pattern menu with an aperture grille, a slot mask and a shadow
   mask, and a Corners control.
 - `THIRD-PARTY-NOTICES.md`, which credits the sources some shaders build on.
+- Text as a media input: type a title, pick a font or load a font file, and
+  set weight, size, tracking, line height, alignment and colours. The letters
+  are drawn at the frame's size, and a line too long for the frame shrinks to
+  fit.
+- Image sequences. Several images chosen or dropped together play in the
+  order of their names at a frame rate set under the input's row.
+- Animated GIF, WebP and PNG files play at the timing in the file.
+- Screen capture as a media input: a screen, a window or a browser tab.
+- "Show whole picture" on each input, which shrinks a picture to fit the
+  frame where "Fill frame" crops it. Every exporter places it the same way.
 
 ### Changed
 
@@ -52,6 +62,10 @@ All notable changes to PASS are recorded here. The format follows
 - Film Grain is strongest in the midtones and fades toward black and white.
 - The megapixels in the performance readout count the real size of every
   draw, now that some draws are smaller than the frame.
+- An SVG input is redrawn at the frame's size, so its edges stay sharp
+  however small the file says it is. It was stretched from its own size.
+- The input menu's "Choose file" is "Choose files", and a drop takes several
+  files at once.
 
 ### Fixed
 

@@ -125,6 +125,16 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
   uses `--color-active` and a 2px accent marker on its left edge. A bypassed
   layer dims its name to `--color-text-faint`. The handle shows on hover, and
   a 1px `--color-text` line marks where a dragged row will land.
+- **Input rows.** One row for each media input: its letter, the source's
+  name, and its kind ("Image", "12 frames", "Text") with a chevron, which
+  opens a menu. The menu lists the samples, then the other sources, then how
+  the picture is fitted, with a hairline between the groups and a check on
+  the current choice. A source with settings shows them directly under its
+  row as ordinary control rows, on the panel's left edge; there is no dialog
+  and no disclosure arrow. A text row is named by its first line.
+- **Text fields.** A multi-line field on `--color-bg` with a hairline border,
+  4px radius and 13px Inter, two lines tall and not resizable. The border
+  brightens to `--color-text-faint` on hover and takes the focus ring.
 - **Library rows.** Effects listed under category headings in the section
   label style, `--color-text-faint`. A click adds the effect after the
   selected layer; a small plus appears at the right of the row in use. The

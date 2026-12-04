@@ -43,7 +43,7 @@ reads.
 | `src/shaders/`  | The effect library and the shared GLSL the effects include          | [effects.ts](../src/shaders/effects.ts)                |
 | `src/controls/` | Reading `@ui` annotations and building controls from them           | [uniform-parser.ts](../src/controls/uniform-parser.ts) |
 | `src/editor/`   | The CodeMirror editor, error markers and the Compiled view          | [source-editor.ts](../src/editor/source-editor.ts)     |
-| `src/media/`    | Image, video and webcam inputs, file drops and the pointer          | [media-input.ts](../src/media/media-input.ts)          |
+| `src/media/`    | Every kind of media input, file drops and the pointer               | [media-input.ts](../src/media/media-input.ts)          |
 | `src/export/`   | Turning a stack into a web page, a web component, three.js or GLSL  | [export-model.ts](../src/export/export-model.ts)       |
 | `src/presets/`  | Effect presets, and saving, opening and validating stack files      | [stack-file.ts](../src/presets/stack-file.ts)          |
 | `src/perf/`     | Frame timing and the quality and render scale settings              | [frame-timer.ts](../src/perf/frame-timer.ts)           |
@@ -141,9 +141,12 @@ value and calls `Renderer.render`
 
 1. **Fit the media.** For each media input the plan reads, the picture is
    uploaded to a texture at its own size. An internal pass
-   ([fit.frag](../src/renderer/fit.frag)) then crops it to the frame's shape
-   and stores it in a render target. A still is fitted once and a video every
-   frame. Effects therefore never deal with aspect ratio.
+   ([fit.frag](../src/renderer/fit.frag)) then places it in the frame, cropped
+   to fill it or shrunk to show all of it, and stores it in a render target.
+   A video or a live source is uploaded and fitted every frame. Anything else
+   is done again only when the source's `revision` number has moved, which is
+   how text, vector art and image sequences say that their canvas changed.
+   Effects therefore never deal with aspect ratio.
 2. **Run the steps.** For each step in the plan, the renderer binds the
    step's program and its framebuffer, sets the viewport, binds the input
    textures, sends the uniforms and draws one triangle that covers the frame

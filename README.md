@@ -69,15 +69,54 @@ the frame, so the fragment shader runs once per pixel
 
 A frame has three parts ([renderer.ts](src/renderer/renderer.ts)):
 
-1. **Fit.** Each media input (image, video or webcam) is uploaded to a texture
-   at its own size, then an internal pass crops it to the frame and stores the
-   result in a render target, a texture that can be drawn into
+1. **Fit.** Each media input is uploaded to a texture at its own size, then an
+   internal pass places it in the frame and stores the result in a render
+   target, a texture that can be drawn into
    ([fit.frag](src/renderer/fit.frag)). Effects therefore never deal with media
    aspect ratio. Stills are fitted once; video is fitted every frame.
 2. **Layers.** Every layer the output depends on runs, each after the layers
    that feed it. Its effect reads its inputs and draws a new picture into a
    render target.
 3. **Present.** The picture wired to the output is copied to the screen.
+
+### Media inputs
+
+A stack reads up to two pictures, input A and input B. Each row at the top of
+the left panel opens a menu of what the input can be, and files can also be
+dropped on a row or on the preview.
+
+| Source           | What it is                                                         |
+| ---------------- | ------------------------------------------------------------------ |
+| Image            | PNG, JPEG, WebP, AVIF and other stills the browser reads           |
+| Vector image     | An SVG, redrawn at the frame's size so its edges stay sharp        |
+| Video            | A looping, muted video file                                        |
+| Animation        | An animated GIF, WebP or PNG, played at the timing in the file     |
+| Image sequence   | Several stills chosen together, played in the order of their names |
+| Text             | Words you type, set in a font you pick                             |
+| Webcam           | The camera, live                                                   |
+| Screen or window | A screen, a window or a browser tab, live                          |
+
+- **Fill frame or show the whole picture.** A picture whose shape differs from
+  the frame's is cropped to fill it. "Show whole picture" in the same menu
+  shrinks it to fit, with black on the sides it does not reach. Exports place
+  the picture the same way.
+- **Image sequences.** Choose or drop several images at once. They are sorted
+  by the numbers in their names, so `shot_2.png` comes before `shot_10.png`,
+  and play at the Frame rate set under the row, 24 a second to begin with.
+  This is the way in for frames rendered out of Blender.
+- **Text.** The row grows a text field and controls for font, weight, size,
+  tracking, line height, alignment and the two colours. "Load font file" in
+  the Font menu reads a TTF, OTF, WOFF or WOFF2 from disk. Size is the height
+  of the letters as a share of the frame; a line too long for the frame
+  shrinks the text until it fits.
+
+Every source is, to the renderer, an element it can upload as a texture: an
+`<img>`, a `<video>` or a `<canvas>` ([media-input.ts](src/media/media-input.ts)).
+Vector art, sequences and text draw themselves onto a canvas and raise a
+revision number when the canvas changes, and the renderer uploads a still
+source again only when that number moves. Video and live sources upload every
+frame. An exported page or component carries one still frame of each input;
+call `setInput` with your own `<img>` or `<video>` to replace it.
 
 ### The effect stack
 
@@ -464,7 +503,8 @@ rest of the app needs.
   panels and sections, the active tab) and saves it to `localStorage`, so the
   arrangement is remembered between visits. Stored data is validated on load.
 - **Left panel**: the media inputs A and B, then the effect stack, then the
-  library, which lists every effect by category. Click an effect to add it
+  library, which lists every effect by category. An input set to text or to
+  an image sequence shows its controls under its row. Click an effect to add it
   after the selected layer. Drag the line above the library to give it more or
   less of the panel; the stack and the library scroll separately.
 - **Right panel**: Controls, Code and Info for the selected layer. The Info tab
@@ -525,7 +565,7 @@ src/
   graph/           node graph view: nodes, sockets, wires, layout
   editor/          CodeMirror setup, GLSL error markers, compiled view
   controls/        uniform parser + auto-generated UI controls
-  media/           image, video and webcam input
+  media/           image, vector, video, sequence, text, webcam and screen inputs
   export/          Three.js, plain WebGL, web component and GLSL exporters, PNG and WebM capture
   presets/         preset loading, saving, JSON import/export
   perf/            frame timing and per-pass cost estimates
@@ -552,7 +592,9 @@ PASS needs WebGL2. It is developed and tested in Chromium browsers (Chrome
 and Edge); Firefox and Safari have not been tested. GPU timings need the
 `EXT_disjoint_timer_query_webgl2` extension, which Chrome and Edge provide.
 Without it the readout shows frame times only. WebM recording uses whichever of
-VP9 or VP8 the browser's `MediaRecorder` offers.
+VP9 or VP8 the browser's `MediaRecorder` offers. Animated GIF, WebP and PNG
+files play through the browser's `ImageDecoder`; where that is missing they
+load as a still.
 
 ## License
 

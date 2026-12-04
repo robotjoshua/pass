@@ -33,6 +33,8 @@ author tests by hand.
 11. Polish pass, README and docs screenshots
 12. Pyramid passes, Bloom and Blur on them, and shared colour and noise GLSL
 13. CRT and Colour Grade rebuilt in linear light, and three more transitions
+14. More media inputs: sharp SVG, text, image sequences, animations, screen
+    capture, and a fill or whole-picture fit
 
 Stage 8 was added on 2026-12-03 at the author's request. The decisions behind
 it:
@@ -114,7 +116,7 @@ look for it:
 | `graph/`    | The graph view: nodes, wires, layout; draws from the stack |
 | `controls/` | Parsing uniforms and building controls from them           |
 | `editor/`   | CodeMirror, error markers, the Compiled view               |
-| `media/`    | Image, video and webcam sources                            |
+| `media/`    | Media sources: stills, video, sequences, text, live        |
 | `export/`   | Turning a stack into code other projects can run           |
 | `presets/`  | Loading, saving and validating presets                     |
 | `perf/`     | Timing and cost estimates                                  |
@@ -183,6 +185,30 @@ it. When the first real file lands in a folder, delete its `.gitkeep`.
 - **Performance budget.** A typical three-effect stack holds 60fps at high
   quality on a mid-range laptop. Measure before and after any change to the
   render path, and say in the report if a stage cost frame time.
+
+## Media sources
+
+A media input is an element the renderer can upload (`<img>`, `<video>` or
+`<canvas>`) with a few facts about it (`media/media-input.ts`). To add a kind
+of source, add a file in `media/` that returns one, and keep to these rules:
+
+- **A source that draws itself uses a canvas and a revision.** Raise
+  `revision` each time the canvas changes. The renderer uploads a source that
+  is not `dynamic` only when the number moves, so forgetting it shows a stale
+  picture and raising it every frame wastes an upload.
+- **`update(seconds, frameWidth, frameHeight)` is the only clock.** The render
+  loop calls it before each frame. A source picks its frame from `seconds` and
+  never runs a timer of its own, so everything stays in step with `uTime`.
+- **`dynamic` is for sources that change on their own**, a video or a camera.
+  Those upload every frame and need no revision.
+- **Draw at the frame's size when the source has no size of its own.** Text
+  and vector art are drawn again when the frame size changes, which is what
+  keeps them sharp.
+- **`dispose()` releases everything**: object URLs, decoders, bitmaps, camera
+  and screen tracks.
+- **The renderer and the exports fit a picture the same way.** A change to
+  `fit.frag` or to the fit scale is made in `renderer.ts`,
+  `runtime-player.js` and `runtime-three.js` together.
 
 ## Dependencies
 

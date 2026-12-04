@@ -56,7 +56,7 @@ src/
   graph/           node graph view: nodes, sockets, wires, layout
   editor/          CodeMirror setup, GLSL error markers, compiled view
   controls/        uniform parser + auto-generated UI controls
-  media/           image, video and webcam input
+  media/           image, vector, video, sequence, text, webcam and screen inputs
   export/          Three.js, plain WebGL, web component and GLSL exporters
   presets/         preset loading, saving, JSON import/export
   perf/            frame timing and per-pass cost estimates
