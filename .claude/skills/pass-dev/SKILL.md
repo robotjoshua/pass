@@ -39,6 +39,7 @@ author tests by hand.
 16. A sound input measured into four bands, which can drive any slider
 17. 3D models as a media input: a glTF reader and a model pass with depth
 18. A model's own depth map in input D, material textures, and node animation
+19. Skins and morph targets on a model, animated, and sparse accessors
 
 Stage 8 was added on 2026-12-03 at the author's request. The decisions behind
 it:
@@ -242,8 +243,8 @@ plain data (`media/model.ts`), `media/model-input.ts` keeps the camera, and
   any order with depth writes on. Blended ones follow, far to near, tested
   against depth but not written to it. The sorting list is built when the
   model is set, and sorted in place in the frame.
-- **Refuse what cannot be read.** A file that needs Draco, meshopt, Basis
-  textures or sparse accessors throws an error that names the feature. Check
+- **Refuse what cannot be read.** A file that needs Draco, meshopt or Basis
+  textures throws an error that names the feature. Check
   every index and byte range against the data before using it: a model file
   comes from outside PASS. A missing picture is not an error; the model is
   drawn without it and the user is told.
@@ -268,6 +269,22 @@ plain data (`media/model.ts`), `media/model-input.ts` keeps the camera, and
   clip or the moment in it changes. Clips and channels that move nothing
   drawn are dropped by the loader, so the Animation menu never lists a clip
   that would do nothing.
+- **Skin and morph on the GPU, from textures.** `model.vert` reads bone
+  matrices and morph offsets with `texelFetch` from float textures
+  (`RGBA32F`, a row for each bone; `RGB32F`, a run of pixels for each
+  target), so neither has a limit a uniform array would set. The pose writes
+  each skin's matrices into one array made at load and the model pass sends
+  it with one `texSubImage2D`; a mesh's morph texture is sent once. Only the
+  `MORPH_LIMIT` strongest targets are mixed, and the constant is in
+  `model.vert` and `model-pass.ts` both: change them together.
+- **A skinned mesh is placed by its bones alone.** Its own node's matrix is
+  ignored, as glTF says. Joints are checked at load: a corner tied to a joint
+  the skin does not have is an error, and a skin whose joints are outside the
+  scene is dropped and its mesh drawn unbent.
+- **Frame what moves.** `media/model-bounds.ts` measures a still model corner
+  by corner, morphed and skinned on the CPU, and a moving one by a ball round
+  each bone's corners at several moments of each clip, widened by how far
+  the morph targets can reach. The second is a little generous by design.
 - **Exports carry a still.** `Renderer.readInput` reads the slot's picture
   back and `export/media-snapshot.ts` writes it as a PNG. The exported
   players have no model code, so a change to how a model is drawn needs no
@@ -277,7 +294,11 @@ plain data (`media/model.ts`), `media/model-input.ts` keeps the camera, and
   from Blender run from the command line, and check pixels: which colour is
   where, that near hides far in either file order, and that the picture is
   the same after a lost context. For animation, check a pose at chosen
-  moments for each kind of key, and that a child follows its parent.
+  moments for each kind of key, and that a child follows its parent. For a
+  skin, the strongest check is that a mesh carried rigidly by one bone draws
+  exactly the picture the same mesh draws when a plain node carries it. For
+  Blender, export a shape key that moves part of a mesh: that is what turns
+  sparse accessors on.
 
 ## Sound
 

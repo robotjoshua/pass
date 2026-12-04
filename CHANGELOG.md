@@ -66,8 +66,8 @@ All notable changes to PASS are recorded here. The format follows
   or a `.gltf` with the files beside it, read by a loader written for PASS:
   meshes, the node tree, base colour (factor, texture and corner colours),
   the metallic, roughness and emissive factors, and opaque, cut-out,
-  see-through and two-sided materials. Draco, meshopt, Basis textures and
-  sparse accessors are refused with a message that names them.
+  see-through and two-sided materials. Draco, meshopt and Basis textures
+  are refused with a message that names them.
 - A model is drawn with real geometry, a depth buffer and four samples a
   pixel, under a fixed studio light worked out in linear light, straight
   into the texture the effects read.
@@ -88,6 +88,16 @@ All notable changes to PASS are recorded here. The format follows
   linear, stepped and cubic-spline keys, picked from an Animation menu under
   the model's row with a Speed slider. The camera frames the whole movement.
 - A Gyro sample model, with material pictures and an animation.
+- Skins on a model. A mesh tied to bones bends with them, on the GPU: the
+  vertex shader reads one matrix for each bone from a float texture, so a rig
+  can have any number of bones, four to a corner.
+- Morph targets on a model (shape keys in Blender), for positions and
+  normals. A mesh can have any number, read from a texture in the vertex
+  shader, and a clip can animate their weights with linear, stepped or
+  cubic-spline keys. The 32 strongest at each moment are mixed.
+- Sparse accessors in a glTF file are read, which is how Blender stores a
+  shape key that moves part of a mesh.
+- An Anemone sample model, bent by 72 bones and swollen by a shape key.
 
 ### Changed
 

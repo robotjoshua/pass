@@ -117,15 +117,19 @@ be, and files can also be dropped on a row or on the preview.
   way in for a model exported from Blender. The model is drawn at the frame's
   size under a fixed studio light, and the row grows a camera: Spin (degrees
   a second), Rotate, Tilt, Distance, Lens (the angle of view), Light (where
-  the lamp stands, relative to the camera) and Background. A model whose
-  parts are animated also gets an Animation menu, which lists the file's
-  clips and None, and a Speed slider. One clip plays at a time, round and
-  round, and the camera stands back far enough to hold the whole movement.
-  Blender writes one clip for each animated object as it comes. For one clip
-  that moves everything, set its glTF exporter's Animation mode to Scene and
-  turn off Split Animation by Object.
-  The Knot and Gyro samples are models to try; Gyro has material pictures
-  and an animation. See
+  the lamp stands, relative to the camera) and Background. A model that is
+  animated also gets an Animation menu, which lists the file's clips and
+  None, and a Speed slider. A clip can move whole parts, bend a mesh with
+  bones (an armature in Blender) and blend its shape keys. One clip plays at
+  a time, round and round, and the camera stands back far enough to hold the
+  whole movement.
+  Blender writes one clip for each animated object as it comes, and another
+  for an object's shape keys. For one clip that moves everything, set its
+  glTF exporter's Animation mode to Scene and turn off Split Animation by
+  Object.
+  The Knot, Gyro and Anemone samples are models to try. Gyro has material
+  pictures and moving parts; Anemone is bent by bones and swollen by a shape
+  key. See
   [What PASS reads from a model](#what-pass-reads-from-a-model).
 
 - **Depth.** Input D takes a depth map: a grey picture, the same shape as
@@ -162,23 +166,28 @@ map, which goes to input D's texture when D asks for it.
 [gltf.ts](src/media/gltf.ts) is a glTF reader written for PASS, with no
 library behind it.
 
-| Read                                                                 | Not read                                              |
-| -------------------------------------------------------------------- | ----------------------------------------------------- |
-| Meshes of triangles, strips and fans, with or without an index list  | Skins and morph targets: a mesh moved by bones stands |
-| The node tree: every mesh where the scene places it                  | The file's own cameras and lights                     |
-| Base colour: the factor, the texture and a colour for each corner    | Stored tangents: they are worked out in the shader    |
-| The metallic, roughness and emissive factors, and emissive strength  | A second set of UVs, and texture transforms           |
-| Normal, metallic-roughness, occlusion and emissive textures          | Points and lines                                      |
-| Animations that move, turn or scale nodes: linear, stepped or curved | Animations of anything else, such as morph weights    |
-| Opaque, cut-out and see-through materials, one-sided or two-sided    |                                                       |
-| Whole-number (quantized) attributes, and PNG, JPEG, WebP, AVIF files |                                                       |
+| Read                                                                | Not read                                           |
+| ------------------------------------------------------------------- | -------------------------------------------------- |
+| Meshes of triangles, strips and fans, with or without an index list | The file's own cameras and lights                  |
+| The node tree: every mesh where the scene places it                 | Stored tangents: they are worked out in the shader |
+| Skins: a mesh bent by bones, any number of them, four to a corner   | A second set of four bones for a corner            |
+| Morph targets (shape keys): positions and normals, any number       | A morph target's tangents and colours              |
+| Base colour: the factor, the texture and a colour for each corner   | A second set of UVs, and texture transforms        |
+| The metallic, roughness and emissive factors, and emissive strength | Points and lines                                   |
+| Normal, metallic-roughness, occlusion and emissive textures         | Animations of anything else, such as a colour      |
+| Animations of nodes and of morph weights: linear, stepped or curved |                                                    |
+| Opaque, cut-out and see-through materials, one-sided or two-sided   |                                                    |
+| Whole-number (quantized) attributes, and sparse accessors           |                                                    |
+| PNG, JPEG, WebP and AVIF pictures                                   |                                                    |
 
 A mesh without normals is given flat ones. A file that uses Draco or meshopt
-compression, Basis textures or sparse accessors is refused with a message
-that says which, because drawing it wrongly would be worse. A model with a
-picture missing is drawn without it, and the line under the preview names the
-file. A clip that moves nothing PASS draws, such as one that only moves
-bones, is left out of the Animation menu.
+compression or Basis textures is refused with a message that says which,
+because drawing it wrongly would be worse. A model with a picture missing is
+drawn without it, and the line under the preview names the file. A clip that
+moves nothing PASS draws, such as one that only moves a camera, is left out
+of the Animation menu. Shape keys are set by the file and its clips: PASS has
+no sliders for them. A mesh can have any number of morph targets, and the 32
+strongest at each moment are the ones mixed in.
 
 The model is lit in [model.frag](src/renderer/model.frag): one main light, a
 soft sky above and a dim ground below, worked out in amounts of light with
@@ -196,7 +205,21 @@ same draw, and that is the depth map input D can show.
 Before each frame [model-animation.ts](src/media/model-animation.ts) poses
 the model for the moment the clock has reached: it reads each animated
 node's position, turn and size from the clip's keys, then works down the
-tree so every part carries the parts that hang from it.
+tree so every part carries the parts that hang from it. For a mesh with a
+skin it then works out one matrix for each bone: where the bone is now,
+undone by where it was when the mesh was tied to it.
+
+The bending itself happens on the GPU, in
+[model.vert](src/renderer/model.vert). Each corner of a skinned mesh names
+up to four bones and how much it follows each, and the shader moves it by
+those bones' matrices, mixed in those shares. The matrices reach the shader
+in a small texture of floats, one row for each bone, so a rig can have any
+number of bones where a list of uniforms would cap it. Morph targets travel
+the same way: how far each target moves each corner sits in one texture for
+the mesh, and the shader adds the targets in, each by its weight, before the
+bones move the corner. Nothing is sent again for a new pose but the bone
+matrices and a few weights, so a bending mesh costs little more than a
+still one.
 
 ### Sound
 

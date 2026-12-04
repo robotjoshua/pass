@@ -169,7 +169,11 @@ value and calls `Renderer.render`
    ([model-animation.ts](../src/media/model-animation.ts)): each animated
    node's position, turn and size are read from the clip at the moment the
    clock has reached, and the matrices are multiplied down the node tree
-   into arrays made when the model was loaded.
+   into arrays made when the model was loaded. A skin adds one matrix for
+   each bone, which the model pass sends as a row of a float texture, and
+   [model.vert](../src/renderer/model.vert) moves each corner by the bones it
+   is tied to. A mesh's morph targets sit in a second float texture, sent
+   once, and the same shader adds them in by the weights of the moment.
 2. **Run the steps.** For each step in the plan, the renderer binds the
    step's program and its framebuffer, sets the viewport, binds the input
    textures, sends the uniforms and draws one triangle that covers the frame
@@ -204,7 +208,8 @@ If the browser takes the WebGL context away, the renderer stops drawing. When
 the context comes back, everything on the GPU has gone with it, so the
 renderer makes its textures again and each pass compiles the last source that
 worked for it. That is why a pass keeps its source and not only the program.
-A model's meshes and pictures are sent again from the data its source holds.
+A model's meshes, pictures, morph targets and bone textures are sent again
+from the data its source holds.
 
 ## Measuring
 
