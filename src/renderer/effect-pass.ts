@@ -5,7 +5,7 @@ import { assembleSource } from './prelude';
 import type { RenderTargetFormat } from './render-target';
 import { RenderTarget } from './render-target';
 import { linkProgram } from './shader-program';
-import { readShaderTraits } from './shader-traits';
+import { iterateLevel, readShaderTraits } from './shader-traits';
 import type { BoundUniform, UniformBinding } from './uniforms';
 import { applyUniform, storeValue } from './uniforms';
 
@@ -96,11 +96,16 @@ interface Pyramid {
 interface Iterations {
   /** How many draws come before the result draw. */
   readonly count: number;
+  /** How many times the two textures halve the frame, from `iterateLevel`. */
+  readonly level: number;
   readonly first: RenderTarget;
   readonly second: RenderTarget;
 }
 
-/** The size of a pyramid level: the frame halved `level` times, never below one pixel. */
+/**
+ * The size of a pyramid level, or of an iterate pass's textures: the frame
+ * halved `level` times, never below one pixel.
+ */
 function levelSize(size: number, level: number): number {
   return Math.max(1, Math.floor(size / 2 ** level));
 }
@@ -162,12 +167,13 @@ export class EffectPass {
 
   /**
    * How much the pass fills each time it runs, in frames: 1 for the full-size
-   * draw, 1 more for each draw of an iterate pass, and a quarter, a sixteenth
-   * and so on for each pyramid level, which is drawn once going down and, all
-   * but the smallest, once coming back up.
+   * draw, 1 more for each draw of an iterate pass (a quarter at low quality,
+   * where its textures are half size), and a quarter, a sixteenth and so on
+   * for each pyramid level, which is drawn once going down and, all but the
+   * smallest, once coming back up.
    */
   get coverage(): number {
-    let total = 1 + this.iterations;
+    let total = 1 + this.iterations * 0.25 ** (this.iterate?.level ?? 0);
     for (const targets of [this.pyramid?.down ?? [], this.pyramid?.up ?? []]) {
       targets.forEach((_, index) => {
         total += 0.25 ** (index + 1);
@@ -248,18 +254,24 @@ export class EffectPass {
       }
     }
 
-    // And an iterate pass's pair, which follows the `@iterate` tag. A new
-    // count keeps the textures, since they are always the frame's size.
+    // And an iterate pass's pair, which follows the `@iterate` tag. Its size
+    // follows the quality, which recompiles every pass when it changes, so
+    // a pair that is kept is resized here.
+    const level = iterateLevel(environment.quality);
+    const width = levelSize(environment.width, level);
+    const height = levelSize(environment.height, level);
     if (traits.iterations === 0) {
       this.releaseIterations();
     } else if (this.iterate) {
-      this.iterate = { ...this.iterate, count: traits.iterations };
+      this.iterate = { ...this.iterate, count: traits.iterations, level };
+      this.iterate.first.resize(width, height);
+      this.iterate.second.resize(width, height);
     } else {
-      const { width, height, iterateFormat } = environment;
       this.iterate = {
         count: traits.iterations,
-        first: new RenderTarget(gl, width, height, iterateFormat),
-        second: new RenderTarget(gl, width, height, iterateFormat),
+        level,
+        first: new RenderTarget(gl, width, height, environment.iterateFormat),
+        second: new RenderTarget(gl, width, height, environment.iterateFormat),
       };
     }
     return { ok: true, compiled, addedLines };
@@ -344,8 +356,11 @@ export class EffectPass {
         target.resize(levelSize(width, index + 1), levelSize(height, index + 1));
       });
     }
-    this.iterate?.first.resize(width, height);
-    this.iterate?.second.resize(width, height);
+    if (this.iterate) {
+      const { level, first, second } = this.iterate;
+      first.resize(levelSize(width, level), levelSize(height, level));
+      second.resize(levelSize(width, level), levelSize(height, level));
+    }
   }
 
   /**
@@ -363,7 +378,8 @@ export class EffectPass {
    * through `uStage` and `uLevel`.
    *
    * An iterate pass is drawn `uIterations` times before that, into its own
-   * two textures in turn, at the frame's size. The first draw reads the
+   * two textures in turn, at the frame's size, or half of it at low
+   * quality (see `iterateLevel`). The first draw reads the
    * Image input in `uIterated` and every later one the draw before it; the
    * wired inputs stay bound throughout, so any draw can read them. The
    * result draw reads the last of those and has `uIteration` equal to

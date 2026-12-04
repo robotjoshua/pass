@@ -1,4 +1,5 @@
 import { MAIN_INPUT } from '../stack/layer';
+import type { Quality } from './prelude';
 import { DEPTH_INPUT, SECOND_INPUT, parseSamplers } from '../stack/sockets';
 
 /** What a shader's text says about how its pass has to be run. */
@@ -48,6 +49,18 @@ const ITERATE_TAG = /@iterate[ \t]+(\d+)/;
  * header stalls the GPU.
  */
 export const MAX_ITERATIONS = 32;
+
+/**
+ * How many times an iterate pass's own textures halve the frame: once at low
+ * quality, where each draw then shades a quarter of the pixels, and not at
+ * all at high. The result draw is always the frame's size. The preview and
+ * every exporter follow this one rule, so an iterate shader has to read the
+ * size of what it draws into from `uResolution` and the size of `uIterated`
+ * from `textureSize`, never assume either is the frame's.
+ */
+export function iterateLevel(quality: Quality): number {
+  return quality === 'low' ? 1 : 0;
+}
 
 /** Whether a shader's text uses a name as a whole word. */
 function mentions(source: string, name: string): boolean {

@@ -10,7 +10,7 @@ import pointShader from '../renderer/point.frag?raw';
 import type { Quality } from '../renderer/prelude';
 import { assembleSource } from '../renderer/prelude';
 import type { ShaderTraits } from '../renderer/shader-traits';
-import { readShaderTraits } from '../renderer/shader-traits';
+import { iterateLevel, readShaderTraits } from '../renderer/shader-traits';
 import type { UniformType } from '../renderer/uniforms';
 import { parseShaderHeader } from '../shaders/shader-header';
 import type { Layer, StackDocument } from '../stack/layer';
@@ -58,6 +58,12 @@ export interface ExportLayer {
   readonly pyramid: number;
   /** How many draws an iterate effect makes before its result, or 0. */
   readonly iterate: number;
+  /**
+   * How many times an iterate effect's own textures halve the frame: 1 when
+   * exported at low quality, 0 at high, by the same `iterateLevel` rule the
+   * preview follows.
+   */
+  readonly iterateLevel: number;
   /** The sampler uniforms the shader reads its pictures through, in order. */
   readonly inputs: readonly string[];
   readonly uniforms: readonly ExportUniform[];
@@ -251,6 +257,7 @@ export function buildExportModel(stack: StackDocument, settings: ExportSettings)
         feedback: traits.keepsFeedback,
         pyramid: traits.pyramidLevels,
         iterate: traits.iterations,
+        iterateLevel: iterateLevel(settings.quality),
         inputs: traits.inputNames,
         uniforms: (bindings[index] ?? []).map((binding, at) => ({
           name: binding.name,

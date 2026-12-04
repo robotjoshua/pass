@@ -65,14 +65,19 @@ const float ROUGHNESS_SCALE = 6.0;
 // keeps the shape's own outline clean.
 const float ROUGHNESS_ONSET = 0.1;
 
-// How far a pixel is from the shape for the wipe, as a share of the frame's
-// height: 0 at the shape and growing away from it.
-float growthDistance(ivec2 pixel) {
-  // The signed distance in pixels from the finished flood: positive
-  // outside the shape, negative inside.
-  float signedPixels = floodSignedDistance(uIterated, pixel);
-  // The pixel's position, to measure the two special cases from.
-  vec2 position = vec2(pixel);
+// How far a point of the frame is from the shape for the wipe, as a share of
+// the frame's height: 0 at the shape and growing away from it. `position` is
+// in the frame's pixels, centres at .5, as gl_FragCoord gives them.
+float growthDistance(vec2 position) {
+  // How many field pixels make one frame pixel: 1 at high quality, where the
+  // flood is drawn at the frame's size, and a half at low, where it is drawn
+  // at half the size each way.
+  vec2 frameToField = vec2(textureSize(uIterated, 0)) / uResolution;
+  // The signed distance from the finished flood, measured in the field's
+  // pixels and turned back into the frame's: positive outside the shape,
+  // negative inside.
+  float signedPixels =
+    floodSignedDistance(uIterated, position * frameToField) / frameToField.y;
   // An empty mask has no shape to grow from, so the wipe grows from the
   // frame's centre instead, as a circle.
   if (signedPixels > NO_DISTANCE * 0.5) {
@@ -81,7 +86,7 @@ float growthDistance(ivec2 pixel) {
   // A mask that covers the whole frame has no outline inside it, so the
   // frame's own edge stands in for one.
   if (signedPixels < -NO_DISTANCE * 0.5) {
-    vec2 toFarEdge = uResolution - 1.0 - position;
+    vec2 toFarEdge = uResolution - position;
     signedPixels = -min(min(position.x, position.y), min(toFarEdge.x, toFarEdge.y));
   }
   // Dividing by the height makes every distance the same share of the
@@ -106,7 +111,9 @@ void main() {
     return;
   }
 
-  // Draws 1 to 12 each make one jump, from 2048 pixels down to 1.
+  // Draws 1 to 12 each make one jump, from 2048 pixels of the field down
+  // to 1. At low quality the field is half the frame's size each way, so
+  // each of these draws shades a quarter of the pixels.
   if (uIteration < uIterations) {
     fragColor = jumpFloodStep();
     return;
@@ -119,19 +126,19 @@ void main() {
   vec3 second = texture(uInputB, vUv).rgb;
 
   // This pixel's distance from the shape.
-  float distanceHere = growthDistance(ivec2(gl_FragCoord.xy));
+  float distanceHere = growthDistance(gl_FragCoord.xy);
 
   // How far the wipe has to travel to cover the frame: the largest distance
   // among nine points spread over it, its corners, the middles of its edges
   // and its centre. The farthest pixel from a shape is almost always one of
   // these, so the wipe uses all of progress whether the shape is in the
   // middle or off to one side.
-  ivec2 lastPixel = ivec2(uResolution) - 1;
   float reach = 0.0;
   for (int row = 0; row <= 2; row++) {
     for (int column = 0; column <= 2; column++) {
-      // 0, the middle or the far side, along each axis.
-      ivec2 point = lastPixel * ivec2(column, row) / 2;
+      // The first pixel's centre, the middle or the last pixel's centre,
+      // along each axis.
+      vec2 point = 0.5 + (uResolution - 1.0) * vec2(column, row) * 0.5;
       reach = max(reach, growthDistance(point));
     }
   }

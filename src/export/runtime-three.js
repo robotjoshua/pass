@@ -92,7 +92,10 @@ function createTarget(width, height, half = false) {
   });
 }
 
-/** The size of a pyramid level: the frame halved `level` times, never below one pixel. */
+/**
+ * The size of a pyramid level, or of an iterate effect's targets: the frame
+ * halved `level` times, never below one pixel.
+ */
 function levelSize(size, level) {
   return Math.max(1, Math.floor(size / 2 ** level));
 }
@@ -252,12 +255,23 @@ export class PassEffect {
           : null,
         pyramid: layer.pyramid > 0 ? createPyramid(layer.pyramid, this.width, this.height) : null,
         // An iterate effect draws into these two in turn before its result.
+        // They are the frame's size, or half of it each way when the stack
+        // was exported at low quality.
         iterate:
           layer.iterate > 0
             ? {
                 count: layer.iterate,
-                first: createTarget(this.width, this.height, half),
-                second: createTarget(this.width, this.height, half),
+                level: layer.iterateLevel,
+                first: createTarget(
+                  levelSize(this.width, layer.iterateLevel),
+                  levelSize(this.height, layer.iterateLevel),
+                  half,
+                ),
+                second: createTarget(
+                  levelSize(this.width, layer.iterateLevel),
+                  levelSize(this.height, layer.iterateLevel),
+                  half,
+                ),
               }
             : null,
       };
@@ -338,12 +352,18 @@ export class PassEffect {
     for (const target of this.targets()) {
       target.setSize(width, height);
     }
-    // A pyramid's levels are fractions of the frame, not the frame itself.
+    // A pyramid's levels are fractions of the frame, not the frame itself,
+    // and so are an iterate effect's targets at low quality.
     for (const layer of this.layers) {
       for (const levels of layer.pyramid ? [layer.pyramid.down, layer.pyramid.up] : []) {
         levels.forEach((level, index) => {
           level.setSize(levelSize(width, index + 1), levelSize(height, index + 1));
         });
+      }
+      if (layer.iterate) {
+        const { level, first, second } = layer.iterate;
+        first.setSize(levelSize(width, level), levelSize(height, level));
+        second.setSize(levelSize(width, level), levelSize(height, level));
       }
     }
   }
@@ -558,7 +578,7 @@ export class PassEffect {
       // The first draw reads the Image input, and each one after it the
       // target the draw before it wrote, while it writes the other one.
       let previous = this.pictures[step.inputs[layer.inputs.indexOf('uInput')]];
-      uniforms.uResolution.value.set(this.width, this.height);
+      uniforms.uResolution.value.set(first.width, first.height);
       for (let index = 0; index < count; index += 1) {
         const into = index % 2 === 0 ? first : second;
         uniforms.uIterated.value = previous;

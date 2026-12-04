@@ -8,7 +8,7 @@
 // pixel writes "no seed". Each draw after that looks at eight pixels a fixed
 // step away in a square around it, and keeps whichever of their seeds is
 // nearest. The step starts at 2048 pixels and halves every draw down to 1,
-// so after a dozen draws every pixel holds its nearest seed, on any frame up
+// so after a dozen draws every pixel holds its nearest seed, on any field up
 // to 4096 pixels across. Checking every pixel against every other would take
 // millions of reads per pixel; the jump flood takes nine per draw.
 //
@@ -21,6 +21,11 @@
 // numbers exactly up to 2048, so a seed's position is exact on most frames
 // and at most a pixel out on larger ones. Eight bits could only hold 256
 // positions across the whole frame.
+//
+// Positions are pixels of the field, the textures the flood is drawn into.
+// At high quality the field is the frame's size. At low quality it is half
+// that each way, so each draw shades a quarter of the pixels; the effect
+// then converts between the frame's pixels and the field's.
 
 // The value a pixel writes when it has no seed yet. Positions are pixel
 // numbers, never negative, so any negative number is free to mean "none".
@@ -116,27 +121,33 @@ vec4 jumpFloodStep() {
   return best;
 }
 
-// The signed distance from the pixel at `pixel` to the outline of the
-// shape, in pixels, from the finished flood `field`: positive outside the
-// shape, negative inside, about NO_DISTANCE if the shape is empty and about
-// -NO_DISTANCE if it covers the whole frame. Half a pixel is taken off each side, because
-// the outline runs between the last pixel in and the first pixel out, so the
-// distance passes through 0 there instead of jumping from -1 to 1.
-float floodSignedDistance(sampler2D field, ivec2 pixel) {
-  // The pixel's two nearest seeds.
+// The signed distance from a point to the outline of the shape, in pixels of
+// the finished flood `field`: positive outside the shape, negative inside,
+// about NO_DISTANCE if the shape is empty and about -NO_DISTANCE if it covers
+// the whole frame. `position` is measured in the field's pixels, so pixel 10
+// spans 10 to 11 and its centre is 10.5. It need not be a pixel's centre:
+// when the field is smaller than the frame, as at low quality, a frame
+// pixel's centre lands between them, and measuring from that point rather
+// than from the field pixel it falls in keeps the distance smooth. Half a
+// pixel is taken off each side, because the outline runs between the last
+// pixel in and the first pixel out, so the distance passes through 0 there
+// instead of jumping from -1 to 1.
+float floodSignedDistance(sampler2D field, vec2 position) {
+  // The field pixel the point falls in, kept inside the field.
+  ivec2 pixel = clamp(ivec2(floor(position)), ivec2(0), textureSize(field, 0) - 1);
+  // That pixel's two nearest seeds.
   vec4 seeds = texelFetch(field, pixel, 0);
-  // Its position, to measure from.
-  vec2 here = vec2(pixel);
-  // How far its nearest seed of each kind is, NO_DISTANCE for none.
-  float toInside = seeds.r < 0.0 ? NO_DISTANCE : distance(seeds.rg, here);
-  float toOutside = seeds.b < 0.0 ? NO_DISTANCE : distance(seeds.ba, here);
+  // How far the point is from the centre of each seed, NO_DISTANCE for none.
+  // A seed is a pixel number, so its centre is half a pixel further on.
+  float toInside = seeds.r < 0.0 ? NO_DISTANCE : distance(seeds.rg + 0.5, position);
+  float toOutside = seeds.b < 0.0 ? NO_DISTANCE : distance(seeds.ba + 0.5, position);
   // A pixel is its own seed, at distance 0, so the nearer kind says which
-  // side of the outline it is on. Comparing the two, rather than testing
-  // for 0, stays right on frames over 2048 pixels, where a half float can
-  // round a position by a pixel.
+  // side of the outline the point is on. Comparing the two, rather than
+  // testing for 0, stays right on frames over 2048 pixels, where a half
+  // float can round a position by a pixel.
   if (toInside < toOutside) {
     // Inside: the distance to the nearest pixel outside, as a negative
-    // number, which stays -NO_DISTANCE when there is none.
+    // number, which stays about -NO_DISTANCE when there is none.
     return min(0.5 - toOutside, 0.0);
   }
   // Outside: the distance to the nearest pixel of the shape.

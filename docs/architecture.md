@@ -196,7 +196,8 @@ value and calls `Renderer.render`
    chain belongs to the pass and is made when the shader compiles, so the plan
    and the texture pool see a pyramid effect as one step like any other. An
    iterate effect, one whose header carries `@iterate`, works the same way
-   with a pair of frame-sized half-float textures of its own: it is drawn
+   with a pair of half-float textures of its own, the frame's size at high
+   quality and half of it each way at low: it is drawn
    into them in turn, each draw reading the last, and then once more into
    the step's target. Shape Wipe uses this for a jump flood, which needs
    pixel positions kept between draws at more than 8 bits.
