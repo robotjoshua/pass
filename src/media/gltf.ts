@@ -28,6 +28,8 @@ import type {
 } from './model';
 import { createPose, POSE_SIZE } from './model-animation';
 import { frameModel } from './model-bounds';
+import type { NodeTargets } from './model-shapes';
+import { groupShapes } from './model-shapes';
 
 /** The sampler settings PASS reads, as glTF numbers them. */
 const FILTER_NEAREST = 9728;
@@ -148,6 +150,8 @@ export async function readGltf(name: string, data: ArrayBuffer, find: FindFile):
     // Each mesh a node places, with the skin the file asks for by number.
     const hung: { geometry: number; node: number; skin: number; weights: Float32Array | null }[] =
       [];
+    // The morph targets on each node that has some, with the names they go by.
+    const targeted: NodeTargets[] = [];
     const placed = new Map<number, number>();
     const visit = (index: number, parent: number): void => {
       // A node belongs to one parent. A damaged file that says otherwise
@@ -167,14 +171,27 @@ export async function readGltf(name: string, data: ArrayBuffer, find: FindFile):
       // mesh's, or else none of any target.
       const targets = Math.max(0, ...parts.map((part) => geometries[part]?.morphs?.count ?? 0));
       const morphWeights = targets > 0 ? floats(targets) : null;
+      const mesh = recordOf(listOf(json.meshes)[meshIndex ?? -1]);
       const own = listOf(node.weights);
-      const start =
-        own.length > 0 ? own : listOf(recordOf(listOf(json.meshes)[meshIndex ?? -1]).weights);
+      const start = own.length > 0 ? own : listOf(mesh.weights);
       morphWeights?.set(start.slice(0, targets).map((weight) => numberOf(weight, 0)));
       const place =
         tree.push({ parent, rest, matrix: given ? new Float32Array(given) : null, morphWeights }) -
         1;
       placed.set(index, place);
+      if (morphWeights) {
+        // glTF has no field for a target's name. Blender and most other
+        // programs write the names here, and readers have agreed to look.
+        const names = listOf(recordOf(mesh.extras).targetNames);
+        targeted.push({
+          node: place,
+          names: Array.from(morphWeights, (_, target) => {
+            const given = names[target];
+            return typeof given === 'string' && given.trim() !== '' ? given.trim() : null;
+          }),
+          rest: morphWeights,
+        });
+      }
 
       // Meshes on one node share one set of weights, which the pose fills in.
       const weights = morphWeights && floats(targets);
@@ -244,10 +261,21 @@ export async function readGltf(name: string, data: ArrayBuffer, find: FindFile):
 
     // Find the ball the camera frames, which leaves every mesh in its rest pose.
     const shape = { geometries, instances, skins, animations };
-    const { center, radius } = frameModel(shape, createPose({ ...shape, nodes: tree }));
+    const { center, radius, stretches } = frameModel(
+      shape,
+      createPose({ ...shape, nodes: tree, shapes: [] }),
+    );
     if (instances.length === 0 || !Number.isFinite(radius) || radius === 0) {
       throw new Error(`${name} has no meshes to draw.`);
     }
+    // A target reaches as far as it moves its mesh, enlarged as the scene
+    // enlarges that mesh, on whichever of the node's meshes it reaches farthest.
+    const shapes = groupShapes(targeted, (node, target) =>
+      instances.reduce((most, instance, index) => {
+        const reach = geometries[instance.geometry]?.morphs?.reaches[target] ?? 0;
+        return instance.node === node ? Math.max(most, reach * (stretches[index] ?? 0)) : most;
+      }, 0),
+    );
 
     return {
       geometries,
@@ -256,6 +284,7 @@ export async function readGltf(name: string, data: ArrayBuffer, find: FindFile):
       nodes: tree,
       skins,
       animations,
+      shapes,
       center,
       radius,
       triangles: instances.reduce(

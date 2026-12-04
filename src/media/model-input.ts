@@ -5,6 +5,7 @@ import { identity, lookAt, multiply, perspective } from './matrix';
 import type { ModelDepthInput, ModelInput, ModelSettings } from './media-input';
 import type { Model, ModelAnimation } from './model';
 import { createPose } from './model-animation';
+import { shapeAllowance } from './model-shapes';
 
 /** How a model is looked at when it is first loaded. */
 export const DEFAULT_MODEL: ModelSettings = {
@@ -17,6 +18,8 @@ export const DEFAULT_MODEL: ModelSettings = {
   background: [0, 0, 0],
   animation: 0,
   speed: 1,
+  shapes: [],
+  shapeDrives: new Map(),
 };
 
 /** How high the main light stands above the model, in degrees. */
@@ -102,7 +105,8 @@ export function createModelDepthInput(of: 'a' | 'b'): ModelDepthInput {
  * A model as a media source. It keeps the camera: each frame it works out
  * where the camera stands and the matrix that takes the model's points to
  * the screen, and the renderer draws from that. It also keeps the clock of
- * the model's animation, and poses the model for each frame's moment.
+ * the model's animation and the weights of its shape keys, and poses the
+ * model for each frame's moment.
  */
 export function createModelInput(
   label: string,
@@ -122,6 +126,24 @@ export function createModelInput(
   // pose it was left in.
   let shownClip: ModelAnimation | null = null;
   let shownMoment = Number.NaN;
+  // The weight each shape key has this frame, or not-a-number for a key that
+  // is left as the file has it, and whether any has changed since the pose.
+  const weights = new Float32Array(model.shapes.length);
+  let reshaped = false;
+  // The ball the camera frames. It grows past the model's own when the
+  // shape keys are set to push the surface farther out than the file does.
+  let radius = model.radius;
+  /** Take the shape keys from the settings, which lets go of any the sound was holding. */
+  const takeShapes = (): void => {
+    for (let index = 0; index < weights.length; index += 1) {
+      weights[index] = settings.shapes[index] ?? Number.NaN;
+    }
+    reshaped = true;
+    const clip = model.animations[settings.animation] ?? null;
+    radius =
+      model.radius + shapeAllowance(model.shapes, settings.shapes, settings.shapeDrives, clip);
+  };
+  takeShapes();
 
   // Made once and written into every frame, so a frame creates nothing.
   const view = {
@@ -159,8 +181,26 @@ export function createModelInput(
       return height;
     },
     setSettings: (next) => {
+      // The clip counts too: the keys it animates are its to set.
+      const sameShapes =
+        next.shapes === settings.shapes &&
+        next.shapeDrives === settings.shapeDrives &&
+        next.animation === settings.animation;
       settings = next;
       changed = true;
+      if (!sameShapes) {
+        takeShapes();
+      }
+    },
+    driveShape: (index, weight) => {
+      // The weights are kept as 32-bit floats, so the new one is rounded the
+      // same way before the two are compared. A sound that has gone quiet
+      // then leaves the model alone.
+      const rounded = Math.fround(weight);
+      if (index < weights.length && weights[index] !== rounded) {
+        weights[index] = rounded;
+        reshaped = true;
+      }
     },
     update: (seconds, frameWidth, frameHeight) => {
       const angle = radians(settings.rotate + settings.spin * seconds);
@@ -169,7 +209,7 @@ export function createModelInput(
       const clip = model.animations[settings.animation] ?? null;
       const length = clip?.duration ?? 0;
       const moment = length > 0 ? (seconds * settings.speed) % length : 0;
-      const moved = clip !== shownClip || moment !== shownMoment;
+      const moved = clip !== shownClip || moment !== shownMoment || reshaped;
       if (
         !changed &&
         !moved &&
@@ -180,9 +220,10 @@ export function createModelInput(
         return;
       }
       if (moved) {
-        pose.update(clip, moment);
+        pose.update(clip, moment, weights);
         shownClip = clip;
         shownMoment = moment;
+        reshaped = false;
       }
       changed = false;
       shownAngle = angle;
@@ -197,7 +238,7 @@ export function createModelInput(
       const narrow = Math.min(half, Math.atan(Math.tan(half) * aspect));
       // Stand back far enough for the ball that holds the model to touch
       // the edges of what the lens sees.
-      const distance = (model.radius / Math.sin(narrow)) * settings.distance;
+      const distance = (radius / Math.sin(narrow)) * settings.distance;
 
       aim(view.eye, angle, radians(settings.tilt));
       for (let axis = 0; axis < 3; axis += 1) {
@@ -209,8 +250,8 @@ export function createModelInput(
 
       // Draw only the slab of space the model is in. The tighter the slab,
       // the more exactly the depth buffer can tell near from far.
-      const near = Math.max(distance - model.radius, model.radius * 0.01);
-      const far = distance + model.radius;
+      const near = Math.max(distance - radius, radius * 0.01);
+      const far = distance + radius;
       view.range[0] = near;
       view.range[1] = far;
       lookAt(camera, view.eye, model.center);

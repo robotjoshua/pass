@@ -52,20 +52,37 @@ export function measure(walk: (visit: VisitBall) => void): {
 /**
  * Find the ball the camera frames: the middle of the whole model and the
  * radius that holds all of it, wherever its animations take it. The model
- * is left in its rest pose.
+ * is left in its rest pose. `stretches` is, for each placed mesh, the most
+ * its place in the scene enlarges it at any of the moments looked at.
  */
 export function frameModel(
   model: Pick<Model, 'geometries' | 'instances' | 'skins' | 'animations'>,
   pose: ModelPose,
-): { center: Float32Array; radius: number } {
+): { center: Float32Array; radius: number; stretches: Float32Array } {
   const { geometries, instances, skins, animations } = model;
-  pose.update(null, 0);
+  pose.update(null, 0, null);
   const point = floats(3);
+  const jointMatrices = skins.map((skin) =>
+    skin.joints.map((_, joint) => skin.matrices.subarray(joint * 16, joint * 16 + 16)),
+  );
+  const stretches = floats(instances.length);
+  /** Note how much each mesh is enlarged in the pose the model is in now. */
+  const noteStretches = (): void => {
+    for (const [index, instance] of instances.entries()) {
+      // A skinned mesh is enlarged by its joints, each in its own way.
+      const stretch = (jointMatrices[instance.skin] ?? [instance.matrix]).reduce(
+        (most, matrix) => Math.max(most, stretchOf(matrix)),
+        0,
+      );
+      stretches[index] = Math.max(at(stretches, index), stretch);
+    }
+  };
+  noteStretches();
 
   if (animations.length === 0) {
     // A model that stands still is measured corner by corner, which fits
     // it as closely as can be.
-    return measure((visit) => {
+    const framed = measure((visit) => {
       for (const instance of instances) {
         const geometry = geometries[instance.geometry];
         const corners = (geometry?.positions.length ?? 0) / 3;
@@ -75,6 +92,7 @@ export function frameModel(
         }
       }
     });
+    return { ...framed, stretches };
   }
 
   // One that moves is measured at moments spread along each clip, so the
@@ -84,9 +102,6 @@ export function frameModel(
   // still inside it. A skinned mesh is stood in for by a ball for each
   // joint, holding the corners that joint moves.
   const jointBalls = new Map<ModelGeometry, Float32Array>();
-  const jointMatrices = skins.map((skin) =>
-    skin.joints.map((_, joint) => skin.matrices.subarray(joint * 16, joint * 16 + 16)),
-  );
   const balls = (visit: VisitBall): void => {
     for (const instance of instances) {
       const geometry = geometries[instance.geometry];
@@ -128,13 +143,14 @@ export function frameModel(
     balls(visit);
     for (const animation of animations) {
       for (let moment = 0; moment <= MOMENTS; moment += 1) {
-        pose.update(animation, (animation.duration * moment) / MOMENTS);
+        pose.update(animation, (animation.duration * moment) / MOMENTS, null);
+        noteStretches();
         balls(visit);
       }
     }
   });
-  pose.update(null, 0);
-  return framed;
+  pose.update(null, 0, null);
+  return { ...framed, stretches };
 }
 
 /**

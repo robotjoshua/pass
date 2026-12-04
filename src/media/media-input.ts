@@ -1,3 +1,4 @@
+import type { Drive } from './audio-drive';
 import type { Model } from './model';
 
 /**
@@ -118,6 +119,14 @@ export interface ModelSettings {
   readonly animation: number;
   /** How fast the animation plays. 1 is as it was made, 0 holds it still. */
   readonly speed: number;
+  /**
+   * The weight of each of the model's shape keys, by its place in the
+   * model's list. A key that is left out, or null, keeps the weight the file
+   * gives it.
+   */
+  readonly shapes: readonly (number | null)[];
+  /** The shape keys that follow the sound, by their place in the model's list. */
+  readonly shapeDrives: ReadonlyMap<number, Drive>;
 }
 
 /** What the renderer needs to draw a model from where the camera is now. */
@@ -145,6 +154,11 @@ export interface ModelInput extends SourceBase {
   readonly settings: ModelSettings;
   readonly view: ModelView;
   setSettings(settings: ModelSettings): void;
+  /**
+   * Hold a shape key at a weight for the coming frame, leaving the settings
+   * as they are. This is how the sound moves a key that follows it.
+   */
+  driveShape(index: number, weight: number): void;
 }
 
 /** A source with an element the renderer copies pixels from. */

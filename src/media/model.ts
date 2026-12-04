@@ -192,6 +192,21 @@ export interface ModelChannel {
   readonly interpolation: 'linear' | 'step' | 'cubic';
 }
 
+/**
+ * A shape key: one of the other shapes a model can be pulled toward, as the
+ * user sees it. It is one morph target, or several with the same name on
+ * different meshes, which are set together.
+ */
+export interface ModelShape {
+  readonly name: string;
+  /** The targets it sets: a node, and a place in the weights of that node's mesh. */
+  readonly targets: readonly { readonly node: number; readonly index: number }[];
+  /** The weight the file gives it. */
+  readonly rest: number;
+  /** How far it moves, at a weight of 1, the corner it moves most, in the scene. */
+  readonly reach: number;
+}
+
 /** A named animation: the channels that play together. */
 export interface ModelAnimation {
   readonly name: string;
@@ -211,11 +226,13 @@ export interface Model {
   readonly skins: readonly ModelSkin[];
   /** The clips that move meshes. Empty for a model that stands still. */
   readonly animations: readonly ModelAnimation[];
+  /** Its shape keys. Empty for a model with no morph targets. */
+  readonly shapes: readonly ModelShape[];
   /** The middle of the whole scene, x, y, z. */
   readonly center: Float32Array;
   /**
    * The radius of a ball about the centre that holds all of it, wherever
-   * its animations take it.
+   * its animations take it, with its shape keys as the file has them.
    */
   readonly radius: number;
   /** How many triangles a frame draws. */

@@ -12,9 +12,12 @@ export const PART_SIZES = { translation: 3, rotation: 4, scale: 3 } as const;
 export interface ModelPose {
   /**
    * Pose the model for `seconds` into a clip, or in its rest pose with no
-   * clip, and bring every placed mesh's matrices up to date.
+   * clip, and bring every placed mesh's matrices up to date. `weights` sets
+   * the model's shape keys, one number for each, where a key that is not a
+   * number keeps the weight the file gives it. A clip that animates a key
+   * has the last word on it.
    */
-  update(animation: ModelAnimation | null, seconds: number): void;
+  update(animation: ModelAnimation | null, seconds: number, weights: Float32Array | null): void;
 }
 
 function at(values: Float32Array, index: number): number {
@@ -25,15 +28,16 @@ function at(values: Float32Array, index: number): number {
  * Make the poser for a model. Everything it needs is set aside here, so that
  * posing, which happens every frame while a clip plays, creates nothing.
  *
- * A pose is worked out in four steps: each animated node takes its move,
- * turn or scale from the clip, and each morphing mesh its weights; each
+ * A pose is worked out in four steps: each morphing mesh takes the weights
+ * its shape keys are set to, then each animated node takes its move, turn
+ * or scale from the clip, and each animated mesh its weights; each
  * node's matrix is multiplied onto its parent's, which is what makes a hand
  * follow its arm; each joint of a skin gets the matrix that carries its
  * corners from where they were modelled to where the joint is now; and each
  * mesh takes the matrix of the node it hangs from.
  */
 export function createPose(
-  model: Pick<Model, 'nodes' | 'instances' | 'geometries' | 'skins'>,
+  model: Pick<Model, 'nodes' | 'instances' | 'geometries' | 'skins' | 'shapes'>,
 ): ModelPose {
   const { nodes, instances, geometries, skins } = model;
   const poses = new Float32Array(nodes.length * POSE_SIZE);
@@ -63,13 +67,25 @@ export function createPose(
   );
 
   return {
-    update: (animation, seconds) => {
+    update: (animation, seconds, weights) => {
       for (let index = 0; index < nodes.length; index += 1) {
         const node = nodes[index];
         if (node) {
           poses.set(node.rest, index * POSE_SIZE);
           if (node.morphWeights) {
             shapes[index]?.set(node.morphWeights);
+          }
+        }
+      }
+      for (let key = 0; weights && key < model.shapes.length; key += 1) {
+        const weight = at(weights, key);
+        if (Number.isNaN(weight)) {
+          continue;
+        }
+        for (const target of model.shapes[key]?.targets ?? []) {
+          const shape = shapes[target.node];
+          if (shape) {
+            shape[target.index] = weight;
           }
         }
       }
