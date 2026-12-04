@@ -231,12 +231,67 @@ export interface AccessorData<T extends Float32Array | Uint32Array> {
   readonly count: number;
 }
 
+/** Where a run of elements is in a file, and how its numbers are stored. */
+interface ElementRun {
+  /** The buffer view the elements are in. */
+  readonly view: number;
+  /** How far into that view the first one starts, in bytes. */
+  readonly start: number;
+  readonly componentType: number;
+  /** How many numbers make one element. */
+  readonly size: number;
+  readonly count: number;
+  readonly normalized: boolean;
+}
+
+/**
+ * Copy a run of elements out of a file into `out`, converting each number.
+ * They go in one after another from the start, or, when `places` is given,
+ * each to the place in `out` that `places` names for it.
+ */
+function copyElements(
+  name: string,
+  json: Readonly<Record<string, unknown>>,
+  buffers: readonly ArrayBuffer[],
+  run: ElementRun,
+  out: Float32Array | Uint32Array,
+  places: Uint32Array | null,
+): void {
+  const { componentType, size, count, start } = run;
+  const bytes = COMPONENT_BYTES[componentType] ?? 0;
+  const slice = sliceOf(name, json, buffers, run.view);
+  const stride = slice.stride || bytes * size;
+  if (
+    bytes === 0 ||
+    start < 0 ||
+    (count > 0 && start + stride * (count - 1) + bytes * size > slice.length)
+  ) {
+    throw new Error(`${name} is damaged: its data runs past the end of the file.`);
+  }
+
+  // A DataView reads any number type at any byte offset, in the byte order
+  // glTF always uses, whatever the machine's own.
+  const view = new DataView(slice.buffer, slice.offset + start);
+  const scale = run.normalized ? normalizer(componentType) : 0;
+  for (let element = 0; element < count; element += 1) {
+    const place = places ? (places[element] ?? 0) : element;
+    for (let part = 0; part < size; part += 1) {
+      const raw = readComponent(view, element * stride + part * bytes, componentType);
+      out[place * size + part] = scale === 0 ? raw : Math.max(raw / scale, -1);
+    }
+  }
+}
+
 /**
  * Read an accessor: a typed view of a buffer, such as "1,024 positions of
  * three floats each, starting at byte 480". Whatever number type the file
  * stores, the result is written into `create(length)`, floats for vertex
  * data and whole numbers for triangle indices. Small whole-number types that
  * are marked `normalized` stand for fractions and are scaled to -1…1 or 0…1.
+ *
+ * An accessor may also be sparse: a short list of the elements that differ
+ * from the rest, and what each of those is. Blender stores a shape key that
+ * moves only part of a mesh this way, since most of its offsets are zero.
  */
 export function readAccessor<T extends Float32Array | Uint32Array>(
   name: string,
@@ -253,33 +308,54 @@ export function readAccessor<T extends Float32Array | Uint32Array>(
   if (bytes === undefined || size === undefined || count === null) {
     throw new Error(`${name} is damaged: an accessor is not described properly.`);
   }
-  if (accessor.sparse !== undefined) {
-    throw new Error(`${name} uses sparse accessors, which PASS does not read.`);
-  }
+  const normalized = accessor.normalized === true;
 
+  // An accessor with no data of its own stands for zeros, which `values`
+  // already holds.
   const values = create(count * size);
   const viewIndex = indexOf(accessor.bufferView);
-  if (viewIndex === null) {
-    // An accessor with no data stands for zeros, which `values` already holds.
+  if (viewIndex !== null) {
+    const start = numberOf(accessor.byteOffset, 0);
+    const run = { view: viewIndex, start, componentType, size, count, normalized };
+    copyElements(name, json, buffers, run, values, null);
+  }
+  if (accessor.sparse === undefined) {
     return { values, size, count };
   }
-  const slice = sliceOf(name, json, buffers, viewIndex);
-  const start = numberOf(accessor.byteOffset, 0);
-  const stride = slice.stride || bytes * size;
-  if (start < 0 || (count > 0 && start + stride * (count - 1) + bytes * size > slice.length)) {
-    throw new Error(`${name} is damaged: its data runs past the end of the file.`);
-  }
 
-  // A DataView reads any number type at any byte offset, in the byte order
-  // glTF always uses, whatever the machine's own.
-  const view = new DataView(slice.buffer, slice.offset + start);
-  const scale = accessor.normalized === true ? normalizer(componentType) : 0;
-  for (let element = 0; element < count; element += 1) {
-    for (let part = 0; part < size; part += 1) {
-      const raw = readComponent(view, element * stride + part * bytes, componentType);
-      values[element * size + part] = scale === 0 ? raw : Math.max(raw / scale, -1);
-    }
+  // The sparse part: which elements differ, then what each of them is,
+  // written over what is there.
+  const sparse = recordOf(accessor.sparse);
+  const which = recordOf(sparse.indices);
+  const what = recordOf(sparse.values);
+  const changed = indexOf(sparse.count);
+  const whichView = indexOf(which.bufferView);
+  const whatView = indexOf(what.bufferView);
+  if (changed === null || whichView === null || whatView === null) {
+    throw new Error(`${name} is damaged: an accessor is not described properly.`);
   }
+  const places = new Uint32Array(changed);
+  const placesRun = {
+    view: whichView,
+    start: numberOf(which.byteOffset, 0),
+    componentType: numberOf(which.componentType, 0),
+    size: 1,
+    count: changed,
+    normalized: false,
+  };
+  copyElements(name, json, buffers, placesRun, places, null);
+  if (places.some((place) => place >= count)) {
+    throw new Error(`${name} is damaged: an accessor is not described properly.`);
+  }
+  const changes = {
+    view: whatView,
+    start: numberOf(what.byteOffset, 0),
+    componentType,
+    size,
+    count: changed,
+    normalized,
+  };
+  copyElements(name, json, buffers, changes, values, places);
   return { values, size, count };
 }
 
