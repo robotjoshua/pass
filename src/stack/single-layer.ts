@@ -1,0 +1,42 @@
+import type { Layer, Source } from './layer';
+import { DEPTH_INPUT, SECOND_INPUT, parseSockets } from './sockets';
+
+/** What a stack of one layer shows: that layer's first output. */
+export function singleOutput(id: string): Source {
+  return { kind: 'layer', id, output: 0 };
+}
+
+/**
+ * A layer that is a whole stack by itself, as the Claude tab's trial and the
+ * scratch both draw. Its inputs are wired the way a new first layer in the
+ * stack starts: B to input B, depth to input D, and every other input,
+ * including the main one, to input A.
+ */
+export function singleLayer(
+  id: string,
+  source: string,
+  settings: Pick<Layer, 'values' | 'drives'> = { values: new Map(), drives: new Map() },
+): Layer {
+  const inputs = new Map<string, Source>();
+  for (const { name } of parseSockets(source).inputs) {
+    if (name === SECOND_INPUT) {
+      inputs.set(name, { kind: 'media', slot: 'b' });
+    } else if (name === DEPTH_INPUT) {
+      inputs.set(name, { kind: 'media', slot: 'depth' });
+    } else {
+      inputs.set(name, { kind: 'media', slot: 'a' });
+    }
+  }
+  return {
+    id,
+    effectId: null,
+    source,
+    bypass: false,
+    opacity: 1,
+    blend: 'normal',
+    values: settings.values,
+    drives: settings.drives,
+    inputs,
+    position: null,
+  };
+}

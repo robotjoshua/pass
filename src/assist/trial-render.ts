@@ -8,9 +8,7 @@ import { SAMPLES } from '../media/samples';
 import type { Quality } from '../renderer/prelude';
 import type { InputPixels } from '../renderer/renderer';
 import { Renderer } from '../renderer/renderer';
-import type { Layer, Source } from '../stack/layer';
-import { MAIN_INPUT } from '../stack/layer';
-import { DEPTH_INPUT, SECOND_INPUT, parseSockets } from '../stack/sockets';
+import { singleLayer, singleOutput } from '../stack/single-layer';
 
 /** How wide the trial pictures are, in pixels. Big enough to judge a look, small enough to send. */
 const TRIAL_WIDTH = 640;
@@ -109,12 +107,10 @@ export class TrialRenderer {
    */
   run(source: string): TrialResult {
     const { renderer } = this;
-    const layer = trialLayer(source);
-    const output: Source = { kind: 'layer', id: TRIAL_LAYER, output: 0 };
     // Emptying the stack first releases the last attempt's pass, so a
     // feedback effect starts from black rather than from its history.
     renderer.setStack([], null);
-    renderer.setStack([layer], output);
+    renderer.setStack([singleLayer(TRIAL_LAYER, source)], singleOutput(TRIAL_LAYER));
 
     // Low quality is compiled first, so the high quality version is the one
     // left running for the pictures.
@@ -180,7 +176,7 @@ export async function drawDocsPicture(source: string): Promise<string> {
     const [a, b] = inputs;
     renderer.setInput('a', a ?? null);
     renderer.setInput('b', b ?? null);
-    renderer.setStack([trialLayer(source)], { kind: 'layer', id: TRIAL_LAYER, output: 0 });
+    renderer.setStack([singleLayer(TRIAL_LAYER, source)], singleOutput(TRIAL_LAYER));
     const result = renderer.compileLayer(TRIAL_LAYER, source);
     if (!result.ok) {
       throw new Error('The shader does not compile.');
@@ -206,35 +202,6 @@ export async function drawDocsPicture(source: string): Promise<string> {
       input.dispose();
     }
   }
-}
-
-/**
- * The single layer the trial stack holds: the shader at its defaults, with
- * each of its inputs wired the way a new layer in the live stack starts.
- */
-function trialLayer(source: string): Layer {
-  const wires = new Map<string, Source>();
-  for (const { name } of parseSockets(source).inputs) {
-    if (name === MAIN_INPUT) {
-      wires.set(name, { kind: 'media', slot: 'a' });
-    } else if (name === SECOND_INPUT) {
-      wires.set(name, { kind: 'media', slot: 'b' });
-    } else if (name === DEPTH_INPUT) {
-      wires.set(name, { kind: 'media', slot: 'depth' });
-    }
-  }
-  return {
-    id: TRIAL_LAYER,
-    effectId: null,
-    source,
-    bypass: false,
-    opacity: 1,
-    blend: 'normal',
-    values: new Map(),
-    drives: new Map(),
-    inputs: wires,
-    position: null,
-  };
 }
 
 /**
