@@ -93,19 +93,21 @@ How they are used:
 ### Library tier colours
 
 The library ranks its effects in three tiers, and a 6px dot in each row's
-gutter shows the tier. The three are one green stepped from bright to dim, so
-the order reads without a legend, though one sits at the top of the library.
-Green is used by nothing else, so a tier is never mistaken for a step.
+gutter shows the tier. Each tier has a hue of its own, one of the three the
+accent and the step colours leave free (coral, green, magenta), so a tier is
+never mistaken for a step, and a key at the top of the library names them.
+Each is also a little darker than the one above it, so the order still reads
+for someone who cannot tell the hues apart.
 
 | Tier       | Token                     | Value     | Meaning                               |
 | ---------- | ------------------------- | --------- | ------------------------------------- |
-| Essential  | `--color-tier-essential`  | `#A6D987` | Where most work starts                |
-| Common     | `--color-tier-common`     | `#739E5E` | Often useful                          |
-| Specialist | `--color-tier-specialist` | `#52703F` | A narrow job, often a node in a graph |
+| Essential  | `--color-tier-essential`  | `#F0875F` | Where most work starts                |
+| Common     | `--color-tier-common`     | `#6FA352` | Often useful                          |
+| Specialist | `--color-tier-specialist` | `#B46DB4` | A narrow job, often a node in a graph |
 
 They are dots only (`.tier-dot` with `data-tier`), and only in the library
-and its key: never a fill, text or a mark anywhere else. The dimmest is 3:1
-against `--color-panel`. An effect's tier is the `tier` in its `meta.json`.
+and its key: never a fill, text or a mark anywhere else. Each is at least
+5:1 against `--color-panel`. An effect's tier is the `tier` in its `meta.json`.
 
 **No other hue in the chrome.** Besides the accent, the step colours and the
 library's tier dots, nothing in the chrome has a hue. Errors and warnings do not get red or amber.

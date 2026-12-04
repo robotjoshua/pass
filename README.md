@@ -794,7 +794,7 @@ rest of the app needs.
   arrangement is remembered between visits. Stored data is validated on load.
 - **Left panel**: the media inputs A, B and D and the sound, then the effect
   stack, then the library, which lists every effect by category, essential
-  effects first, with a dot in one green, bright to dim, for its tier
+  effects first, with a dot in coral, green or magenta for its tier
   (essential, common or specialist). An input set
   to text, an image sequence or a 3D model shows its controls under its row,
   which a chevron in the row's gutter folds away

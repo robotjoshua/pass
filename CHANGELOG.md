@@ -164,7 +164,7 @@ All notable changes to PASS are recorded here. The format follows
   slate with pale veins and a slow film of water that catches soft
   highlights, written with Claude.
 - The library ranks its effects as essential, common or specialist. Each row
-  has a dot in one green, bright to dim by tier, essential effects come first
+  has a dot in its tier's colour (coral, green or magenta), essential effects come first
   in each category, and a key above the list names the three. The tier is a
   new required `tier` field in each effect's `meta.json`.
 - An input's settings, such as a text input's font and size or a model's
