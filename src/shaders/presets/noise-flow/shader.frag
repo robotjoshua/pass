@@ -6,12 +6,15 @@
  *       smoothly across the frame. Those numbers are used to push the
  *       position at which the noise is read a third time, which folds the
  *       pattern into swirls. This is called domain warping. The final value
- *       picks a colour between three chosen colours.
+ *       picks a colour between three chosen colours, blended in OKLab, a way
+ *       of writing colours that matches the eye, so the colours in between
+ *       stay clean.
  * @interview The flow comes from domain warping: I feed noise into the
  *            coordinates of another noise lookup, so the pattern bends along
  *            itself, and animate the inner noise with time.
  */
 
+#include "color.glsl"
 #include "noise.glsl"
 
 // The colour of the low parts of the field.
@@ -58,14 +61,17 @@ void main() {
   // 0-1 so both end colours are reached.
   field = smoothstep(0.2, 0.75, field);
 
-  // Blend from the first colour to the second across the field.
-  vec3 color = mix(uColorA, uColorB, field);
+  // Blend from the first colour to the second across the field. The blend is
+  // done in OKLab, where it passes through clean in-between colours;
+  // blending display values would sag toward grey.
+  vec3 blended = mix(displayToOklab(uColorA), displayToOklab(uColorB), field);
 
   // The length of the arrow says how strongly this spot is being pushed.
   // Tint those spots with the third colour to pick out the folds.
   float fold = smoothstep(0.6, 1.0, length(push));
-  color = mix(color, uColorC, fold * field);
+  blended = mix(blended, displayToOklab(uColorC), fold * field);
 
-  // Write the result, fully opaque.
-  fragColor = vec4(color, 1.0);
+  // Back to a colour the screen can show, with a dither so the slow
+  // gradients do not break into bands, fully opaque.
+  fragColor = vec4(dither(oklabToDisplay(blended), gl_FragCoord.xy), 1.0);
 }

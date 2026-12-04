@@ -7,12 +7,16 @@
  *       carrying a colour. Every pixel takes a weighted average of the four
  *       colours, where a point's weight falls away smoothly with distance, so
  *       each colour owns the area near its point and melts into the others.
- *       A tiny amount of noise is added at the end to hide banding.
+ *       The average is worked out in OKLab, a way of writing colours that
+ *       matches the eye, so two colours meet in a clean in-between colour
+ *       and not a dull one. A faint dither at the end hides banding.
  * @interview A gradient mesh is a distance-weighted average of a few moving
- *            colour points, finished with dithering so the smooth gradients
- *            do not show bands.
+ *            colour points. I average them in OKLab so the blends stay
+ *            vivid, and dither the result so the smooth gradients do not
+ *            show bands.
  */
 
+#include "color.glsl"
 #include "noise.glsl"
 
 // The colours carried by the four points.
@@ -66,15 +70,21 @@ void main() {
 
   // Add the colours by their weights, then divide by the total weight so the
   // result is an average and the brightness stays even across the frame.
-  vec3 color =
-    (uColorA * weightA + uColorB * weightB + uColorC * weightC + uColorD * weightD) /
+  // Each colour is turned into OKLab first, because an average of display
+  // values goes grey and dark halfway between two strong colours.
+  vec3 blended =
+    (
+      displayToOklab(uColorA) * weightA +
+      displayToOklab(uColorB) * weightB +
+      displayToOklab(uColorC) * weightC +
+      displayToOklab(uColorD) * weightD
+    ) /
     (weightA + weightB + weightC + weightD);
 
-  // Dithering: a screen shows only 256 levels per channel, so a very gentle
-  // gradient breaks into visible bands. Adding random noise smaller than one
-  // level, different for every pixel, breaks the bands up.
-  color += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
+  // Back from OKLab to a colour the screen can show.
+  vec3 color = oklabToDisplay(blended);
 
-  // Write the result, fully opaque.
-  fragColor = vec4(color, 1.0);
+  // Dither, so the very gentle gradient does not break into visible bands,
+  // and write the result, fully opaque.
+  fragColor = vec4(dither(color, gl_FragCoord.xy), 1.0);
 }
