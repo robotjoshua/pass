@@ -1,4 +1,5 @@
 import type { MediaInput, PictureInput } from './media-input';
+import { isModelFile, loadModelFromFiles, loadModelFromUrl } from './model-input';
 import { createAnimatedInput, createFileSequence } from './sequence-input';
 import { createSvgInput } from './svg-input';
 
@@ -8,13 +9,17 @@ const SVG_TYPE = 'image/svg+xml';
 const ANIMATED_TYPES: readonly string[] = ['image/gif', 'image/webp', 'image/png'];
 
 /**
- * Load what the user dropped or picked. One file is an image, an animation
- * or a video. Several images together are the frames of a sequence.
+ * Load what the user dropped or picked. One file is an image, an animation,
+ * a video or a 3D model. Several images together are the frames of a
+ * sequence, and a `.gltf` model comes with the files it keeps beside it.
  */
 export async function loadMediaFromFiles(files: readonly File[]): Promise<MediaInput> {
   const [file] = files;
   if (!file) {
     throw new Error('No file was chosen.');
+  }
+  if (files.some(isModelFile)) {
+    return loadModelFromFiles(files);
   }
   if (files.length > 1) {
     const images = files.filter((each) => each.type.startsWith('image/'));
@@ -50,11 +55,14 @@ export async function loadMediaFromFiles(files: readonly File[]): Promise<MediaI
   }
 
   revoke();
-  throw new Error(`${file.name} is not an image or video.`);
+  throw new Error(`${file.name} is not an image, a video or a 3D model.`);
 }
 
-/** Load an image that ships with PASS, such as a sample from `public/`. */
-export function loadImageFromUrl(url: string, label: string): Promise<MediaInput> {
+/** Load media that ships with PASS, such as a sample from `public/`. */
+export function loadMediaFromUrl(url: string, label: string): Promise<MediaInput> {
+  if (url.endsWith('.glb')) {
+    return loadModelFromUrl(url, label);
+  }
   return url.endsWith('.svg')
     ? createSvgInput(url, label, noop)
     : createImageInput(url, label, noop);

@@ -13,11 +13,12 @@ import { AudioBands } from './media/audio-bands';
 import { loadAudioFile, loadBeat, loadMicrophone } from './media/audio-input';
 import { AudioSource } from './media/audio-source';
 import { watchFileDrops } from './media/drop-target';
-import { loadImageFromUrl, loadMediaFromFiles, loadScreen, loadWebcam } from './media/load-media';
+import { loadMediaFromUrl, loadMediaFromFiles, loadScreen, loadWebcam } from './media/load-media';
 import type { DepthWhite, FitMode, InputSlot, TextSettings } from './media/media-input';
 import { MediaInputs } from './media/media-inputs';
 import { watchPointer } from './media/pointer';
-import { DEPTH_SAMPLES, SAMPLES } from './media/samples';
+import { describeMissingTextures, isModelFile } from './media/model-input';
+import { DEPTH_SAMPLES, MODEL_SAMPLES, SAMPLES } from './media/samples';
 import { createTextInput, DEFAULT_TEXT } from './media/text-input';
 import { FrameTimer } from './perf/frame-timer';
 import type { ReadoutMode } from './perf/perf-settings';
@@ -145,7 +146,7 @@ function start(): void {
     (slot, input) => {
       renderer.setInput(slot, input);
       inputPanel.setInput(slot, input);
-      previewBar.setStatus('');
+      previewBar.setStatus((input?.kind === 'model' ? describeMissingTextures(input) : null) ?? '');
     },
     (message) => {
       previewBar.setStatus(message);
@@ -154,11 +155,16 @@ function start(): void {
   const inputSection = shell.addSection('input', 'Input').body;
   const inputPanel = createInputPanel(inputSection, {
     samples: SAMPLES,
+    modelSamples: MODEL_SAMPLES,
     depthSamples: DEPTH_SAMPLES,
     onPickSample: (slot, sample) => {
-      void inputs.load(slot, loadImageFromUrl(sample.url, sample.label));
+      void inputs.load(slot, loadMediaFromUrl(sample.url, sample.label));
     },
     onPickFiles: (slot, files) => {
+      if (slot === 'depth' && files.some(isModelFile)) {
+        previewBar.setStatus('A 3D model cannot be a depth map.');
+        return;
+      }
       void inputs.load(slot, loadMediaFromFiles(files));
     },
     onPickText: (slot) => {
@@ -581,6 +587,7 @@ function start(): void {
           depthWhite,
           audio: bands.settings,
           media: { a: inputs.get('a'), b: inputs.get('b'), depth: inputs.get('depth') },
+          readInput: (slot) => renderer.readInput(slot),
         }),
       frame: () =>
         captureFrame(shell.canvas, () => {
@@ -774,8 +781,8 @@ function start(): void {
   // Preview
   const [sampleA, sampleB] = SAMPLES;
   if (sampleA && sampleB) {
-    void inputs.load('a', loadImageFromUrl(sampleA.url, sampleA.label));
-    void inputs.load('b', loadImageFromUrl(sampleB.url, sampleB.label));
+    void inputs.load('a', loadMediaFromUrl(sampleA.url, sampleA.label));
+    void inputs.load('b', loadMediaFromUrl(sampleB.url, sampleB.label));
   }
 
   new ResizeObserver(fitCanvas).observe(shell.canvas);

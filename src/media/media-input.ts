@@ -1,3 +1,5 @@
+import type { Model } from './model';
+
 /**
  * The media inputs: A is the main picture, B is the transition target, and
  * depth is a grey picture that says how far away each part of a scene is.
@@ -18,18 +20,16 @@ export type DepthWhite = 'near' | 'far';
  */
 export type FitMode = 'fill' | 'whole';
 
-/** What every picture source gives the renderer, whatever kind it is. */
-interface MediaBase {
+/** What every source gives the renderer, whatever kind it is. */
+interface SourceBase {
   /** Short name shown in the interface, such as a file name. */
   readonly label: string;
-  /** The element WebGL reads pixels from. */
-  readonly element: HTMLImageElement | HTMLVideoElement | HTMLCanvasElement;
   /** True when the pixels change all the time and are re-read every frame. */
   readonly dynamic: boolean;
   /**
-   * A count that goes up each time the pixels change. The renderer reads the
-   * element again when it sees a new number, so a source that changes now
-   * and then, such as text being typed, costs nothing in between.
+   * A count that goes up each time the picture changes. The renderer reads
+   * the source again when it sees a new number, so one that changes now and
+   * then, such as text being typed, costs nothing in between.
    */
   readonly revision: number;
   /** Current pixel width, or 0 while there is no picture yet. */
@@ -43,6 +43,12 @@ interface MediaBase {
   update?(seconds: number, frameWidth: number, frameHeight: number): void;
   /** Release everything the input holds: object URLs, playback, camera tracks. */
   dispose(): void;
+}
+
+/** A source whose picture is an element the renderer copies pixels from. */
+interface MediaBase extends SourceBase {
+  /** The element WebGL reads pixels from. */
+  readonly element: HTMLImageElement | HTMLVideoElement | HTMLCanvasElement;
 }
 
 /** A still image, a video file, or a live picture from a camera or the screen. */
@@ -89,8 +95,51 @@ export interface TextInput extends MediaBase {
   setSettings(settings: TextSettings): void;
 }
 
+/** How a 3D model is looked at. Angles are in degrees. */
+export interface ModelSettings {
+  /** How fast the camera circles the model, in degrees a second. 0 holds it still. */
+  readonly spin: number;
+  /** How far round the model the camera starts, to the right. */
+  readonly rotate: number;
+  /** How far the camera is raised above the model, or lowered below it. */
+  readonly tilt: number;
+  /** How far back the camera stands. At 1 the model just fills the frame. */
+  readonly distance: number;
+  /** The angle the lens takes in from top to bottom. Small is a long lens. */
+  readonly lens: number;
+  /** Where the main light stands, as an angle round the model from the camera. */
+  readonly light: number;
+  /** The colour behind the model, as red, green and blue from 0 to 1. */
+  readonly background: readonly [number, number, number];
+}
+
+/** What the renderer needs to draw a model from where the camera is now. */
+export interface ModelView {
+  /** The camera's place and lens as one matrix, world space to the screen. */
+  readonly viewProjection: Float32Array;
+  /** Where the camera is, x, y, z. */
+  readonly eye: Float32Array;
+  /** The direction the main light comes from, x, y, z, one unit long. */
+  readonly light: Float32Array;
+}
+
 /**
- * A picture source the renderer can read. The renderer only needs to know how
- * to get pixels out of it and when those pixels change.
+ * A 3D model. It has no element to copy pixels from: the renderer draws its
+ * meshes straight into the input's texture, from the view worked out here.
  */
-export type MediaInput = PictureInput | SequenceInput | TextInput;
+export interface ModelInput extends SourceBase {
+  readonly kind: 'model';
+  readonly model: Model;
+  readonly settings: ModelSettings;
+  readonly view: ModelView;
+  setSettings(settings: ModelSettings): void;
+}
+
+/** A source with an element the renderer copies pixels from. */
+export type PixelInput = PictureInput | SequenceInput | TextInput;
+
+/**
+ * A source the renderer can show. For most it only needs to know how to get
+ * pixels out of an element and when those pixels change; a model it draws.
+ */
+export type MediaInput = PixelInput | ModelInput;

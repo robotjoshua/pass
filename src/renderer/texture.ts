@@ -1,4 +1,4 @@
-import type { MediaInput } from '../media/media-input';
+import type { PixelInput } from '../media/media-input';
 
 /**
  * Create a texture that is sampled smoothly and does not repeat at its edges.
@@ -27,7 +27,7 @@ export function createBlackTexture(gl: WebGL2RenderingContext): WebGLTexture {
 export function uploadMedia(
   gl: WebGL2RenderingContext,
   texture: WebGLTexture,
-  input: MediaInput,
+  input: PixelInput,
 ): void {
   gl.bindTexture(gl.TEXTURE_2D, texture);
 
@@ -50,7 +50,7 @@ export function uploadMedia(
 }
 
 /** True once an input has pixels that can be uploaded. */
-export function hasPixels(input: MediaInput): boolean {
+export function hasPixels(input: PixelInput): boolean {
   if (input.width === 0 || input.height === 0) {
     return false;
   }

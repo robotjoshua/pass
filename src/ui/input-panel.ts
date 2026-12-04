@@ -13,10 +13,13 @@ import { el, icon } from './dom';
 import { chooseFiles } from './file-picker';
 import type { MenuItem } from './menu';
 import { openMenu } from './menu';
+import { createModelOptions } from './model-options';
 import { createTextOptions } from './text-options';
 
 export interface InputPanelOptions {
   readonly samples: readonly Sample[];
+  /** The 3D models offered in the menus of inputs A and B. */
+  readonly modelSamples: readonly Sample[];
   /** The depth maps offered in the depth input's menu. */
   readonly depthSamples: readonly Sample[];
   readonly onPickSample: (slot: InputSlot, sample: Sample) => void;
@@ -67,8 +70,13 @@ function describe(input: MediaInput): string {
       return `${String(input.frameCount)} frames`;
     case 'text':
       return 'Text';
+    case 'model':
+      return 'Model';
   }
 }
+
+/** The kinds of file an input takes: pictures, video, and a model with its files. */
+const FILE_TYPES = 'image/*,video/*,.glb,.gltf,.bin';
 
 /** A text input is named by its first line, so the row shows what it says. */
 function nameOf(input: MediaInput): string {
@@ -86,7 +94,8 @@ interface Row {
 /**
  * The media inputs: A, B and the depth map. Each row opens a menu to pick
  * what the input is and how it is placed, and accepts dropped files. An
- * input with settings of its own, such as text, shows them under its row.
+ * input with settings of its own, such as text or a 3D model, shows them
+ * under its row.
  */
 export function createInputPanel(container: HTMLElement, options: InputPanelOptions): InputPanel {
   const current: Record<InputSlot, MediaInput | null> = { a: null, b: null, depth: null };
@@ -141,12 +150,24 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
           options.onPickSample(slot, sample);
         },
       }));
+      if (slot !== 'depth') {
+        items.push(
+          { separator: true },
+          ...options.modelSamples.map((sample) => ({
+            label: sample.label,
+            checked: input?.kind === 'model' && input.label === sample.label,
+            onSelect: () => {
+              options.onPickSample(slot, sample);
+            },
+          })),
+        );
+      }
       items.push(
         { separator: true },
         {
           label: 'Choose files…',
           onSelect: () => {
-            chooseFiles('image/*,video/*', (files) => {
+            chooseFiles(slot === 'depth' ? 'image/*,video/*' : FILE_TYPES, (files) => {
               options.onPickFiles(slot, files);
             });
           },
@@ -165,8 +186,9 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
       } else {
         items.push(...liveItems(slot, input));
       }
-      // Text is drawn at the size of the frame, so it has nothing to fit.
-      if (input?.kind !== 'text') {
+      // Text and models are drawn at the size of the frame, so they have
+      // nothing to fit.
+      if (input?.kind !== 'text' && input?.kind !== 'model') {
         items.push(
           { separator: true },
           {
@@ -251,6 +273,9 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
         },
         onError: options.onError,
       });
+    }
+    if (input?.kind === 'model') {
+      return createModelOptions(input);
     }
     // An animated image keeps its own timing; a set of files needs a rate.
     if (input?.kind === 'sequence' && input.frameRate !== null) {

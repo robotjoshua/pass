@@ -9,6 +9,7 @@ import type { PictureRef, PlannedStep } from './frame-plan';
 import { BLACK, FIRST_STEP, MEDIA_A, MEDIA_B, MEDIA_DEPTH, planFrame } from './frame-plan';
 import fullscreenVertexSource from './fullscreen.vert?raw';
 import { GpuTimer } from './gpu-timer';
+import { ModelPass } from './model-pass';
 import pointFragmentSource from './point.frag?raw';
 import type { Quality } from './prelude';
 import { RenderTarget } from './render-target';
@@ -47,6 +48,16 @@ interface SlotResources {
   stale: boolean;
   /** True once `fitted` holds a picture. */
   ready: boolean;
+  /** Draws the slot's 3D model, while the slot holds one. */
+  model: ModelPass | null;
+}
+
+/** A picture read back from the GPU. */
+export interface InputPixels {
+  readonly width: number;
+  readonly height: number;
+  /** Red, green, blue and alpha for each pixel, bottom row first. */
+  readonly pixels: Uint8Array;
 }
 
 /** Everything that lives on the GPU and must be rebuilt after a context loss. */
@@ -195,8 +206,9 @@ export class Renderer {
   /** Create a renderer for a canvas, or return null if WebGL2 is unavailable. */
   static create(canvas: HTMLCanvasElement): Renderer | null {
     const gl = canvas.getContext('webgl2', {
-      // Every pass covers the whole frame with one triangle, so there are no
-      // geometry edges to smooth and no depth to test.
+      // Every effect covers the whole frame with one triangle, so the canvas
+      // has no geometry edges to smooth and no depth to test. A 3D model is
+      // drawn into buffers of its own that have both (see `ModelPass`).
       antialias: false,
       depth: false,
       stencil: false,
@@ -250,6 +262,28 @@ export class Renderer {
     resources.uploaded = false;
     resources.stale = true;
     resources.ready = false;
+    this.followModel(slot);
+  }
+
+  /**
+   * Read back the picture a slot gives the effects, at the size of the
+   * frame, or null while the slot has nothing to show. An export uses this
+   * to carry a still of a 3D model, which has no picture of its own to copy.
+   */
+  readInput(slot: InputSlot): InputPixels | null {
+    const { gl, gpu } = this;
+    if (this.contextLost) {
+      return null;
+    }
+    gl.bindVertexArray(gpu.triangle);
+    if (!this.prepareInput(slot)) {
+      return null;
+    }
+    const { fitted } = gpu.slots[slot];
+    const pixels = new Uint8Array(fitted.width * fitted.height * 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fitted.framebuffer);
+    gl.readPixels(0, 0, fitted.width, fitted.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    return { width: fitted.width, height: fitted.height, pixels };
   }
 
   /** Choose whether a slot's picture fills the frame or shows whole. */
@@ -508,6 +542,7 @@ export class Renderer {
     for (const slot of Object.values(gpu.slots)) {
       gl.deleteTexture(slot.texture);
       slot.fitted.dispose();
+      slot.model?.dispose();
     }
     for (const target of gpu.pool) {
       target.dispose();
@@ -612,6 +647,23 @@ export class Renderer {
     const { gl, gpu } = this;
     const resources = gpu.slots[slot];
 
+    if (input.kind === 'model') {
+      // A model has no pixels to upload and nothing to crop: it is drawn
+      // straight into the texture a picture would be fitted into, and only
+      // when its camera has moved or the frame has changed size.
+      const { model } = resources;
+      if (model && (resources.stale || input.revision !== resources.revision)) {
+        model.draw(resources.fitted, input);
+        // The model's meshes were bound to draw them. Every pass after this
+        // one draws the full-screen triangle.
+        gl.bindVertexArray(gpu.triangle);
+        resources.revision = input.revision;
+        resources.stale = false;
+        resources.ready = true;
+      }
+      return resources.ready ? resources.fitted.texture : null;
+    }
+
     // Stills are uploaded once, and again when they say their pixels have
     // changed. Video and live pictures are re-read every frame.
     const changed = !resources.uploaded || input.revision !== resources.revision;
@@ -700,9 +752,28 @@ export class Renderer {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
+  /**
+   * Give a slot a model pass while it holds a 3D model, with that model's
+   * meshes and pictures on the GPU, and release it when the model goes.
+   */
+  private followModel(slot: InputSlot): void {
+    const input = this.inputs[slot];
+    const resources = this.gpu.slots[slot];
+    if (input?.kind !== 'model') {
+      resources.model?.dispose();
+      resources.model = null;
+      return;
+    }
+    resources.model ??= new ModelPass(this.gl);
+    resources.model.setModel(input.model);
+  }
+
   /** Rebuild everything on the GPU after the browser restores a lost context. */
   private restore(): void {
     this.gpu = createGpuResources(this.gl, this.canvas.width, this.canvas.height);
+    this.followModel('a');
+    this.followModel('b');
+    this.followModel('depth');
     const environment = this.environment();
     for (const pass of this.passes.values()) {
       pass.rebuild(environment);
@@ -777,5 +848,6 @@ function createSlotResources(
     revision: 0,
     stale: true,
     ready: false,
+    model: null,
   };
 }
