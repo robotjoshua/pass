@@ -219,6 +219,9 @@ All notable changes to PASS are recorded here. The format follows
   meant for a local model server, in place of the key in `.env.local`. The
   key is now read from that file alone, with an optional
   `ANTHROPIC_WORKSPACE_ID` for a key that is not tied to a workspace.
+- Microscope Slide no longer shimmers in a small preview. Granules, hairs,
+  ribs, stripes and chloroplasts finer than a few pixels fade to their
+  average, and ciliates rock half as far as they swim.
 - Trails no longer leaves a faint ghost that never fades at high persistence.
 - Disposing a renderer gives its WebGL context back to the browser, rather
   than leaving it for the garbage collector.

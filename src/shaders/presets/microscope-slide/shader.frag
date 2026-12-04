@@ -17,8 +17,9 @@
  *       drawn as a dark line tinted like a soap film, and light scattered
  *       just inside the edge, a bright halo just outside it and a soft
  *       fluorescent glow are added back. Edges and detail soften with each
- *       organism's distance from the focal plane, and the whole view wobbles
- *       slightly with a noise current.
+ *       organism's distance from the focal plane, fine patterns fade to their
+ *       average when they are smaller than a few pixels so nothing flickers,
+ *       and the whole view wobbles slightly with a noise current.
  * @interview It is a brightfield microscope image built from signed distance
  *            shapes: each organism is an outline bent by noise and its own
  *            clock, and the lamp light passing through it is dimmed by its
@@ -156,6 +157,16 @@ float ellipseDistance(vec2 point, vec2 radii) {
   return stretched * (stretched - 1.0) / max(steepness, 1e-5);
 }
 
+// How cleanly a pattern whose features are `size` across (in frame heights)
+// can be drawn: 0 when they are under two pixels, where moving detail would
+// flicker as it slips between pixels, rising to 1 from four pixels up.
+float resolvable(float size) {
+  // The height of one pixel in frame heights.
+  float pixel = 1.0 / uResolution.y;
+  // Fade in between two and four pixels.
+  return smoothstep(2.0 * pixel, 4.0 * pixel, size);
+}
+
 // Grainy cytoplasm: two sizes of smooth noise, so granules are not all alike.
 float granules(vec2 position, float seed) {
   // Coarse grains, about a hundredth of the frame across.
@@ -163,8 +174,10 @@ float granules(vec2 position, float seed) {
 #if PASS_QUALITY == 1
   // Fine grains, two and a half times smaller.
   float fine = valueNoise(position * 230.0 - seed);
-  // Blend the two sizes, with the fine ones a little stronger.
-  return coarse * 0.45 + fine * 0.55;
+  // Blend the two sizes, with the fine ones a little stronger, but only where
+  // the fine grains are big enough on screen to draw; smaller, the coarse ones
+  // stand alone, as at low quality.
+  return mix(coarse, coarse * 0.45 + fine * 0.55, resolvable(uMagnification / 230.0));
 #else
   // Low quality keeps only the coarse grains.
   return coarse;
@@ -336,9 +349,10 @@ void drawAmoeba(vec2 local, float size, float seed, float time, float softness, 
   // Cytoplasm streams: the granules circle, faster near the middle.
   vec2 streamed = turn(local, time * 0.1 * (1.0 - clamp(radius / edge, 0.0, 1.0))) / uMagnification;
 
-  // Dark specks where the granule noise is high; when out of focus they blur
-  // into an even haze instead.
-  float speck = mix(endoplasm * 0.25, smoothstep(0.52, 0.8, granules(streamed, seed)) * endoplasm, clarity);
+  // Dark specks where the granule noise is high; when out of focus, or too
+  // small on screen to draw, they blur into an even haze instead.
+  float speck = mix(endoplasm * 0.25, smoothstep(0.52, 0.8, granules(streamed, seed)) * endoplasm,
+                    clarity * resolvable(uMagnification / 90.0));
 
   // Darken the light by the granules.
   transmission *= mix(vec3(1.0), GRANULE_TINT, speck * 0.6);
@@ -443,6 +457,14 @@ void drawCiliate(vec2 local, float size, float seed, float time, float softness,
   // A thin line at the middle of each hair's slot.
   float hair = smoothstep(0.7, 1.0, cos(TAU * hairPosition));
 
+  // How far apart the hairs are along the outline: the ellipse's perimeter,
+  // roughly a circle of the radii's average size, shared among the hairs.
+  float hairSpacing = TAU * length(radii) * 0.7071 / CILIA_COUNT;
+
+  // Hairs closer than a few pixels would flicker as they beat, so they fade
+  // to an even fringe: 0.1 is how much of each slot a hair darkens on average.
+  hair = mix(0.1, hair, resolvable(hairSpacing));
+
   // Hairs are too fine to see at all once out of focus.
   transmission *= 1.0 - hair * band * 0.45 * clarity * clarity;
 
@@ -452,14 +474,17 @@ void drawCiliate(vec2 local, float size, float seed, float time, float softness,
   // Cytoplasm slowly circles inside the body.
   vec2 streamed = turn(bent, time * 0.07) / uMagnification;
 
-  // Granule specks, blurring into haze when out of focus.
-  float speck = mix(endoplasm * 0.25, smoothstep(0.55, 0.8, granules(streamed, seed)) * endoplasm, clarity);
+  // Granule specks, blurring into haze when out of focus or too small to draw.
+  float speck = mix(endoplasm * 0.25, smoothstep(0.55, 0.8, granules(streamed, seed)) * endoplasm,
+                    clarity * resolvable(uMagnification / 90.0));
 
   // Darken the light by the granules.
   transmission *= mix(vec3(1.0), GRANULE_TINT, speck * 0.5);
 
-  // Green algae: larger blobs where a coarser noise is high.
-  float algae = smoothstep(0.6, 0.78, valueNoise(streamed * 130.0 + seed * 3.0)) * endoplasm * greenness;
+  // Green algae: larger blobs where a coarser noise is high. Blobs too small
+  // to draw become an even green, 0.2 being about the share they cover.
+  float algae = mix(0.2, smoothstep(0.6, 0.78, valueNoise(streamed * 130.0 + seed * 3.0)),
+                    resolvable(uMagnification / 130.0)) * endoplasm * greenness;
 
   // Tint the light green through them.
   transmission *= mix(vec3(1.0), CHLOROPLAST_TINT, mix(0.3, 0.9, clarity) * algae);
@@ -621,8 +646,10 @@ void drawDiatom(vec2 local, float size, float seed, float time, float softness, 
                  smoothstep(halfWidth * 0.1 - softness, halfWidth * 0.28 + softness, abs(local.y)) *
                  (1.0 - smoothstep(0.6, 0.8, abs(along)));
 
-  // Make the plates a little lumpy, so they look like living pigment.
-  plates *= mix(0.65, 1.0, valueNoise(local / uMagnification * 140.0 + seed));
+  // Make the plates a little lumpy, so they look like living pigment. Lumps
+  // too small to draw settle to the noise's average, 0.5, so they cannot flicker.
+  plates *= mix(0.65, 1.0, mix(0.5, valueNoise(local / uMagnification * 140.0 + seed),
+                               resolvable(uMagnification / 140.0)));
 
   // Tint the light golden-brown through them, faintly when out of focus.
   transmission *= mix(vec3(1.0), DIATOM_PLASTID_TINT, plates * mix(0.45, 0.85, clarity));
@@ -637,9 +664,9 @@ void drawDiatom(vec2 local, float size, float seed, float time, float softness, 
   // Thin lines across the shell, one per rib.
   float stria = smoothstep(0.55, 1.0, cos(TAU * local.x / striaSpacing));
 
-  // Ribs vanish when they are finer than a few blurred pixels, rather than
-  // turning into a shimmering pattern.
-  float striaVisible = smoothstep(softness * 3.0, softness * 6.0, striaSpacing);
+  // Ribs vanish when they are finer than a few blurred pixels or a few screen
+  // pixels, rather than turning into a shimmering pattern.
+  float striaVisible = smoothstep(softness * 3.0, softness * 6.0, striaSpacing) * resolvable(striaSpacing);
 
   // Darken along the ribs, leaving the middle line clear.
   transmission *= 1.0 - stria * striaVisible * shell * smoothstep(halfWidth * 0.08, halfWidth * 0.2, abs(local.y)) * 0.14;
@@ -722,8 +749,11 @@ void drawEuglena(vec2 local, float size, float seed, float time, float softness,
   // Thin slanted lines, sliding as the body rotates while it swims.
   float stripe = smoothstep(0.6, 1.0, cos(TAU * (bent.x * 0.6 + bent.y) / stripeSpacing + time * 2.0));
 
-  // Draw them faintly, and only when sharp enough to resolve.
-  transmission *= 1.0 - stripe * body * smoothstep(softness * 3.0, softness * 6.0, stripeSpacing) * 0.08;
+  // Draw them faintly, and only when sharp enough and large enough on screen
+  // to resolve. Measured across the slant, the lines are a little closer than
+  // stripeSpacing, by the length of the slant's direction (0.6, 1).
+  transmission *= 1.0 - stripe * body * smoothstep(softness * 3.0, softness * 6.0, stripeSpacing) *
+                        resolvable(stripeSpacing / length(vec2(0.6, 1.0))) * 0.08;
 
   // The clear nucleus sits a little behind the middle.
   vec2 nucleusOffset = bent - vec2(-bodyLength * 0.12, 0.0);
@@ -741,8 +771,10 @@ void drawEuglena(vec2 local, float size, float seed, float time, float softness,
   vec2 cellPoint = bent / uMagnification;
 
   // Many small disc-shaped chloroplasts where a fine noise is high, but not
-  // over the nucleus.
-  float plastids = smoothstep(0.5, 0.72, valueNoise(cellPoint * 170.0 + seed * 3.0)) * endoplasm *
+  // over the nucleus. Discs too small to draw become an even green, 0.3
+  // being about the share of the cytoplasm they cover.
+  float plastids = mix(0.3, smoothstep(0.5, 0.72, valueNoise(cellPoint * 170.0 + seed * 3.0)),
+                       resolvable(uMagnification / 170.0)) * endoplasm *
                    smoothstep(-softness, softness + nucleusRadius * 0.15, nucleusDistance);
 
   // Tint the light deep green through them, softer when blurred.
@@ -751,8 +783,10 @@ void drawEuglena(vec2 local, float size, float seed, float time, float softness,
   // Chloroplasts fluoresce softly.
   emission += toLinear(uFluorescenceColor) * uFluorescence * plastids * 0.35;
 
-  // Paramylon: pale starch grains that catch the light between the chloroplasts.
-  lampGain += smoothstep(0.78, 0.92, valueNoise(cellPoint * 260.0 - seed)) * endoplasm * 0.05 * clarity;
+  // Paramylon: pale starch grains that catch the light between the
+  // chloroplasts, left out when too small to draw, as they would sparkle.
+  lampGain += smoothstep(0.78, 0.92, valueNoise(cellPoint * 260.0 - seed)) * endoplasm * 0.05 * clarity *
+              resolvable(uMagnification / 260.0);
 
   // Shade the nucleus as a nearly clear disc that glows under fluorescence.
   shadeCell(nucleusDistance, nucleusRadius, softness, clarity, vec3(0.16, 0.14, 0.2), film + 0.5, 0.9,
@@ -862,8 +896,9 @@ void organismPose(int index, int kind, float seed, float time, float aspect, vec
   // gliding diatoms keep pointing along their path.
   float spin = (kind == 0 || kind == 2) ? (random(seed, 7.0) - 0.5) * 0.1 : 0.0;
 
-  // Face along the path, including the sway, so a swimmer points where it goes.
-  heading = baseAngle + atan(swayVelocity, max(swimSpeed, 1e-4)) + spin * time;
+  // Face along the path, turning halfway into the sway: a swimmer points
+  // roughly where it goes without rocking hard from side to side.
+  heading = baseAngle + atan(swayVelocity, max(swimSpeed, 1e-4)) * 0.5 + spin * time;
 }
 
 // Debris floating at a few depths, each layer drifting with the current and
