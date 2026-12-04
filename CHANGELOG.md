@@ -187,7 +187,7 @@ All notable changes to PASS are recorded here. The format follows
   file, and the three.js class takes a texture for each with `setShots`. All
   three have `play()`, `pause()` and `seek(seconds)`. WebM records the whole
   timeline.
-- Keys on controls (stage 29). The Keys group in the Controls tab animates a
+- Keys on controls (stage 30). The Keys group in the Controls tab animates a
   slider on the timeline: each key is a value at a time, eased toward the
   next along a curve of its own, and moving an animated slider sets a key at
   the playhead. The selected layer's keys show as diamonds on the strip's
