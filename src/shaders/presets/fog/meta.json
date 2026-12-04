@@ -1,0 +1,20 @@
+{
+  "category": "Post",
+  "presets": [
+    { "name": "Morning mist", "values": {} },
+    {
+      "name": "Ground fog",
+      "values": { "uFogDensity": 0.9, "uFogStart": 0, "uFogGround": 1, "uFogWisps": 0.6 }
+    },
+    {
+      "name": "Dusk haze",
+      "values": {
+        "uFogColor": "#c7a48c",
+        "uFogDensity": 0.35,
+        "uFogStart": 0.25,
+        "uFogWisps": 0.1,
+        "uFogSpeed": 0.1
+      }
+    }
+  ]
+}
