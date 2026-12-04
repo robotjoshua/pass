@@ -116,7 +116,7 @@
   right: 0;
   bottom: 2px;
   left: 0;
-  height: 2px;
+  height: var(--size-track);
   background: var(--color-border);
 }
 
@@ -133,6 +133,23 @@
 .slider:focus-visible .slider__fill,
 .slider.is-dragging .slider__fill {
   background: var(--color-accent);
+}
+
+/* On a slider that follows the sound, the stretch between the value that was
+   set and where the sound has pushed it this frame. */
+.slider__live {
+  position: absolute;
+  top: 0;
+  left: calc(min(var(--fraction), var(--live, var(--fraction))) * 100%);
+  width: calc(
+    (
+        max(var(--fraction), var(--live, var(--fraction))) -
+          min(var(--fraction), var(--live, var(--fraction)))
+      ) *
+      100%
+  );
+  height: 100%;
+  background: var(--color-text);
 }
 
 .slider__thumb {
@@ -230,6 +247,41 @@
 
 .choice:hover .row__chevron,
 .choice[aria-expanded='true'] .row__chevron {
+  color: var(--color-text-muted);
+}
+
+/* Drive: a control that follows the sound, with its band, amount and a button
+   to let it go. */
+
+.drive {
+  gap: var(--space-1);
+}
+
+.drive .control__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drive__band {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.drive .scrubber {
+  min-width: 5ch;
+  text-align: right;
+}
+
+.drive-add {
+  color: var(--color-text-faint);
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.drive-add:hover,
+.drive-add[aria-expanded='true'] {
   color: var(--color-text-muted);
 }
 

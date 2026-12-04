@@ -307,6 +307,14 @@ export class Renderer {
   }
 
   /**
+   * Move a float uniform for the frames to come, leaving the value the
+   * controls set in place. Meant to be called every frame.
+   */
+  driveUniform(id: string, name: string, value: number): void {
+    this.passes.get(id)?.driveUniform(name, value);
+  }
+
+  /**
    * Choose between the full version of every effect and a cheaper one.
    * Quality is a compile-time switch, a `#define` in the prelude that shaders
    * branch on, so each layer is compiled again from the last source that

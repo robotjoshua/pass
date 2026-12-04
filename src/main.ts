@@ -1,5 +1,6 @@
 import { FileOutput, FolderOpen, Keyboard, Save } from 'lucide';
 import { createControlsPanel } from './controls/controls-panel';
+import { drivenValue } from './controls/drive';
 import { parseUniforms } from './controls/uniform-parser';
 import type { UniformSpec } from './controls/uniform-spec';
 import { isDefault, resolveBindings } from './controls/uniform-values';
@@ -8,6 +9,9 @@ import type { ShaderError } from './editor/shader-errors';
 import { parseShaderErrors } from './editor/shader-errors';
 import { buildGraph, sourceOf, targetOf } from './graph/graph-model';
 import { createGraphView } from './graph/graph-view';
+import { AudioBands } from './media/audio-bands';
+import { loadAudioFile, loadBeat, loadMicrophone } from './media/audio-input';
+import { AudioSource } from './media/audio-source';
 import { watchFileDrops } from './media/drop-target';
 import { loadImageFromUrl, loadMediaFromFiles, loadScreen, loadWebcam } from './media/load-media';
 import type { DepthWhite, FitMode, InputSlot, TextSettings } from './media/media-input';
@@ -33,10 +37,11 @@ import { Renderer } from './renderer/renderer';
 import { EFFECTS, FIRST_EFFECT_ID, findEffect } from './shaders/effects';
 import type { ShaderHeader } from './shaders/shader-header';
 import { parseShaderHeader } from './shaders/shader-header';
-import type { Layer } from './stack/layer';
+import type { Drive, Layer } from './stack/layer';
 import { DEPTH_INPUT, parseSockets } from './stack/sockets';
 import { createStack } from './stack/stack';
 import { createShell } from './ui/app-shell';
+import { createAudioRow } from './ui/audio-row';
 import { createCodePanel } from './ui/code-panel';
 import { emptyState, iconButton } from './ui/dom';
 import type { ExportDialog } from './ui/export-dialog';
@@ -66,6 +71,18 @@ const REMEMBER_DELAY_MS = 500;
  * page.
  */
 const READOUT_INTERVAL_MS = 250;
+
+/** A slider that follows the sound, with what is needed to move it each frame. */
+interface DrivenControl {
+  readonly layerId: string;
+  /** The uniform the slider sets. */
+  readonly name: string;
+  /** The value the user set, which the sound moves the slider away from. */
+  readonly base: number;
+  readonly min: number;
+  readonly max: number;
+  readonly drive: Drive;
+}
 
 /** What the last compile of a layer produced. */
 interface LayerCompile {
@@ -134,7 +151,8 @@ function start(): void {
       previewBar.setStatus(message);
     },
   );
-  const inputPanel = createInputPanel(shell.addSection('input', 'Input').body, {
+  const inputSection = shell.addSection('input', 'Input').body;
+  const inputPanel = createInputPanel(inputSection, {
     samples: SAMPLES,
     depthSamples: DEPTH_SAMPLES,
     onPickSample: (slot, sample) => {
@@ -170,6 +188,62 @@ function start(): void {
       previewBar.setStatus(message);
     },
   });
+
+  // Sound
+  /** The loudness of the sound in each band, brought up to date every frame. */
+  const bands = new AudioBands();
+  // The meter beside the sound and the marks on the driven sliders are drawn
+  // in frames of their own, apart from the render loop, which never touches
+  // the page. They run only while there is something to show.
+  let soundFrame = 0;
+  const drawSound = (): void => {
+    const { level, bass, mid, treble } = bands.values;
+    audioRow.setLevel(level);
+    controlsPanel.showBands(bands.values);
+    // After the sound stops the values take a moment to fall back, and the
+    // meter and marks follow them down before the frames end.
+    const moving = sound.input !== null || level + bass + mid + treble > 0.001;
+    soundFrame = moving ? requestAnimationFrame(drawSound) : 0;
+  };
+  const showSound = (): void => {
+    if (soundFrame === 0) {
+      soundFrame = requestAnimationFrame(drawSound);
+    }
+  };
+  const sound = new AudioSource(
+    (input) => {
+      bands.connect(input?.analyser ?? null);
+      audioRow.setInput(input);
+      previewBar.setStatus('');
+      showSound();
+    },
+    (message) => {
+      previewBar.setStatus(message);
+    },
+  );
+  const audioRow = createAudioRow(inputSection, {
+    onPickBeat: () => {
+      void sound.load(loadBeat());
+    },
+    onPickFile: (file) => {
+      void sound.load(loadAudioFile(file));
+    },
+    onPickMicrophone: () => {
+      void sound.load(loadMicrophone());
+    },
+    onClear: () => {
+      sound.clear();
+    },
+    onSettings: (settings) => {
+      bands.settings = settings;
+    },
+    onMuted: (muted) => {
+      sound.setMuted(muted);
+    },
+  });
+  /** Every slider in the stack that follows the sound. Rebuilt when one changes, never in a frame. */
+  let driven: DrivenControl[] = [];
+
   const stackPanel = createStackPanel(shell.addSection('stack', 'Stack', 'fill').body, {
     onSelect: stack.select,
     onBypass: stack.setBypass,
@@ -215,12 +289,26 @@ function start(): void {
       // else follows the `default=` written in the shader.
       stack.setValue(layer.id, spec.name, isDefault(spec, binding) ? null : binding);
       renderer.setUniform(layer.id, binding);
+      // A driven slider moves around the value just set.
+      if (layer.drives.has(spec.name)) {
+        collectDriven();
+      }
       rememberSoon();
     },
     onPreset: (values) => {
       const layer = stack.selected;
       if (layer) {
         stack.setValues(layer.id, values);
+      }
+    },
+    onDrive: (name, drive) => {
+      const layer = stack.selected;
+      if (!layer) {
+        return;
+      }
+      stack.setDrive(layer.id, name, drive);
+      if (drive && sound.input === null) {
+        previewBar.setStatus('Drives need a sound. Choose one under Input.');
       }
     },
   });
@@ -266,6 +354,26 @@ function start(): void {
     });
   };
 
+  /**
+   * List the sliders that follow the sound, with the value each one moves
+   * around. A drive on a uniform the shader no longer has, or that is no
+   * longer a slider, is passed over.
+   */
+  const collectDriven = (): void => {
+    driven = stack.layers.flatMap((layer) => {
+      const specs = compiles.get(layer.id)?.specs ?? [];
+      const bindings = resolveBindings(specs, layer.values);
+      return [...layer.drives].flatMap(([name, drive]): DrivenControl[] => {
+        const spec = specs.find((each) => each.name === name);
+        const binding = bindings.find((each) => each.name === name);
+        return spec?.type === 'float' && binding?.type === 'float'
+          ? [{ layerId: layer.id, name, base: binding.value, min: spec.min, max: spec.max, drive }]
+          : [];
+      });
+    });
+    showSound();
+  };
+
   /** Draw the graph view from the stack. The sockets come from each layer's shader. */
   const showGraph = (): void => {
     graphView.setGraph(
@@ -307,6 +415,7 @@ function start(): void {
       compile.specs,
       resolveBindings(compile.specs, layer.values),
       findEffect(layer.effectId)?.presets ?? [],
+      layer.drives,
     );
     renderInfoPanel(shell.tabs.panel('info'), compile.header);
   };
@@ -322,6 +431,8 @@ function start(): void {
       }
     }
     edited.clear();
+    // An edit can add, remove or change the range of a driven slider.
+    collectDriven();
     showStack();
     showSelected();
   };
@@ -349,6 +460,7 @@ function start(): void {
           }
         }
         renderer.setStack(stack.layers, stack.output);
+        collectDriven();
         showStack();
         showSelected();
         break;
@@ -369,10 +481,24 @@ function start(): void {
         if (layer && specs) {
           renderer.setUniforms(layer.id, resolveBindings(specs, layer.values));
         }
+        collectDriven();
         if (change.id === stack.selected?.id) {
           // Emptying the tab first makes it build its controls again, this
           // time from the new values.
           controlsPanel.clear();
+          showSelected();
+        }
+        break;
+      }
+      case 'drives': {
+        const layer = stack.layers.find((candidate) => candidate.id === change.id);
+        const specs = compiles.get(change.id)?.specs;
+        if (layer && specs) {
+          // A slider that was let go returns to the value that was set.
+          renderer.setUniforms(layer.id, resolveBindings(specs, layer.values));
+        }
+        collectDriven();
+        if (change.id === stack.selected?.id) {
           showSelected();
         }
         break;
@@ -660,11 +786,14 @@ function start(): void {
     frame.mouseY = y;
   });
 
-  // A dropped stack file is opened; anything else becomes input A.
+  // A dropped stack file is opened and a sound is listened to; anything else
+  // becomes input A.
   watchFileDrops(shell.stage, (files) => {
     const [file] = files;
     if (files.length === 1 && file && isStackFile(file)) {
       void openStack(file);
+    } else if (files.length === 1 && file?.type.startsWith('audio/')) {
+      void sound.load(loadAudioFile(file));
     } else {
       void inputs.load('a', loadMediaFromFiles(files));
     }
@@ -674,6 +803,14 @@ function start(): void {
     frameTimer.tick(now);
     frame.time = seconds;
     inputs.update(seconds, shell.canvas.width, shell.canvas.height);
+    bands.update(seconds);
+    for (const control of driven) {
+      renderer.driveUniform(
+        control.layerId,
+        control.name,
+        drivenValue(control.base, control.min, control.max, control.drive, bands.values),
+      );
+    }
     renderer.render(frame);
   });
 }

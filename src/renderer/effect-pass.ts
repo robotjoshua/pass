@@ -268,6 +268,24 @@ export class EffectPass {
     storeValue(bound, binding);
   }
 
+  /**
+   * Set a float uniform for the frames to come without changing the value
+   * the controls set, which is how a control follows the sound. It is called
+   * every frame, so it looks the uniform up by a plain loop and creates
+   * nothing. Setting the uniform through the controls again undoes it.
+   */
+  driveUniform(name: string, value: number): void {
+    for (let index = 0; index < this.bindings.length; index += 1) {
+      if (this.bindings[index]?.name === name) {
+        const bound = this.boundUniforms[index];
+        if (bound?.type === 'float') {
+          bound.x = value;
+        }
+        return;
+      }
+    }
+  }
+
   /** Match the frame size. The remembered frame of a feedback effect is cleared. */
   resize(width: number, height: number): void {
     this.feedback?.previous.resize(width, height);

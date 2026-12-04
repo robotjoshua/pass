@@ -1,6 +1,15 @@
 import { parseUniforms } from '../controls/uniform-parser';
+import { AUDIO_BANDS } from '../media/audio-bands';
 import type { InputSlot } from '../media/media-input';
-import type { BlendMode, FixedNode, Layer, Point, Source, StackDocument } from '../stack/layer';
+import type {
+  BlendMode,
+  Drive,
+  FixedNode,
+  Layer,
+  Point,
+  Source,
+  StackDocument,
+} from '../stack/layer';
 import { BLEND_MODES, MAIN_INPUT } from '../stack/layer';
 import { DEPTH_INPUT, SECOND_INPUT, parseSockets } from '../stack/sockets';
 import type { JsonValue } from './json-values';
@@ -47,6 +56,7 @@ export function serializeStack(stack: StackDocument): string {
             jsonFromBinding(binding),
           ]),
         ),
+        drives: Object.fromEntries(layer.drives),
         inputs: Object.fromEntries(
           [...layer.inputs].map(([input, source]): [string, SavedSource] => [
             input,
@@ -88,7 +98,7 @@ export function parseStack(text: string): StackDocument | null {
     if (!isRecord(entry) || typeof entry.source !== 'string') {
       continue;
     }
-    const { effect, source, bypass, opacity, blend, values, inputs, position } = entry;
+    const { effect, source, bypass, opacity, blend, values, drives, inputs, position } = entry;
     // Wires name layers by id, so every layer needs one that no other has.
     const id =
       typeof entry.id === 'string' && !taken.has(entry.id) ? entry.id : `saved-${layers.length}`;
@@ -106,6 +116,7 @@ export function parseStack(text: string): StackDocument | null {
       // Values are saved without their types. The shader's own declarations
       // say what each one must be.
       values: bindingsFromJson(parseUniforms(source), isRecord(values) ? values : {}),
+      drives: readDrives(drives),
       inputs: readInputs(inputs),
       position: readPoint(position),
     });
@@ -183,6 +194,18 @@ function readInputs(value: unknown): Map<string, Source> {
     }
   }
   return inputs;
+}
+
+function readDrives(value: unknown): Map<string, Drive> {
+  const drives = new Map<string, Drive>();
+  for (const [name, saved] of Object.entries(isRecord(value) ? value : {})) {
+    const band = isRecord(saved) && AUDIO_BANDS.find((each) => each.id === saved.band)?.id;
+    const amount = isRecord(saved) ? saved.amount : null;
+    if (band && typeof amount === 'number' && Number.isFinite(amount)) {
+      drives.set(name, { band, amount: Math.min(1, Math.max(-1, amount)) });
+    }
+  }
+  return drives;
 }
 
 function writePoint(point: Point | null): readonly [number, number] | null {

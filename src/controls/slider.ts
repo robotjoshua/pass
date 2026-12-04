@@ -43,7 +43,12 @@ export function createSlider(options: SliderOptions): HTMLElement {
     [
       el('span', { class: 'slider__label', text: options.label }),
       valueText,
-      el('div', { class: 'slider__track' }, [el('div', { class: 'slider__fill' })]),
+      el('div', { class: 'slider__track' }, [
+        el('div', { class: 'slider__fill' }),
+        // Shows where the sound has pushed a driven slider. It has no width
+        // until something sets `--live` on the slider.
+        el('div', { class: 'slider__live' }),
+      ]),
       el('div', { class: 'slider__thumb' }),
     ],
   );

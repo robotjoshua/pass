@@ -1,28 +1,39 @@
+import type { BandValues } from '../media/audio-bands';
 import type { Preset } from '../presets/effect-meta';
 import type { UniformBinding } from '../renderer/uniforms';
+import type { Drive } from '../stack/layer';
 import { el, emptyState } from '../ui/dom';
 import { createSection } from '../ui/section';
 import { createChoice } from './choice';
 import { createColorSwatch } from './color-swatch';
+import { drivenValue } from './drive';
+import { createDriveList } from './drive-list';
 import { createPresetMenu } from './preset-menu';
 import { createSlider } from './slider';
 import { createStepper } from './stepper';
 import { createToggle } from './toggle';
-import type { UniformSpec } from './uniform-spec';
+import type { FloatSpec, UniformSpec } from './uniform-spec';
 
 export interface ControlsPanel {
   /**
    * Show one control per uniform of a layer, starting from the given values,
-   * under a menu of the effect's presets. Calling it again for the same layer
-   * with the same uniforms changes nothing, so controls keep their focus
-   * while the shader is being edited.
+   * under a menu of the effect's presets, and the controls that follow the
+   * sound under those. Calling it again for the same layer with the same
+   * uniforms leaves the controls as they are, so they keep their focus while
+   * the shader is being edited.
    */
   render(
     layerId: string,
     specs: readonly UniformSpec[],
     bindings: readonly UniformBinding[],
     presets: readonly Preset[],
+    drives: ReadonlyMap<string, Drive>,
   ): void;
+  /**
+   * Mark, on each slider that follows the sound, where the sound has pushed
+   * it. Called once a frame while there is something to show.
+   */
+  showBands(bands: Readonly<BandValues>): void;
   /** Show that there is no layer to control. */
   clear(): void;
 }
@@ -34,6 +45,8 @@ export interface ControlsPanelOptions {
   readonly onChange: ChangeHandler;
   /** A preset was chosen: these values replace everything the user had set. */
   readonly onPreset: (values: ReadonlyMap<string, UniformBinding>) => void;
+  /** A control was set to follow the sound, or with null to stop. */
+  readonly onDrive: (name: string, drive: Drive | null) => void;
 }
 
 /**
@@ -47,27 +60,86 @@ export function createControlsPanel(
   // Remembered by group name, so a folded group stays folded when the
   // controls are rebuilt after an edit.
   const collapsed = new Set<string>();
+  let audioCollapsed = false;
   let shown = '';
+  /** Which controls follow which band, as last drawn. The amounts are left out. */
+  let shownDrives = '';
+
+  // What the layer on show is made of, kept for the Audio group and for
+  // marking the driven sliders each frame.
+  let values = new Map<string, UniformBinding>();
+  let sliders = new Map<string, HTMLElement>();
+  let drivable: readonly FloatSpec[] = [];
+  let drives: ReadonlyMap<string, Drive> = new Map();
+  let driveList: HTMLElement | null = null;
+  /** The mark last written on each driven slider, so an unchanged one is left alone. */
+  const marks = new Map<string, string>();
+
+  /** Build the rows of the Audio group again, and unmark sliders that were let go. */
+  const showDrives = (): void => {
+    driveList?.replaceChildren(
+      ...createDriveList({ controls: drivable, drives, onDrive: options.onDrive }),
+    );
+    for (const [name, slider] of sliders) {
+      if (!drives.has(name)) {
+        slider.style.removeProperty('--live');
+        marks.delete(name);
+      }
+    }
+  };
 
   return {
     clear: () => {
       shown = '';
+      shownDrives = '';
+      drives = new Map();
       container.replaceChildren(emptyState('Add an effect to the stack.'));
     },
-    render: (layerId, specs, bindings, presets) => {
+    showBands: (bands) => {
+      for (const [name, drive] of drives) {
+        const slider = sliders.get(name);
+        const spec = drivable.find((each) => each.name === name);
+        if (!slider || !spec || spec.max === spec.min) {
+          continue;
+        }
+        const binding = values.get(name);
+        const base = binding?.type === 'float' ? binding.value : spec.defaultValue;
+        const live = drivenValue(base, spec.min, spec.max, drive, bands);
+        const mark = ((live - spec.min) / (spec.max - spec.min)).toFixed(3);
+        if (marks.get(name) !== mark) {
+          marks.set(name, mark);
+          slider.style.setProperty('--live', mark);
+        }
+      }
+    },
+    render: (layerId, specs, bindings, presets, nextDrives) => {
+      // The amounts are always taken, since the marks are drawn from them.
+      drives = nextDrives;
+      const structure = JSON.stringify([...nextDrives].map(([name, drive]) => [name, drive.band]));
       const visible = specs.filter((spec) => !spec.hidden);
       const next = layerId + JSON.stringify(visible);
       if (next === shown) {
+        // The same controls. Only the Audio group may have changed, and it is
+        // not rebuilt for a change of amount, which is dragged inside it.
+        if (structure !== shownDrives) {
+          shownDrives = structure;
+          showDrives();
+        }
         return;
       }
       shown = next;
+      shownDrives = structure;
+      marks.clear();
+      sliders = new Map();
+      driveList = null;
 
       if (visible.length === 0) {
         container.replaceChildren(emptyState('This effect has no controls.'));
         return;
       }
 
-      const values = new Map(bindings.map((binding) => [binding.name, binding]));
+      values = new Map(bindings.map((binding) => [binding.name, binding]));
+      drivable = visible.filter((spec): spec is FloatSpec => spec.type === 'float');
       const presetMenu = createPresetMenu({ specs, presets, onPick: options.onPreset });
       presetMenu.setValues(bindings);
       // Every change is noted here first, so the preset menu can say whether
@@ -82,9 +154,30 @@ export function createControlsPanel(
       const groups = new Map<string, HTMLElement[]>();
       for (const spec of visible) {
         const controls = groups.get(spec.group) ?? [];
-        controls.push(...createControls(spec, values.get(spec.name), onChange));
+        const built = createControls(spec, values.get(spec.name), onChange);
+        const [slider] = built;
+        if (spec.type === 'float' && slider) {
+          sliders.set(spec.name, slider);
+        }
+        controls.push(...built);
         groups.set(spec.group, controls);
       }
+
+      // Only sliders can follow the sound, so an effect with none has no
+      // Audio group.
+      const audio =
+        drivable.length > 0
+          ? createSection({
+              title: 'Audio',
+              collapsed: audioCollapsed,
+              onToggle: (isCollapsed) => {
+                audioCollapsed = isCollapsed;
+              },
+            })
+          : null;
+      audio?.body.classList.add('controls__group');
+      driveList = audio?.body ?? null;
+      showDrives();
 
       container.replaceChildren(
         el('div', { class: 'controls' }, [
@@ -108,6 +201,7 @@ export function createControlsPanel(
             section.body.append(...controls);
             return section.element;
           }),
+          ...(audio ? [audio.element] : []),
         ]),
       );
     },

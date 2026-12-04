@@ -1,5 +1,14 @@
 import type { UniformBinding } from '../renderer/uniforms';
-import type { BlendMode, FixedNode, Layer, LayerData, Point, Source, StackDocument } from './layer';
+import type {
+  BlendMode,
+  Drive,
+  FixedNode,
+  Layer,
+  LayerData,
+  Point,
+  Source,
+  StackDocument,
+} from './layer';
 import { MAIN_INPUT } from './layer';
 import { DEPTH_INPUT, SECOND_INPUT, parseSockets, passedInput } from './sockets';
 import { dependsOn, runOrder } from './topology';
@@ -16,6 +25,8 @@ export type StackChange =
   | { readonly kind: 'settings'; readonly id: string }
   /** All of a layer's uniform values were replaced at once, as by a preset. */
   | { readonly kind: 'values'; readonly id: string }
+  /** A control of a layer started or stopped following the sound, or follows it differently. */
+  | { readonly kind: 'drives'; readonly id: string }
   | { readonly kind: 'source'; readonly id: string }
   /** A node was moved in the graph view. Nothing about the picture changed. */
   | { readonly kind: 'layout' };
@@ -91,6 +102,8 @@ export interface Stack extends StackDocument {
   readonly setValue: (id: string, name: string, binding: UniformBinding | null) => void;
   /** Replace every value the user has set on a layer. */
   readonly setValues: (id: string, values: ReadonlyMap<string, UniformBinding>) => void;
+  /** Make a control follow the sound, or pass null to let it go. */
+  readonly setDrive: (id: string, name: string, drive: Drive | null) => void;
 }
 
 /** A layer as the stack holds it. The outside world sees it read-only. */
@@ -102,6 +115,7 @@ interface StoredLayer {
   opacity: number;
   blend: BlendMode;
   values: Map<string, UniformBinding>;
+  drives: Map<string, Drive>;
   inputs: Map<string, Source>;
   position: Point | null;
 }
@@ -148,6 +162,7 @@ export function createStack(): Stack {
     const stored: StoredLayer = {
       ...layer,
       values: new Map(layer.values),
+      drives: new Map(layer.drives),
       inputs: new Map(layer.inputs),
       id: `layer-${created}`,
     };
@@ -380,6 +395,7 @@ export function createStack(): Stack {
         opacity: 1,
         blend: 'normal',
         values: new Map(),
+        drives: new Map(),
         inputs,
         position: null,
       });
@@ -535,6 +551,17 @@ export function createStack(): Stack {
       if (layer) {
         layer.values = new Map(values);
         emit({ kind: 'values', id });
+      }
+    },
+    setDrive: (id, name, drive) => {
+      const layer = find(id);
+      if (layer) {
+        if (drive) {
+          layer.drives.set(name, drive);
+        } else {
+          layer.drives.delete(name);
+        }
+        emit({ kind: 'drives', id });
       }
     },
   };

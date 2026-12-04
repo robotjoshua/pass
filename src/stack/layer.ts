@@ -1,3 +1,4 @@
+import type { AudioBand } from '../media/audio-bands';
 import type { InputSlot } from '../media/media-input';
 import type { UniformBinding } from '../renderer/uniforms';
 
@@ -25,6 +26,16 @@ export type Source =
       /** Which of the layer's outputs, counting from 0. Most layers have one. */
       readonly output: number;
     };
+
+/**
+ * A control that follows the sound. Its value is the one the user set, plus
+ * the band's loudness times `amount` of the control's range.
+ */
+export interface Drive {
+  readonly band: AudioBand;
+  /** How far the control moves at full loudness, as a share of its range, -1 to 1. */
+  readonly amount: number;
+}
 
 /** A place in the graph view, in CSS pixels. */
 export interface Point {
@@ -62,6 +73,8 @@ export interface Layer {
    * uniform name. Every other uniform follows the default in the shader.
    */
   readonly values: ReadonlyMap<string, UniformBinding>;
+  /** The controls that follow the sound, by uniform name. */
+  readonly drives: ReadonlyMap<string, Drive>;
   /**
    * The wires into the layer: what feeds each input, by the name of the
    * sampler uniform that reads it. An input with no wire reads black.
