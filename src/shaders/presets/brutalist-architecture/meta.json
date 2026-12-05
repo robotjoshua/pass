@@ -1,0 +1,48 @@
+{
+  "category": "Image & Environment",
+  "tier": "common",
+  "presets": [
+    { "name": "Low Sun", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uBrutalistRepetition": 0.5,
+        "uBrutalistRecess": 0.7,
+        "uBrutalistSeed": 21,
+        "uBrutalistSunDirection": -0.2,
+        "uBrutalistSunHeight": 0.6,
+        "uBrutalistShadowDepth": 0.35,
+        "uBrutalistHaze": 0.9,
+        "uBrutalistDrift": 0.2
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uBrutalistRepetition": 1.9,
+        "uBrutalistRecess": 2.2,
+        "uBrutalistSeed": 3,
+        "uBrutalistSunDirection": -0.74,
+        "uBrutalistSunHeight": 0.2,
+        "uBrutalistShadowDepth": 0.9,
+        "uBrutalistHaze": 0.35,
+        "uBrutalistLinework": 0.6,
+        "uBrutalistLineWeight": 0.8,
+        "uBrutalistSteps": 128
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uBrutalistRepetition": 1.3,
+        "uBrutalistSeed": 12,
+        "uBrutalistSunDirection": 0.15,
+        "uBrutalistSunHeight": 0.6,
+        "uBrutalistDrawing": 1,
+        "uBrutalistLineWeight": 1.4,
+        "uBrutalistInk": "#e8eef5",
+        "uBrutalistPaper": "#1c3d6e"
+      }
+    }
+  ]
+}

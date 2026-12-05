@@ -1,0 +1,48 @@
+{
+  "category": "Image & Environment",
+  "tier": "common",
+  "presets": [
+    { "name": "Late Broadcast", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uNeonDensity": 0.7,
+        "uNeonSigns": 0.25,
+        "uNeonSeed": 8,
+        "uNeonHaze": 0.75,
+        "uNeonRain": 0,
+        "uNeonWetGround": 0.9,
+        "uNeonSeparation": 0,
+        "uNeonScreen": 0,
+        "uNeonTapeWear": 0
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uNeonDensity": 1.6,
+        "uNeonSigns": 0.9,
+        "uNeonSeed": 112,
+        "uNeonHaze": 0.6,
+        "uNeonWetGround": 1,
+        "uNeonRain": 0.6,
+        "uNeonSeparation": 0.4,
+        "uNeonScreen": 0.2,
+        "uNeonTapeWear": 0.15
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uNeonSeed": 57,
+        "uNeonColorA": "#ff4fa0",
+        "uNeonColorB": "#5a7dff",
+        "uNeonColorC": "#e8f2ff",
+        "uNeonSigns": 0.7,
+        "uNeonSeparation": 0.9,
+        "uNeonScreen": 0.8,
+        "uNeonTapeWear": 1
+      }
+    }
+  ]
+}
