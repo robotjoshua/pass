@@ -1,0 +1,49 @@
+{
+  "category": "Mathematical",
+  "tier": "common",
+  "presets": [
+    {
+      "name": "Sintered Lattice",
+      "values": {}
+    },
+    {
+      "name": "Minimal",
+      "values": {
+        "uGyroidThickness": 0.05,
+        "uGyroidOpening": -1.36,
+        "uGyroidFog": 0.04,
+        "uGyroidOcclusion": 0.5,
+        "uGyroidLayers": 0,
+        "uGyroidSpeed": 0.2,
+        "uGyroidLens": 80,
+        "uGyroidSurfaceColor": "#d6d4d0",
+        "uGyroidFogColor": "#c9ced3",
+        "uGyroidLightColor": "#b4b4b4",
+        "uGyroidSteps": 140
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uGyroidThickness": 0.3,
+        "uGyroidOpening": -0.35,
+        "uGyroidLattice": 0.75,
+        "uGyroidFog": 0.07,
+        "uGyroidLens": 104,
+        "uGyroidSteps": 140
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uGyroidMorph": 1,
+        "uGyroidThickness": 0.2,
+        "uGyroidOpening": -1.2,
+        "uGyroidLayers": 1,
+        "uGyroidSurfaceColor": "#d8553a",
+        "uGyroidFogColor": "#07090d",
+        "uGyroidLightColor": "#ffd9a8"
+      }
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "category": "Mathematical",
+  "tier": "common",
+  "presets": [
+    { "name": "Record Card", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uFingerprintPattern": 2,
+        "uFingerprintRidges": 26,
+        "uFingerprintMinutiae": 0.1,
+        "uFingerprintDistortion": 0.15,
+        "uFingerprintWeight": 0.34,
+        "uFingerprintPressure": 0.15,
+        "uFingerprintCard": 0,
+        "uFingerprintInkColor": "#6f7379",
+        "uFingerprintPaperColor": "#f4f2ee"
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uFingerprintCount": 10,
+        "uFingerprintPattern": 1,
+        "uFingerprintRidges": 40,
+        "uFingerprintMinutiae": 0.55,
+        "uFingerprintPressure": 0.8,
+        "uFingerprintCard": 0.7,
+        "uFingerprintSeed": 41
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uFingerprintPattern": 1,
+        "uFingerprintZoom": 2.6,
+        "uFingerprintRidges": 44,
+        "uFingerprintMinutiae": 0.7,
+        "uFingerprintDistortion": 0.8,
+        "uFingerprintEvolve": 0.8,
+        "uFingerprintWeight": 0.42,
+        "uFingerprintPressure": 0.3,
+        "uFingerprintCard": 0,
+        "uFingerprintInkColor": "#a9e8cc",
+        "uFingerprintPaperColor": "#07090b"
+      }
+    }
+  ]
+}

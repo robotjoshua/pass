@@ -1,0 +1,50 @@
+{
+  "category": "Mathematical",
+  "tier": "common",
+  "presets": [
+    {
+      "name": "Plate Exposure",
+      "values": {}
+    },
+    {
+      "name": "Minimal",
+      "values": {
+        "uOrbitalBodies": 2,
+        "uOrbitalEccentricity": 0,
+        "uOrbitalPrecession": 0,
+        "uOrbitalChords": 0.3,
+        "uOrbitalTrailLife": 24,
+        "uOrbitalSpeed": 1.5,
+        "uOrbitalLineWeight": 0.9
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uOrbitalBodies": 5,
+        "uOrbitalRatio": 1.5,
+        "uOrbitalEccentricity": 0.22,
+        "uOrbitalPrecession": 0.2,
+        "uOrbitalChords": 0.45,
+        "uOrbitalTrailLife": 30,
+        "uOrbitalLineWeight": 0.9,
+        "uOrbitalSeed": 21
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uOrbitalFrame": 1,
+        "uOrbitalBodies": 5,
+        "uOrbitalRatio": 1.5,
+        "uOrbitalEccentricity": 0.1,
+        "uOrbitalPrecession": 0,
+        "uOrbitalTrailLife": 90,
+        "uOrbitalSpeed": 1.6,
+        "uOrbitalTrailColor": "#f1d9b0",
+        "uOrbitalChordColor": "#e8754a",
+        "uOrbitalBackground": "#0b0806"
+      }
+    }
+  ]
+}
