@@ -83,6 +83,11 @@
   --size-track: 2px;
   --size-step-dot: 6px;
   --size-step-rule: 2px;
+  --size-dialog-wide: 560px;
+  --size-stacks-list: 360px;
+  --size-still-width: 64px;
+  --size-still-height: 36px;
+  --size-stack-title: 240px;
 
   /* Shape */
   --radius-control: 4px;

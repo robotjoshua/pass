@@ -1,5 +1,7 @@
 import { formatHexColor, parseHexColor } from '../controls/hex-color';
 import type { UniformSpec } from '../controls/uniform-spec';
+import { AUDIO_BANDS } from '../media/audio-bands';
+import type { Drive } from '../media/audio-drive';
 import type { UniformBinding } from '../renderer/uniforms';
 
 /**
@@ -72,6 +74,28 @@ export function bindingsFromJson(
 /** Narrow unknown data to an object with string keys. */
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** A number from a file, held inside a range, or the fallback if it is not a number. */
+export function readNumber(value: unknown, min: number, max: number, fallback: number): number {
+  return isNumber(value) ? Math.min(max, Math.max(min, value)) : fallback;
+}
+
+/**
+ * Read saved drives, keyed by what each one moves: a band the sound is
+ * measured in and an amount from -1 to 1. A drive with an unknown band or no
+ * amount is left out.
+ */
+export function readDrives(value: unknown): Map<string, Drive> {
+  const drives = new Map<string, Drive>();
+  for (const [name, saved] of Object.entries(isRecord(value) ? value : {})) {
+    const band = isRecord(saved) && AUDIO_BANDS.find((each) => each.id === saved.band)?.id;
+    const amount = isRecord(saved) ? saved.amount : null;
+    if (band && isNumber(amount)) {
+      drives.set(name, { band, amount: Math.min(1, Math.max(-1, amount)) });
+    }
+  }
+  return drives;
 }
 
 function isNumber(value: unknown): value is number {

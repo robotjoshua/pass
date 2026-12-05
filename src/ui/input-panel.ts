@@ -71,6 +71,10 @@ export interface InputPanel {
   setShot(slot: 'a' | 'b', shot: ShotOnShow | null): void;
   /** Mark on each shape key that follows the sound where the sound has pushed it. */
   showBands(bands: Readonly<BandValues>): void;
+  /** Show how a slot's picture is fitted, as an opened stack sets it. */
+  setFit(slot: InputSlot, fit: FitMode): void;
+  /** Show which end of the depth map is near, as an opened stack sets it. */
+  setDepthWhite(white: DepthWhite): void;
 }
 
 /** The frame rate a sequence of files starts at, which a double-click returns to. */
@@ -434,6 +438,12 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
     showBands: (bands) => {
       models.a?.showBands(bands);
       models.b?.showBands(bands);
+    },
+    setFit: (slot, fit) => {
+      fits[slot] = fit;
+    },
+    setDepthWhite: (white) => {
+      depthWhite = white;
     },
   };
 }

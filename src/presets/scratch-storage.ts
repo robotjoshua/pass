@@ -48,7 +48,7 @@ export function rememberScratch(scratch: SavedScratch): void {
 export function recallScratch(): SavedScratch | null {
   try {
     const text = localStorage.getItem(STORAGE_KEY);
-    const layer = text === null ? undefined : parseStack(text)?.layers[0];
+    const layer = text === null ? undefined : parseStack(text)?.stack.layers[0];
     return layer ? { layer, origin: localStorage.getItem(ORIGIN_KEY) } : null;
   } catch {
     return null;

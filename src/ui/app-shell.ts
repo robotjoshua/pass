@@ -21,6 +21,8 @@ export interface Shell {
   readonly graph: HTMLElement;
   /** The timeline strip, between the graph view and the strip under the preview. */
   readonly timeline: HTMLElement;
+  /** The left side of the top bar, after the wordmark, where the stack's name goes. */
+  readonly start: HTMLElement;
   /** The right side of the top bar, where global actions go. */
   readonly actions: HTMLElement;
   /** The right panel's tabs. */
@@ -151,6 +153,10 @@ export function createShell(root: HTMLElement): Shell {
     rightToggle,
   ]);
 
+  const start = el('div', { class: 'top-bar__start' }, [
+    el('span', { class: 'wordmark', text: 'PASS' }),
+  ]);
+
   // Sections and the folds inside them share one list of what is shut.
   const folds: FoldMemory = {
     isFolded: (id) => layout.collapsed.includes(id),
@@ -232,7 +238,7 @@ export function createShell(root: HTMLElement): Shell {
 
   root.classList.add('app');
   root.replaceChildren(
-    el('header', { class: 'top-bar' }, [el('span', { class: 'wordmark', text: 'PASS' }), actions]),
+    el('header', { class: 'top-bar' }, [start, actions]),
     leftPanel,
     el('main', { class: 'preview' }, [stage, graphDock, timeline, previewBar]),
     rightPanel,
@@ -245,6 +251,7 @@ export function createShell(root: HTMLElement): Shell {
     previewBar,
     graph,
     timeline,
+    start,
     actions,
     tabs,
     toggleLeft,
