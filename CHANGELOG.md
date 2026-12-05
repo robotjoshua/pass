@@ -355,6 +355,11 @@ All notable changes to PASS are recorded here. The format follows
 
 ### Fixed
 
+- New stack empties the scratch too. It kept the last stack's shader, so
+  the Claude tab's Scratch mode went on changing that shader rather than
+  writing a new one. Opening a stack keeps the scratch's shader but forgets
+  the layer it came from, since a layer of the new stack can have the same
+  id and Save to layer would have written over it.
 - The Claude tab used an `ANTHROPIC_API_KEY` set in the shell, such as one
   meant for a local model server, in place of the key in `.env.local`. The
   key is now read from that file alone, with an optional

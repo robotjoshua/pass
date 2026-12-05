@@ -34,6 +34,8 @@ export interface Scratch {
   openLayer(layer: Layer): void;
   /** Forget the layer the shader was opened from, as when it is removed. */
   forgetOrigin(): void;
+  /** Start again from the starting shader, with no values, drives or origin, as for a new stack. */
+  reset(): void;
   setSource(source: string): void;
   /** Remember a value the user set, or pass null to return it to the shader's default. */
   setValue(name: string, binding: UniformBinding | null): void;
@@ -95,6 +97,10 @@ export function createScratch(): Scratch | null {
     forgetOrigin: () => {
       origin = null;
       remember();
+    },
+    reset: () => {
+      origin = null;
+      rewire(singleLayer(SCRATCH_ID, scratchTemplate));
     },
     setSource: (source) => {
       rewire(singleLayer(SCRATCH_ID, source, layer));

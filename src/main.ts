@@ -1401,6 +1401,23 @@ function start(): void {
     showSelected();
   };
 
+  /** Put the starting shader back in the scratch, as a new stack begins with nothing. */
+  const resetScratch = (): void => {
+    if (!scratch) {
+      return;
+    }
+    scratch.reset();
+    compileScratch();
+    collectDriven();
+    showOrigin();
+    // Loading the new stack has already brought the preview back to the
+    // stack, so the editor's copy of the old shader is dropped and the
+    // scratch opens on the starting one.
+    codePanel.forgetLayer(SCRATCH_ID);
+    controlsPanel.clear();
+    showSelected();
+  };
+
   // Timeline
   /** The ids of the stack's layers, which a transition must name to take time. */
   let layerIds = new Set<string>();
@@ -1667,6 +1684,9 @@ function start(): void {
     container: shell.start,
     current: workingStack,
     load: (saved, kept, fromClick) => {
+      // The scratch's layer belonged to the stack being replaced, and a
+      // layer of the new one may have the same id.
+      scratch?.forgetOrigin();
       stack.load(saved.stack);
       // A stack saved without its inputs opens over what they hold.
       return saved.inputs
@@ -1674,6 +1694,7 @@ function start(): void {
         : Promise.resolve({ names: [], kept: false });
     },
     loadMissing,
+    onNew: resetScratch,
     still: () =>
       capturePreviewStill(shell.canvas, () => {
         renderer.render(frame);

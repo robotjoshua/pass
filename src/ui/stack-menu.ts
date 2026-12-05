@@ -55,6 +55,8 @@ export interface StackMenuOptions {
   ) => Promise<MissingInputs>;
   /** Load the inputs that could not be found, now that the folder they are kept in can be read. */
   readonly loadMissing: (kept: KeptFiles) => Promise<MissingInputs>;
+  /** Called once a new, empty stack has been started, so what belonged to the last one can start again too. */
+  readonly onNew: () => void;
   /** A still of the preview to save with the stack, or null if none can be taken. */
   readonly still: () => Promise<Blob | null>;
   /** Called when which stack this is, or whether it is saved, changes, so it can be remembered. */
@@ -443,6 +445,7 @@ export function createStackMenu(options: StackMenuOptions): StackMenu {
   const newStack = async (): Promise<void> => {
     if (await confirmReplace('starting a new stack')) {
       await replace(NEW_STACK, null, null, false);
+      options.onNew();
     }
   };
 
