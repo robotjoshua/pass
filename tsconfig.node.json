@@ -25,5 +25,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["vite.config.ts", "vite-library.ts", "vite-scratch.ts"]
+  "include": ["vite.config.ts", "vite-library.ts", "vite-scratch.ts", "player/vite.config.ts"]
 }
