@@ -13,9 +13,11 @@ import type { Drive } from './media/audio-drive';
 import { drivenValue } from './media/audio-drive';
 import { loadAudioFile, loadBeat, loadMicrophone } from './media/audio-input';
 import { AudioSource } from './media/audio-source';
+import { createColorFieldInput, DEFAULT_COLOR_FIELD } from './media/color-field-input';
 import { watchFileDrops } from './media/drop-target';
 import { loadMediaFromUrl, loadMediaFromFiles, loadScreen, loadWebcam } from './media/load-media';
 import type {
+  ColorFieldSettings,
   DepthWhite,
   FitMode,
   InputSlot,
@@ -272,6 +274,8 @@ function start(): void {
   let depthWhite: DepthWhite = 'near';
   /** The last text typed into each input, so choosing Text again brings it back. */
   const texts: Partial<Record<InputSlot, TextSettings>> = {};
+  /** The last colour field of each input, so choosing Colour field again brings it back. */
+  const fields: Partial<Record<InputSlot, ColorFieldSettings>> = {};
   /** Give both renderers a picture for an input. */
   const showPicture = (slot: InputSlot, input: MediaInput | null): void => {
     renderer.setInput(slot, input);
@@ -361,6 +365,13 @@ function start(): void {
         kind: 'text',
       });
     },
+    onPickColorField: (slot) => {
+      void inputs.load(
+        slot,
+        Promise.resolve(createColorFieldInput(fields[slot] ?? DEFAULT_COLOR_FIELD)),
+        { kind: 'color-field' },
+      );
+    },
     onPickWebcam: (slot) => {
       void inputs.load(slot, loadWebcam(), { kind: 'webcam' });
     },
@@ -386,6 +397,10 @@ function start(): void {
     },
     onTextChange: (slot, settings) => {
       texts[slot] = settings;
+      inputsChanged();
+    },
+    onColorFieldChange: (slot, settings) => {
+      fields[slot] = settings;
       inputsChanged();
     },
     onModelDrivable: (driveSet) => {
@@ -569,6 +584,12 @@ function start(): void {
           ? { name: `the font ${source.font} for ${letter}`, kept: true }
           : null;
       }
+      case 'color-field':
+        fields[slot] = source.settings;
+        await inputs.load(slot, Promise.resolve(createColorFieldInput(source.settings)), {
+          kind: 'color-field',
+        });
+        return null;
       case 'webcam':
       case 'screen':
         missing[slot] = record;

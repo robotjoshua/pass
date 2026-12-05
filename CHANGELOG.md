@@ -260,6 +260,10 @@ All notable changes to PASS are recorded here. The format follows
   a sound file and the live sources are named to choose again when the
   stack opens, and kept in it until they are.
 - Ctrl+Shift+S saves the stack under a new name.
+- Colour fields as a media input (stage 33). Inputs A and B can be one flat
+  colour, or a linear or radial gradient between two colours, with an Angle
+  for the linear one. Gradients blend in OKLab so their middle stays clear.
+  The field is drawn at the frame's size and saved with the stack.
 
 ### Changed
 

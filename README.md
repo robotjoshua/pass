@@ -95,6 +95,7 @@ be, and files can also be dropped on a row or on the preview.
 | Animation        | An animated GIF, WebP or PNG, played at the timing in the file     |
 | Image sequence   | Several stills chosen together, played in the order of their names |
 | Text             | Words you type, set in a font you pick                             |
+| Colour field     | One flat colour, or a linear or radial gradient between two        |
 | 3D model         | A glTF file (`.glb` or `.gltf`), drawn live and turned by a camera |
 | Webcam           | The camera, live                                                   |
 | Screen or window | A screen, a window or a browser tab, live                          |
@@ -112,6 +113,13 @@ be, and files can also be dropped on a row or on the preview.
   the Font menu reads a TTF, OTF, WOFF or WOFF2 from disk. Size is the height
   of the letters as a share of the frame; a line too long for the frame
   shrinks the text until it fits.
+- **Colour fields.** A Style menu picks Solid, Linear or Radial. Solid has one
+  colour. Linear blends from Start to End, along the Angle (0 runs left to
+  right, 90 bottom to top), and its two ends meet the corners of the frame.
+  Radial blends from the Centre out to the Edge at the corners. The blend is
+  worked out in OKLab, so the middle of a gradient does not turn grey and
+  dull. A colour field is drawn at the frame's size, so it has nothing to fit,
+  and the depth input does not offer it.
 - **3D models.** Inputs A and B take a glTF 2.0 model: a `.glb`, or a `.gltf`
   chosen together with the `.bin` and picture files beside it. This is the
   way in for a model exported from Blender. The model is drawn at the frame's
@@ -1069,7 +1077,7 @@ src/
   graph/           node graph view: nodes, sockets, wires, layout
   editor/          CodeMirror setup, GLSL error markers, compiled view
   controls/        uniform parser + auto-generated UI controls
-  media/           image, vector, video, sequence, text, 3D model, webcam, screen and sound inputs
+  media/           image, vector, video, sequence, text, colour field, 3D model, webcam, screen and sound inputs
   export/          Three.js, plain WebGL, web component and GLSL exporters, PNG and WebM capture
   presets/         preset loading, saving, JSON import/export
   perf/            frame timing and per-pass cost estimates

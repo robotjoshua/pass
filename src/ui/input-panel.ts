@@ -3,6 +3,8 @@ import { createSlider } from '../controls/slider';
 import type { BandValues } from '../media/audio-bands';
 import { watchFileDrops } from '../media/drop-target';
 import type {
+  ColorFieldSettings,
+  ColorFieldStyle,
   DepthWhite,
   FitMode,
   InputSlot,
@@ -19,6 +21,7 @@ import { openMenu } from './menu';
 import type { ModelOptions } from './model-options';
 import { createModelOptions } from './model-options';
 import { markStep } from './pipeline-step';
+import { createColorFieldOptions } from './color-field-options';
 import { createTextOptions } from './text-options';
 
 export interface InputPanelOptions {
@@ -31,6 +34,7 @@ export interface InputPanelOptions {
   /** One file, or several images to play as a sequence. */
   readonly onPickFiles: (slot: InputSlot, files: readonly File[]) => void;
   readonly onPickText: (slot: InputSlot) => void;
+  readonly onPickColorField: (slot: InputSlot) => void;
   readonly onPickWebcam: (slot: InputSlot) => void;
   readonly onPickScreen: (slot: InputSlot) => void;
   readonly onFit: (slot: InputSlot, fit: FitMode) => void;
@@ -42,6 +46,8 @@ export interface InputPanelOptions {
   readonly onDepthWhite: (white: DepthWhite) => void;
   /** Called as a text input is edited, so its settings can be kept. */
   readonly onTextChange: (slot: InputSlot, settings: TextSettings) => void;
+  /** Called as a colour field is changed, so its settings can be kept. */
+  readonly onColorFieldChange: (slot: InputSlot, settings: ColorFieldSettings) => void;
   /**
    * Called when a slider of a model that the sound can move is set (one of
    * its view, or a shape key), with true when it was set to follow the sound.
@@ -107,6 +113,8 @@ function describe(input: MediaInput): string {
       return `${String(input.frameCount)} frames`;
     case 'text':
       return 'Text';
+    case 'color-field':
+      return 'Colour';
     case 'model':
     case 'model-depth':
       return 'Model';
@@ -116,9 +124,26 @@ function describe(input: MediaInput): string {
 /** The kinds of file an input takes: pictures, video, and a model with its files. */
 const FILE_TYPES = 'image/*,video/*,.glb,.gltf,.bin';
 
-/** A text input is named by its first line, so the row shows what it says. */
+/** What a colour field's row is called in each of its styles. */
+const FIELD_NAMES: Readonly<Record<ColorFieldStyle, string>> = {
+  solid: 'Solid colour',
+  linear: 'Linear gradient',
+  radial: 'Radial gradient',
+};
+
+/**
+ * A text input is named by its first line, so the row shows what it says,
+ * and a colour field by its style.
+ */
 function nameOf(input: MediaInput): string {
-  return input.kind === 'text' ? (input.settings.text.split('\n')[0] ?? '') : input.label;
+  switch (input.kind) {
+    case 'text':
+      return input.settings.text.split('\n')[0] ?? '';
+    case 'color-field':
+      return FIELD_NAMES[input.settings.style];
+    default:
+      return input.label;
+  }
 }
 
 interface Row {
@@ -274,10 +299,13 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
       } else {
         items.push(...liveItems(slot, input));
       }
-      // Text and models are drawn at the size of the frame, so they have
-      // nothing to fit.
+      // Text, colour fields and models are drawn at the size of the frame,
+      // so they have nothing to fit.
       const drawn =
-        input?.kind === 'text' || input?.kind === 'model' || input?.kind === 'model-depth';
+        input?.kind === 'text' ||
+        input?.kind === 'color-field' ||
+        input?.kind === 'model' ||
+        input?.kind === 'model-depth';
       if (!drawn) {
         items.push({ separator: true }, ...fitItems());
       }
@@ -327,7 +355,7 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
     return { line, element, name, kind, options: settings, fold };
   }
 
-  /** The menu items for the sources that are not files: text and live pictures. */
+  /** The menu items for the sources that are not files: text, colour and live pictures. */
   function liveItems(slot: InputSlot, input: MediaInput | null): MenuItem[] {
     return [
       {
@@ -335,6 +363,13 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
         checked: input?.kind === 'text',
         onSelect: () => {
           options.onPickText(slot);
+        },
+      },
+      {
+        label: 'Colour field',
+        checked: input?.kind === 'color-field',
+        onSelect: () => {
+          options.onPickColorField(slot);
         },
       },
       {
@@ -363,10 +398,16 @@ export function createInputPanel(container: HTMLElement, options: InputPanelOpti
     if (input?.kind === 'text') {
       return createTextOptions(input, {
         onChange: (settings) => {
-          rows[slot].name.textContent = nameOf(input);
+          showRow(slot);
           options.onTextChange(slot, settings);
         },
         onError: options.onError,
+      });
+    }
+    if (input?.kind === 'color-field') {
+      return createColorFieldOptions(input, (settings) => {
+        showRow(slot);
+        options.onColorFieldChange(slot, settings);
       });
     }
     if (input?.kind === 'model') {

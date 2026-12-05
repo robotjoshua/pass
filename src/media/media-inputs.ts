@@ -10,6 +10,7 @@ export type InputOrigin =
   | { readonly kind: 'sample'; readonly sample: Sample }
   | { readonly kind: 'files'; readonly files: readonly File[] }
   | { readonly kind: 'text' }
+  | { readonly kind: 'color-field' }
   | { readonly kind: 'webcam' }
   | { readonly kind: 'screen' }
   | { readonly kind: 'model-depth'; readonly of: 'a' | 'b' };
