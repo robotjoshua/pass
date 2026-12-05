@@ -231,8 +231,31 @@ All notable changes to PASS are recorded here. The format follows
   library, and its node goes where the menu opened.
 - A faint dot grid behind the graph, which pans and zooms with it.
 - With no layers, the graph says how to start.
+- 16-bit pictures between passes (stage 31). Every picture a pass hands to
+  the next, and every texture a pass keeps of its own (feedback, pyramid
+  levels, an iterate pair), is a half float where the browser can draw into
+  one, which is nearly everywhere. Values below 0 and above 1 survive from
+  pass to pass, and steps are fine enough that a dark gradient brightened
+  later in the chain no longer bands: lowering a picture to a twentieth and
+  raising it back over three passes used to leave 14 grey levels and now
+  leaves all 256. The screen still clips and rounds once, at the end, so an
+  effect on its own looks as before. A browser that cannot draw into half
+  floats gets 8 bits throughout, as before. Every export does the same. At
+  1080p on an RTX 3060 a three-effect stack costs about half a millisecond
+  more a frame.
+- A Clamp switch on Math and Mix, as in Blender: on, the node clips its
+  result to black and white.
 
 ### Changed
+
+- Math and Mix no longer clip their result unless Clamp is on, so a value
+  outside 0 to 1 reaches the next node, which can bring it back. Mix's
+  Screen clips both pictures to 0 to 1 before its formula.
+- The Add blend mode keeps light that passes white for the layers after it,
+  and a layer's opacity fades the light its effect made rather than the
+  light clipped to white. A Particles layer at half opacity therefore
+  shows its brightest clusters brighter than before. Screen and Overlay
+  clip both pictures to 0 to 1 first, as their formulas assume.
 
 - The wires of the node under the pointer, the node being dragged and the
   selected node are drawn over the other nodes, a little wider, so a wire

@@ -12,9 +12,10 @@
 //
 // The pictures in between hold amounts of light, not display values, so that
 // bright areas spread the way they do through a lens. They are stored as the
-// square root of the light: a texture has only 256 levels per channel, and
-// the square root gives more of them to the dark end, where a soft glow
-// lives and where steps between levels would show first.
+// square root of the light. PASS keeps them in half floats where the browser
+// allows, but elsewhere a texture has only 256 levels per channel, and the
+// square root gives more of them to the dark end, where a soft glow lives
+// and where steps between levels would show first.
 
 // The effect says how a tap of the Image input becomes light at the first
 // level, where the pyramid starts. Bloom keeps only the highlights there; a

@@ -6,7 +6,8 @@
  * @how  The picture is read and the second number is taken from the slider,
  *       or from the Value input at the same pixel. The chosen operation is
  *       then applied to red, green and blue separately. As it arrives,
- *       multiplying by 1, the node changes nothing.
+ *       multiplying by 1, the node changes nothing. With Clamp on, the result
+ *       is clipped to black and white.
  * @interview A math node treats a picture as numbers: the same arithmetic
  *            runs on every channel of every pixel, with the second operand
  *            coming from a uniform or another texture.
@@ -23,6 +24,11 @@ uniform sampler2D uOperand; // @ui label="Value"
 
 // Whether the second number comes from the Value input or from the slider.
 uniform bool uUseInput; // @ui label="Use Value input" default=false
+
+// Whether to clip the result to black and white. Off to begin with, so a
+// value outside 0-1 reaches the next node, which can bring it back: PASS
+// keeps such values between nodes where the browser allows.
+uniform bool uClamp; // @ui label="Clamp" default=false
 
 // The smallest number allowed under a division, so nothing divides by zero.
 const float SMALLEST_DIVISOR = 0.0001;
@@ -73,6 +79,12 @@ void main() {
   // Do the arithmetic.
   color = operate(color, operand);
 
-  // Keep the result in the displayable range and write it, fully opaque.
-  fragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+  // With Clamp on, clip the result to black and white, the range a screen
+  // shows.
+  if (uClamp) {
+    color = clamp(color, 0.0, 1.0);
+  }
+
+  // Write the result, fully opaque.
+  fragColor = vec4(color, 1.0);
 }

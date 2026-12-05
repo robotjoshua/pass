@@ -61,6 +61,8 @@ author tests by hand.
 29. The timeline: shots played through inputs A and B, with a transition
     between each two, saved with the stack and played by every export
 30. Keys on controls: sliders animated along the timeline, eased key to key
+31. 16-bit pictures between passes, where the browser can draw into half
+    floats, and a Clamp switch on Math and Mix
 
 Stage 8 was added on 2026-12-03 at the author's request. The decisions behind
 it:
@@ -80,8 +82,9 @@ it:
   started. The graph itself is the stack: wires, sockets and run order live in
   `src/stack/`.
 - Every node is a pass. Fusing several nodes into one shader was left out, so
-  a graph costs one full-screen draw per node, and pictures between nodes are
-  8 bits per channel.
+  a graph costs one full-screen draw per node, and pictures between nodes were
+  8 bits per channel. Stage 31 made them half floats where the browser
+  allows; fusing is still left out.
 
 `CHANGELOG.md` shows which stages have landed.
 

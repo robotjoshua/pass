@@ -306,7 +306,10 @@ follow.
   effect draws into a spare target and [blend.frag](src/renderer/blend.frag)
   mixes that over the layer's main input (Normal, Add, Multiply, Screen or
   Overlay). At full opacity in Normal mode the pass is skipped, because it
-  would only copy. The Code tab shows this shader under Blend.
+  would only copy. Normal, Add and Multiply keep light brighter than white
+  for the passes after them; Screen and Overlay, whose formulas assume
+  pictures between black and white, clip both to that range first. The Code
+  tab shows this shader under Blend.
 - **Feedback.** A shader that mentions `uFeedback` gets its own pair of
   targets ([effect-pass.ts](src/renderer/effect-pass.ts)). It reads its own
   output from the last frame from one, draws into the other, and they swap
@@ -334,14 +337,26 @@ follow.
   shades a quarter of the pixels; the result is always full size. The first
   draw reads the Image input in `uIterated`, and every wired input stays
   bound on every draw. `uIteration` counts the draws from 0 and equals
-  `uIterations` on the result draw, the only one that leaves the node. The
-  pair stores 16-bit floats where the browser can draw into them
-  (`EXT_color_buffer_float` or `EXT_color_buffer_half_float`, which nearly
-  every browser has), so a draw can keep numbers such as pixel positions
-  that 8 bits cannot hold; elsewhere it falls back to 8 bits. That is also
-  why a computation like this stays inside one node: the wires between nodes
-  carry 8-bit pictures. Iterations are capped at 32. Shape Wipe is built
+  `uIterations` on the result draw, the only one that leaves the node. Like
+  every picture in the chain, the pair holds 16-bit floats where the browser
+  allows (see below), so a draw can keep numbers such as pixel positions
+  that 8 bits cannot hold. Iterations are capped at 32. Shape Wipe is built
   this way: twelve draws of a jump flood turn a mask into a distance field.
+- **16-bit pictures between passes.** Every picture a pass hands to the
+  next, and every texture a pass keeps of its own (feedback, pyramid levels,
+  an iterate pair), is a half float, 16 bits a channel (`RGBA16F`), where
+  the browser can draw into one (`EXT_color_buffer_float` or
+  `EXT_color_buffer_half_float`, which nearly every browser has). An 8-bit
+  texture rounds every value to one of 256 steps between 0 and 1 and clips
+  the rest, and it does so again at every pass: a dark gradient brightened
+  by a later pass shows bands, and light brighter than white is lost before
+  a later pass can tone it down. A half float keeps values below 0 and above
+  1, and its steps are finer everywhere and finest near black. The screen
+  still shows 8 bits, so the picture is clipped and rounded once, when it is
+  copied to the canvas. The fitted media stay 8 bits, because that is what
+  media brings. A browser without either extension falls back to 8 bits
+  throughout. On an RTX 3060 at 1080p a three-effect stack costs about half
+  a millisecond more a frame than in 8 bits.
 - **Planned ahead.** When the stack changes, the renderer works out the list
   of passes a frame will run, backward from the output. A layer nothing reads
   is not drawn at all. A bypassed layer, or one that has never compiled, is
@@ -404,10 +419,13 @@ selecting a node draws its wires over the other nodes, so a long wire can be
 followed to its end. Until you edit the graph the view lays the nodes out
 itself; after your first move or wire, nodes stay where you put them.
 
-Two limits follow from every node being a pass. Each node costs one
-full-screen draw, where a tool that fuses nodes into one shader would pay
-once. And pictures between nodes are 8 bits per channel, 0 to 1, so a value
-outside that range is clipped on the way.
+Every node is a pass, so each node costs one full-screen draw, where a tool
+that fuses nodes into one shader would pay once. The pictures between nodes
+are 16-bit floats where the browser allows, so a node can hand on a value
+below 0 or above 1 and a later node can bring it back: Math multiplying by 4
+and another dividing by 4 give back the picture they started from. Math and
+Mix clip their result to black and white only when their Clamp switch is
+on, as in Blender.
 
 ### The timeline
 

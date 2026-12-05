@@ -33,8 +33,8 @@ export interface PassEnvironment {
   /** The frame size in real pixels. */
   readonly width: number;
   readonly height: number;
-  /** How an iterate pass stores its draws: half floats where the browser allows. */
-  readonly iterateFormat: RenderTargetFormat;
+  /** How the pass's own textures are stored: half floats where the browser allows. */
+  readonly format: RenderTargetFormat;
 }
 
 /**
@@ -228,8 +228,8 @@ export class EffectPass {
     const wantsFeedback = traits.keepsFeedback;
     if (wantsFeedback && !this.feedback) {
       this.feedback = {
-        previous: new RenderTarget(gl, environment.width, environment.height),
-        next: new RenderTarget(gl, environment.width, environment.height),
+        previous: new RenderTarget(gl, environment.width, environment.height, environment.format),
+        next: new RenderTarget(gl, environment.width, environment.height, environment.format),
       };
     } else if (!wantsFeedback && this.feedback) {
       this.feedback.previous.dispose();
@@ -246,6 +246,7 @@ export class EffectPass {
             gl,
             levelSize(environment.width, index + 1),
             levelSize(environment.height, index + 1),
+            environment.format,
           );
         this.pyramid = {
           down: Array.from({ length: traits.pyramidLevels }, (_, index) => level(index)),
@@ -270,8 +271,8 @@ export class EffectPass {
       this.iterate = {
         count: traits.iterations,
         level,
-        first: new RenderTarget(gl, width, height, environment.iterateFormat),
-        second: new RenderTarget(gl, width, height, environment.iterateFormat),
+        first: new RenderTarget(gl, width, height, environment.format),
+        second: new RenderTarget(gl, width, height, environment.format),
       };
     }
     return { ok: true, compiled, addedLines };

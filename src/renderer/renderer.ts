@@ -14,7 +14,7 @@ import { ModelPass } from './model-pass';
 import pointFragmentSource from './point.frag?raw';
 import type { Quality } from './prelude';
 import type { RenderTargetFormat } from './render-target';
-import { RenderTarget, enableHalfFloatTargets } from './render-target';
+import { RenderTarget, chainFormat } from './render-target';
 import { compileShader, linkProgram } from './shader-program';
 import { createBlackTexture, createTexture, hasPixels, uploadMedia } from './texture';
 import type { UniformBinding } from './uniforms';
@@ -79,10 +79,12 @@ interface GpuResources {
   /** Times passes on the GPU, or null where the browser cannot. */
   readonly timer: GpuTimer | null;
   /**
-   * How an iterate pass stores its draws: in half floats where the browser
-   * can draw into them, which is nearly everywhere, and in bytes elsewhere.
+   * How every picture passed from one pass to the next is stored, and every
+   * texture a pass keeps of its own: in half floats where the browser can
+   * draw into them, which is nearly everywhere, and in bytes elsewhere. The
+   * fitted inputs are bytes either way, because media arrives in 8 bits.
    */
-  readonly iterateFormat: RenderTargetFormat;
+  readonly format: RenderTargetFormat;
 }
 
 /** What one layer costs to draw. */
@@ -602,7 +604,7 @@ export class Renderer {
       quality: this.quality,
       width: this.canvas.width,
       height: this.canvas.height,
-      iterateFormat: this.gpu.iterateFormat,
+      format: this.gpu.format,
     };
   }
 
@@ -625,9 +627,9 @@ export class Renderer {
 
     // Textures are made and released here, never while drawing a frame.
     const { gl, canvas } = this;
-    const { pool } = this.gpu;
+    const { pool, format } = this.gpu;
     while (pool.length < targets) {
-      pool.push(new RenderTarget(gl, canvas.width, canvas.height));
+      pool.push(new RenderTarget(gl, canvas.width, canvas.height, format));
     }
     for (const spare of pool.splice(targets)) {
       spare.dispose();
@@ -855,6 +857,7 @@ function createGpuResources(
   if (!blend.ok) {
     throw new Error(`The blend shader failed to compile: ${blend.log}`);
   }
+  const format = chainFormat(gl);
 
   return {
     // The triangle's corners come from the vertex number, so this vertex
@@ -882,9 +885,9 @@ function createGpuResources(
       depth: createSlotResources(gl, width, height),
     },
     pool: [],
-    scratch: new RenderTarget(gl, width, height),
+    scratch: new RenderTarget(gl, width, height, format),
     timer: GpuTimer.create(gl),
-    iterateFormat: enableHalfFloatTargets(gl) ? 'half' : 'byte',
+    format,
   };
 }
 
@@ -895,7 +898,7 @@ function createSlotResources(
 ): SlotResources {
   return {
     texture: createTexture(gl),
-    fitted: new RenderTarget(gl, width, height),
+    fitted: new RenderTarget(gl, width, height, 'byte'),
     uploaded: false,
     revision: 0,
     stale: true,

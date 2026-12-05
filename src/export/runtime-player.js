@@ -120,10 +120,10 @@ function createPassPlayer(canvas, stack) {
 
   /**
    * A texture that can be drawn into, so a later step can read the result.
-   * It holds 8 bits a channel, or a 16-bit float a channel when `half` is
-   * set, which is how an iterate effect keeps numbers between its draws.
+   * It holds a 16-bit float a channel when `half` is set, which keeps values
+   * below 0 and above 1 and fine steps in the darks, and 8 bits otherwise.
    */
-  function createTarget(width, height, half = false) {
+  function createTarget(width, height, half) {
     const target = {
       texture: createTexture(),
       framebuffer: gl.createFramebuffer(),
@@ -163,9 +163,9 @@ function createPassPlayer(canvas, stack) {
    * frame's size and each one after it is half the one before. `up` is the
    * way back and has one fewer, because the smallest level is where it starts.
    */
-  function createPyramid(levels, width, height) {
+  function createPyramid(levels, width, height, half) {
     const level = (_, index) =>
-      createTarget(levelSize(width, index + 1), levelSize(height, index + 1));
+      createTarget(levelSize(width, index + 1), levelSize(height, index + 1), half);
     return {
       down: Array.from({ length: levels }, level),
       up: Array.from({ length: levels - 1 }, level),
@@ -177,8 +177,9 @@ function createPassPlayer(canvas, stack) {
     return {
       // The media at its own pixel size.
       texture: createTexture(),
-      // The media cropped to the frame, which is what the layers read.
-      fitted: createTarget(width, height),
+      // The media cropped to the frame, which is what the layers read. Media
+      // arrives in 8 bits, so it is kept in 8 bits.
+      fitted: createTarget(width, height, false),
       uploaded: false,
       stale: true,
     };
@@ -191,9 +192,10 @@ function createPassPlayer(canvas, stack) {
     const point = compile(gl.FRAGMENT_SHADER, stack.shaders.point);
     const fit = link(vertex, compile(gl.FRAGMENT_SHADER, stack.shaders.fit));
     const blend = link(vertex, compile(gl.FRAGMENT_SHADER, stack.shaders.blend));
-    // Drawing into half floats needs one of these two extensions, which
-    // nearly every browser has. Without them an iterate effect keeps its
-    // draws in 8 bits, as PASS's preview does on the same machine.
+    // The pictures passed between steps, and the textures an effect keeps of
+    // its own, are half floats where the browser can draw into them. That
+    // needs one of these two extensions, which nearly every browser has.
+    // Without them they are 8 bits, as in PASS's preview on the same machine.
     const half =
       gl.getExtension('EXT_color_buffer_float') !== null ||
       gl.getExtension('EXT_color_buffer_half_float') !== null;
@@ -256,9 +258,12 @@ function createPassPlayer(canvas, stack) {
           // A feedback effect reads its own last frame. A pass cannot read
           // the texture it is drawing into, so it has two and swaps them.
           feedback: layer.feedback
-            ? { previous: createTarget(width, height), next: createTarget(width, height) }
+            ? {
+                previous: createTarget(width, height, half),
+                next: createTarget(width, height, half),
+              }
             : null,
-          pyramid: layer.pyramid > 0 ? createPyramid(layer.pyramid, width, height) : null,
+          pyramid: layer.pyramid > 0 ? createPyramid(layer.pyramid, width, height, half) : null,
           uIterated: locate('uIterated'),
           uIteration: locate('uIteration'),
           uIterations: locate('uIterations'),
@@ -291,9 +296,9 @@ function createPassPlayer(canvas, stack) {
       },
       // The textures steps draw into. Each step was given one that nothing
       // still needs, so a straight chain of any length uses only two.
-      pool: Array.from({ length: stack.targets }, () => createTarget(width, height)),
+      pool: Array.from({ length: stack.targets }, () => createTarget(width, height, half)),
       // Holds a layer's raw output while the blend pass mixes it over its input.
-      scratch: createTarget(width, height),
+      scratch: createTarget(width, height, half),
       // Every picture of the frame being drawn, by number.
       pictures: [],
     };

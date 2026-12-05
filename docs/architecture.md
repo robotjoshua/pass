@@ -206,6 +206,13 @@ value and calls `Renderer.render`
    the step's target. Shape Wipe uses this for a jump flood, which needs
    pixel positions kept between draws at more than 8 bits.
 3. **Present.** The picture the output is wired to is copied to the canvas.
+   Until this copy every picture is a half float where the browser allows
+   (`chainFormat` in [render-target.ts](../src/renderer/render-target.ts)),
+   so values outside 0 to 1, and steps finer than 8 bits can hold, pass from
+   step to step. The canvas holds 8 bits, so this copy is the one place the
+   picture is clipped and rounded. The fitted media are kept in 8 bits,
+   which is what they arrive in, and a browser that cannot draw into half
+   floats gets 8 bits throughout.
 
 Before the frame is drawn, the sound is measured.
 [audio-bands.ts](../src/media/audio-bands.ts) reads the spectrum from a Web
