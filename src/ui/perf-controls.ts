@@ -41,8 +41,10 @@ export function createPerfControls(options: PerfControlsOptions): PerfControls {
   const quality = createSegmented<Quality>({
     label: 'Quality',
     items: [
-      { id: 'high', label: 'High' },
       { id: 'low', label: 'Low' },
+      { id: 'medium', label: 'Medium' },
+      { id: 'high', label: 'High' },
+      { id: 'ultra', label: 'Ultra' },
     ],
     value: settings.quality,
     onChange: options.onQuality,

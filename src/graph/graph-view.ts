@@ -212,6 +212,9 @@ export function createGraphView(container: HTMLElement, options: GraphViewOption
     // A bypassed node shows each output carrying the input it passes on.
     for (const node of graph.nodes) {
       node.through.forEach((input, output) => {
+        if (input === null) {
+          return;
+        }
         const from = sockets.get(inputKey({ node: node.id, input }));
         const to = sockets.get(outputKey({ node: node.id, output }));
         if (from && to) {

@@ -32,17 +32,30 @@ export function compileShader(
 }
 
 /**
+ * What a program that keeps state in a buffer needs settled before it is
+ * linked: the vertex input that reads the state, at attribute 0, and the
+ * output transform feedback writes the next state from.
+ */
+export interface StateLink {
+  readonly input: string;
+  readonly output: string;
+}
+
+/**
  * Compile one shader stage from source and link it with an already compiled
  * partner for the other stage. A program needs a vertex and a fragment
  * shader, but an effect only ever writes one of them: ordinary effects share
  * PASS's full-screen vertex shader, and particle effects share PASS's point
  * fragment shader. So only the effect's own stage is compiled when it changes.
+ * A particle effect that simulates its points passes `state`, which has to be
+ * fixed before linking, because WebGL cannot change it afterwards.
  */
 export function linkProgram(
   gl: WebGL2RenderingContext,
   type: GLenum,
   source: string,
   partner: WebGLShader,
+  state: StateLink | null = null,
 ): ProgramLinkResult {
   const compiled = compileShader(gl, type, source);
   if (!compiled.ok) {
@@ -52,6 +65,10 @@ export function linkProgram(
   const program = gl.createProgram();
   gl.attachShader(program, compiled.shader);
   gl.attachShader(program, partner);
+  if (state) {
+    gl.bindAttribLocation(program, 0, state.input);
+    gl.transformFeedbackVaryings(program, [state.output], gl.SEPARATE_ATTRIBS);
+  }
   gl.linkProgram(program);
 
   // Once linked, the program keeps its own copy of the compiled code, so the

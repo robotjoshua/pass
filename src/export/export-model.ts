@@ -10,7 +10,12 @@ import pointShader from '../renderer/point.frag?raw';
 import type { Quality } from '../renderer/prelude';
 import { assembleSource } from '../renderer/prelude';
 import type { ShaderTraits } from '../renderer/shader-traits';
-import { iterateLevel, readShaderTraits } from '../renderer/shader-traits';
+import {
+  historyShare,
+  iterateLevel,
+  readShaderTraits,
+  stateShare,
+} from '../renderer/shader-traits';
 import type { UniformType } from '../renderer/uniforms';
 import { parseShaderHeader } from '../shaders/shader-header';
 import type { Layer, StackDocument } from '../stack/layer';
@@ -64,6 +69,20 @@ export interface ExportLayer {
    * preview follows.
    */
   readonly iterateLevel: number;
+  /**
+   * How many steps a simulation draws for each sixtieth of a second, or 0
+   * for a layer that keeps no state. Its steps write `uState`, or a particle
+   * effect's `vState`.
+   */
+  readonly simulate: number;
+  /** The share of the frame, each way, a simulation's state takes (see `stateShare`). */
+  readonly stateShare: number;
+  /** How many state textures a simulation of pixels keeps: 2 if it reads `uState2`. */
+  readonly states: number;
+  /** How many past frames of the Image input the layer keeps for `uHistory`, or 0. */
+  readonly history: number;
+  /** The share of the frame, each way, a kept frame takes (see `historyShare`). */
+  readonly historyShare: number;
   /** The sampler uniforms the shader reads its pictures through, in order. */
   readonly inputs: readonly string[];
   readonly uniforms: readonly ExportUniform[];
@@ -293,6 +312,11 @@ export function buildExportModel(stack: StackDocument, settings: ExportSettings)
         pyramid: traits.pyramidLevels,
         iterate: traits.iterations,
         iterateLevel: iterateLevel(settings.quality),
+        simulate: traits.simulationSteps,
+        stateShare: stateShare(traits.simulationScale, settings.quality),
+        states: assembled.get(layer.id)?.secondState === true ? 2 : 1,
+        history: traits.historyFrames,
+        historyShare: historyShare(settings.quality),
         inputs: traits.inputNames,
         uniforms: (bindings[index] ?? []).map((binding, at) => ({
           name: binding.name,

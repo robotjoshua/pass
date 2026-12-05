@@ -2,7 +2,7 @@ import { parseUniforms } from '../controls/uniform-parser';
 import { resolveBindings } from '../controls/uniform-values';
 import type { Quality } from '../renderer/prelude';
 import { assembleSource } from '../renderer/prelude';
-import { readShaderTraits } from '../renderer/shader-traits';
+import { iterateLevel, readShaderTraits } from '../renderer/shader-traits';
 import { parseShaderHeader } from '../shaders/shader-header';
 import type { Layer } from '../stack/layer';
 import type { ExportFile } from './export-text';
@@ -30,7 +30,7 @@ export function exportGlsl(layer: Layer, quality: Quality): ExportFile {
             ? [
                 '',
                 `It is an iterate effect. Set \`uIterations\` to ${iterations} and draw it that many`,
-                `times into two RGBA16F targets ${quality === 'high' ? 'the size of the frame' : "half the frame's size each way"} in turn, with`,
+                `times into two RGBA16F targets ${iterateLevel(quality) === 0 ? 'the size of the frame' : "half the frame's size each way"} in turn, with`,
                 '`uIteration` counting from 0, `uIterated` reading the target the draw',
                 'before wrote (the Image input for the first draw) and `uResolution`',
                 'the size of the targets. Then draw it once more, into your output, with',

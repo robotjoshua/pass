@@ -1,5 +1,6 @@
 import { isRecord } from '../presets/json-values';
 import type { Quality } from '../renderer/prelude';
+import { QUALITIES } from '../renderer/prelude';
 
 /** What the readout in the corner of the preview shows. */
 export type ReadoutMode = 'frame' | 'passes' | 'off';
@@ -50,9 +51,7 @@ export function loadPerfSettings(): PerfSettings {
     return settings;
   }
   const { quality, scale, autoScale, readout } = stored;
-  if (quality === 'high' || quality === 'low') {
-    settings.quality = quality;
-  }
+  settings.quality = QUALITIES.find((known) => known === quality) ?? settings.quality;
   settings.scale = RENDER_SCALES.find((known) => known === scale) ?? settings.scale;
   settings.autoScale = autoScale === true;
   settings.readout = READOUT_MODES.find((mode) => mode.id === readout)?.id ?? settings.readout;

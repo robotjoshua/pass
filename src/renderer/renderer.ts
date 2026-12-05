@@ -1,11 +1,13 @@
 import type { DepthWhite, FitMode, InputSlot, MediaInput } from '../media/media-input';
+import type { FieldView } from '../stack/fields';
 import type { Layer, Source } from '../stack/layer';
 import blendFragmentSource from './blend.frag?raw';
 import type { PassEnvironment, ShaderResult } from './effect-pass';
 import { EffectPass } from './effect-pass';
+import fieldViewFragmentSource from './field-view.frag?raw';
 import fitFragmentSource from './fit.frag?raw';
 import type { FrameInputs } from './frame-inputs';
-import { frameDelta } from './frame-inputs';
+import { frameDelta, frameTicks } from './frame-inputs';
 import type { PictureRef, PlannedStep } from './frame-plan';
 import { BLACK, FIRST_STEP, MEDIA_A, MEDIA_B, MEDIA_DEPTH, planFrame } from './frame-plan';
 import fullscreenVertexSource from './fullscreen.vert?raw';
@@ -25,6 +27,34 @@ interface FitProgram {
   readonly media: WebGLUniformLocation | null;
   readonly scale: WebGLUniformLocation | null;
   readonly invert: WebGLUniformLocation | null;
+}
+
+/** The internal program that draws a field so it can be read. */
+interface FieldViewProgram {
+  readonly program: WebGLProgram;
+  readonly field: WebGLUniformLocation | null;
+  readonly view: WebGLUniformLocation | null;
+  readonly scale: WebGLUniformLocation | null;
+}
+
+/** The number each way of drawing a field goes by in `field-view.frag`. */
+const FIELD_VIEW_INDEX: Readonly<Record<FieldView, number>> = {
+  picture: 0,
+  amount: 1,
+  signed: 2,
+  vector: 3,
+  heat: 4,
+};
+
+/**
+ * A node output shown on the screen in place of the stack's result, drawn so
+ * its quantity can be read: the field view.
+ */
+export interface Inspection {
+  readonly source: Source;
+  readonly view: FieldView;
+  /** The value drawn at full strength. */
+  readonly scale: number;
 }
 
 /** The internal program that lays a layer over the picture beneath it. */
@@ -70,6 +100,7 @@ interface GpuResources {
   readonly pointShader: WebGLShader;
   readonly fit: FitProgram;
   readonly blend: BlendProgram;
+  readonly fieldView: FieldViewProgram;
   readonly black: WebGLTexture;
   readonly slots: Readonly<Record<InputSlot, SlotResources>>;
   /** The textures passes draw into, as many as the frame's plan calls for. */
@@ -122,6 +153,13 @@ export interface FrameCost {
   readonly coverage: number;
   /** The layers the frame draws, in the order they run. */
   readonly passes: readonly PassCost[];
+  /**
+   * What the frame keeps on the GPU, in bytes, worked out from the sizes and
+   * formats of its textures and buffers: the fitted inputs, the pictures
+   * between passes, and what each pass keeps of its own. Drivers add their
+   * own overhead, which no browser reports.
+   */
+  readonly bytes: number;
 }
 
 /**
@@ -214,6 +252,14 @@ export class Renderer {
   private timedLast = 0;
   /** The time of the frame drawn last, or null before the first. */
   private shownTime: number | null = null;
+  /** The node output shown in place of the result, or null for the result. */
+  private inspection: Inspection | null = null;
+  /** Where the before-and-after split is, 0-1 from the left, or null for none. */
+  private compareSplit: number | null = null;
+  /** Time left over from earlier frames that did not make a whole tick. */
+  private carried = 0;
+  /** Counts the frames drawn; see `FrameClock`. */
+  private serial = 0;
   private contextLost = false;
 
   /** Create a renderer for a canvas, or return null if WebGL2 is unavailable. */
@@ -388,6 +434,37 @@ export class Renderer {
   }
 
   /**
+   * Show a node output in place of the stack's result, drawn as a field, or
+   * pass null to show the result again. Only the passes that output depends
+   * on run while it is shown.
+   */
+  setInspection(inspection: Inspection | null): void {
+    this.inspection = inspection;
+    this.plan();
+  }
+
+  /**
+   * Show input A, before any effect, to the left of a vertical split, with
+   * the result to the right of it, or pass null to show the result alone.
+   */
+  setCompare(split: number | null): void {
+    this.compareSplit = split === null ? null : Math.min(1, Math.max(0, split));
+  }
+
+  /**
+   * Start time again for every pass: simulations draw their starting state
+   * on the next frame, kept frames and feedback are cleared, and the next
+   * frame is taken to be the first.
+   */
+  restart(): void {
+    for (const pass of this.passes.values()) {
+      pass.restart();
+    }
+    this.shownTime = null;
+    this.carried = 0;
+  }
+
+  /**
    * Turn the timing of single layers on or off. The frame as a whole is
    * always timed, and that costs nothing worth mentioning. Timing one layer
    * means making the GPU finish everything before it, and then the layer
@@ -419,7 +496,14 @@ export class Renderer {
       const levels = step.pass.pyramidLevels;
       // A pyramid of N levels is N draws down and N - 1 back up, and an
       // iterate pass draws N times before its result.
-      draws += (step.blended ? 2 : 1) + Math.max(0, levels * 2 - 1) + step.pass.iterations;
+      // A simulation draws its steps once a tick, which is once a frame at
+      // 60 frames a second, however many of its outputs are drawn.
+      const firstDraw = steps.findIndex((other) => other.layerId === step.layerId) === index;
+      draws +=
+        (step.blended ? 2 : 1) +
+        Math.max(0, levels * 2 - 1) +
+        step.pass.iterations +
+        (firstDraw ? step.pass.simulationSteps : 0);
       coverage += step.pass.coverage + (step.blended ? 1 : 0);
       const milliseconds = known(index);
       // A node with several outputs runs once for each one in use. Its steps
@@ -434,12 +518,20 @@ export class Renderer {
         passes[at] = { ...listed, milliseconds: null };
       }
     });
+    const { gpu, canvas } = this;
+    const texel = gpu.format === 'half' ? 8 : 4;
+    const frameArea = canvas.width * canvas.height;
+    let bytes = (gpu.pool.length + 1) * frameArea * texel + 3 * frameArea * 4;
+    for (const pass of this.passes.values()) {
+      bytes += pass.bytes;
+    }
     return {
       timed: this.gpu.timer !== null,
       milliseconds: known(steps.length),
       draws,
       coverage,
       passes,
+      bytes,
     };
   }
 
@@ -475,6 +567,10 @@ export class Renderer {
     const { timer } = gpu;
     const delta = frameDelta(frame.time, this.shownTime);
     this.shownTime = frame.time;
+    const { ticks, carried } = frameTicks(this.carried, delta);
+    this.carried = carried;
+    this.serial += 1;
+    const clock = { serial: this.serial, delta, ticks };
 
     // The GPU timer measures one stretch of drawing at a time and answers a
     // few frames later. So each frame times one thing, and only once the last
@@ -501,7 +597,8 @@ export class Renderer {
     // Part 1: bring each media input the frame reads up to date. With no
     // media in it, input A shows black, input B shows input A, and the depth
     // input reads black, which says everything is as near as can be.
-    const mediaA = (reads.a || reads.b ? this.prepareInput('a') : null) ?? gpu.black;
+    const compared = this.compareSplit !== null;
+    const mediaA = (reads.a || reads.b || compared ? this.prepareInput('a') : null) ?? gpu.black;
     pictures[BLACK] = gpu.black;
     pictures[MEDIA_A] = mediaA;
     pictures[MEDIA_B] = (reads.b ? this.prepareInput('b') : null) ?? mediaA;
@@ -534,7 +631,7 @@ export class Renderer {
         step.textures,
         step.output,
         frame,
-        delta,
+        clock,
       );
       if (step.blended) {
         this.drawBlend(target, pictures[step.base] ?? gpu.black, drawn, step);
@@ -548,8 +645,17 @@ export class Renderer {
       }
     }
 
-    // Part 3: copy the finished picture to the screen.
-    this.present(pictures[output] ?? gpu.black);
+    // Part 3: copy the finished picture to the screen, or draw the field
+    // being inspected, and input A beside it while comparing.
+    const shown = pictures[output] ?? gpu.black;
+    if (this.inspection) {
+      this.presentField(shown, this.inspection);
+    } else {
+      this.present(shown);
+    }
+    if (this.compareSplit !== null) {
+      this.presentBefore(mediaA, this.compareSplit);
+    }
     if (timer && timed === steps.length) {
       timer.end();
     }
@@ -577,6 +683,7 @@ export class Renderer {
     gl.deleteTexture(gpu.black);
     gl.deleteProgram(gpu.fit.program);
     gl.deleteProgram(gpu.blend.program);
+    gl.deleteProgram(gpu.fieldView.program);
     gl.deleteShader(gpu.vertexShader);
     gl.deleteShader(gpu.pointShader);
     gl.deleteVertexArray(gpu.triangle);
@@ -605,6 +712,7 @@ export class Renderer {
       width: this.canvas.width,
       height: this.canvas.height,
       format: this.gpu.format,
+      triangle: this.gpu.triangle,
     };
   }
 
@@ -613,9 +721,10 @@ export class Renderer {
    * A layer that has never compiled has nothing to draw with and is skipped.
    */
   private plan(): void {
-    const { steps, output, reads, targets } = planFrame(this.layers, this.output, (layer) => {
+    const shown = this.inspection?.source ?? this.output;
+    const { steps, output, reads, targets } = planFrame(this.layers, shown, (layer) => {
       const pass = this.passes.get(layer.id);
-      return pass?.ready === true ? pass : null;
+      return pass?.ready === true ? pass.traits : null;
     });
     const planned = steps.map((step): Step => {
       const pass = this.passes.get(step.layerId);
@@ -805,6 +914,34 @@ export class Renderer {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
+  /** Draw a field to the screen so its quantity can be read. */
+  private presentField(texture: WebGLTexture, inspection: Inspection): void {
+    const { gl, canvas } = this;
+    const { fieldView } = this.gpu;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.useProgram(fieldView.program);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.uniform1i(fieldView.field, 0);
+    gl.uniform1i(fieldView.view, FIELD_VIEW_INDEX[inspection.view]);
+    gl.uniform1f(fieldView.scale, inspection.scale);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  /**
+   * Draw input A over the left of the screen, up to `split` of the width,
+   * for the before-and-after comparison. The scissor test keeps the copy to
+   * that part, so the result already on the screen stays to the right.
+   */
+  private presentBefore(texture: WebGLTexture, split: number): void {
+    const { gl, canvas } = this;
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(0, 0, Math.round(canvas.width * split), canvas.height);
+    this.present(texture);
+    gl.disable(gl.SCISSOR_TEST);
+  }
+
   /**
    * Give a slot a model pass while it holds a 3D model, with that model's
    * meshes and pictures on the GPU, and release it when the model goes.
@@ -857,6 +994,10 @@ function createGpuResources(
   if (!blend.ok) {
     throw new Error(`The blend shader failed to compile: ${blend.log}`);
   }
+  const fieldView = linkProgram(gl, gl.FRAGMENT_SHADER, fieldViewFragmentSource, vertex.shader);
+  if (!fieldView.ok) {
+    throw new Error(`The field view shader failed to compile: ${fieldView.log}`);
+  }
   const format = chainFormat(gl);
 
   return {
@@ -877,6 +1018,12 @@ function createGpuResources(
       layer: gl.getUniformLocation(blend.program, 'uLayer'),
       opacity: gl.getUniformLocation(blend.program, 'uOpacity'),
       mode: gl.getUniformLocation(blend.program, 'uMode'),
+    },
+    fieldView: {
+      program: fieldView.program,
+      field: gl.getUniformLocation(fieldView.program, 'uField'),
+      view: gl.getUniformLocation(fieldView.program, 'uView'),
+      scale: gl.getUniformLocation(fieldView.program, 'uScale'),
     },
     black: createBlackTexture(gl),
     slots: {

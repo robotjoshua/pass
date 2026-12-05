@@ -30,3 +30,42 @@ const LONGEST_FRAME = 0.1;
 export function frameDelta(time: number, previous: number | null): number {
   return previous === null ? FIRST_FRAME : Math.min(Math.max(time - previous, 0), LONGEST_FRAME);
 }
+
+/**
+ * The fixed step a simulation advances by, in seconds: a sixtieth of a
+ * second, whatever the display's frame rate. A simulation that stepped by
+ * each frame's own length would behave differently at 30, 60 and 144 frames
+ * a second, and a long frame would make it unstable. Stepping by a fixed
+ * amount, as many times as the time that passed holds, keeps it the same.
+ */
+export const TICK = 1 / 60;
+
+/**
+ * The most ticks one frame runs. A slow frame would otherwise ask for more
+ * steps, which make it slower still; past this the simulation slows down
+ * instead of spiralling.
+ */
+const MOST_TICKS = 4;
+
+/** What a frame tells the passes about time, besides `FrameInputs`. */
+export interface FrameClock {
+  /** Counts frames from 0, so a pass drawn twice in one frame steps once. */
+  readonly serial: number;
+  /** How long the frame lasted, in seconds: `uDelta`. */
+  readonly delta: number;
+  /** How many fixed ticks simulations advance by in this frame. */
+  readonly ticks: number;
+}
+
+/**
+ * Turn a frame's length into whole ticks. `carried` is the time left over
+ * from earlier frames, less than one tick; the result says how many ticks to
+ * run and what is left over now. The export runtimes do the same sum.
+ */
+export function frameTicks(carried: number, delta: number): { ticks: number; carried: number } {
+  const total = carried + delta;
+  // A step of exactly one tick can land a hair under it in floating point.
+  const whole = Math.floor(total / TICK + 1e-4);
+  const ticks = Math.min(MOST_TICKS, whole);
+  return { ticks, carried: ticks === whole ? Math.max(0, total - whole * TICK) : 0 };
+}

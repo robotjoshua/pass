@@ -55,6 +55,16 @@ function createPassPlayer(canvas, stack) {
   let mouseY = 0.5;
   /** The time of the frame drawn last, or null before the first. */
   let shownSeconds = null;
+  /**
+   * Simulations advance in fixed ticks of a sixtieth of a second, as many as
+   * the time that passed holds and at most four a frame, whatever the
+   * display's frame rate, exactly as in PASS. This is the time left over
+   * that did not make a whole tick, and `serial` counts frames, so a layer
+   * drawn for two outputs steps once.
+   */
+  const TICK = 1 / 60;
+  let carried = 0;
+  let serial = 0;
   /** Everything that lives on the GPU, or null while the context is lost. */
   let gpu = build();
 
@@ -96,10 +106,17 @@ function createPassPlayer(canvas, stack) {
     return shader;
   }
 
-  function link(vertexShader, fragmentShader) {
+  function link(vertexShader, fragmentShader, simulates = false) {
     const program = gl.createProgram();
     gl.attachShader(program, vertexShader);
     gl.attachShader(program, fragmentShader);
+    if (simulates) {
+      // A particle simulation reads each point's state as attribute 0 and
+      // writes the next one through transform feedback. Both are fixed
+      // before linking.
+      gl.bindAttribLocation(program, 0, 'aState');
+      gl.transformFeedbackVaryings(program, ['vState'], gl.SEPARATE_ATTRIBS);
+    }
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) {
       throw new Error(`A PASS program failed to link: ${gl.getProgramInfoLog(program)}`);
@@ -172,6 +189,197 @@ function createPassPlayer(canvas, stack) {
     };
   }
 
+  /** A frame size scaled by a share, rounded, never below one pixel. */
+  function shareSize(size, share) {
+    return Math.max(1, Math.round(size * share));
+  }
+
+  /**
+   * One copy of a simulation's state: `count` textures drawn together, each
+   * a colour attachment of one framebuffer.
+   */
+  function createStateCopy(width, height, half, count) {
+    const framebuffer = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    const buffers = Array.from({ length: count }, (_, index) => gl.COLOR_ATTACHMENT0 + index);
+    const textures = buffers.map((attachment) => {
+      const texture = createTexture();
+      if (half) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, null);
+      } else {
+        gl.texImage2D(
+          gl.TEXTURE_2D,
+          0,
+          gl.RGBA8,
+          width,
+          height,
+          0,
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          null,
+        );
+      }
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, attachment, gl.TEXTURE_2D, texture, 0);
+      return texture;
+    });
+    gl.drawBuffers(buffers);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { framebuffer, textures };
+  }
+
+  /**
+   * The state a simulation keeps from step to step, in two copies: each step
+   * reads one and draws the other, and then they swap.
+   */
+  function createState(layer, width, height, half) {
+    const stateWidth = shareSize(width, layer.stateShare);
+    const stateHeight = shareSize(height, layer.stateShare);
+    return {
+      read: createStateCopy(stateWidth, stateHeight, half, layer.states),
+      write: createStateCopy(stateWidth, stateHeight, half, layer.states),
+      width: stateWidth,
+      height: stateHeight,
+      count: layer.states,
+      half,
+      steps: 0,
+    };
+  }
+
+  /** Resize a simulation's state, stretching what it holds into the new size. */
+  function sizeState(state, share, width, height) {
+    const stateWidth = shareSize(width, share);
+    const stateHeight = shareSize(height, share);
+    if (stateWidth === state.width && stateHeight === state.height) {
+      return;
+    }
+    const resized = createStateCopy(stateWidth, stateHeight, state.half, state.count);
+    const buffers = Array.from({ length: state.count }, (_, index) => gl.COLOR_ATTACHMENT0 + index);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, state.read.framebuffer);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, resized.framebuffer);
+    buffers.forEach((attachment, index) => {
+      gl.readBuffer(attachment);
+      gl.drawBuffers(buffers.map((other, at) => (at === index ? other : gl.NONE)));
+      gl.blitFramebuffer(
+        0,
+        0,
+        state.width,
+        state.height,
+        0,
+        0,
+        stateWidth,
+        stateHeight,
+        gl.COLOR_BUFFER_BIT,
+        gl.LINEAR,
+      );
+    });
+    gl.drawBuffers(buffers);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    for (const copy of [state.read, state.write]) {
+      gl.deleteFramebuffer(copy.framebuffer);
+      copy.textures.forEach((texture) => gl.deleteTexture(texture));
+    }
+    state.read = resized;
+    state.write = createStateCopy(stateWidth, stateHeight, state.half, state.count);
+    state.width = stateWidth;
+    state.height = stateHeight;
+  }
+
+  /**
+   * The state of a particle simulation's points: a vec4 each, in two
+   * buffers, with a vertex array to read each as attribute 0. A step reads
+   * one and transform feedback writes the other.
+   */
+  function createPoints(count) {
+    const copies = [0, 1].map(() => {
+      const buffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, count * 16, gl.DYNAMIC_COPY);
+      const array = gl.createVertexArray();
+      gl.bindVertexArray(array);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+      gl.bindVertexArray(null);
+      gl.bindBuffer(gl.ARRAY_BUFFER, null);
+      return { buffer, array };
+    });
+    return { copies, latest: 0, feedback: gl.createTransformFeedback(), steps: 0 };
+  }
+
+  /**
+   * The last frames of a layer's Image input, kept small in a texture array
+   * used as a ring: each frame overwrites the oldest layer.
+   */
+  function createHistory(layer, width, height) {
+    const history = {
+      texture: gl.createTexture(),
+      source: gl.createFramebuffer(),
+      layer: gl.createFramebuffer(),
+      length: layer.history,
+      share: layer.historyShare,
+      width: 0,
+      height: 0,
+      head: 0,
+      frames: 0,
+    };
+    sizeHistory(history, width, height);
+    return history;
+  }
+
+  /** Reallocate a history at a new frame size. The kept frames are forgotten. */
+  function sizeHistory(history, width, height) {
+    history.width = shareSize(width, history.share);
+    history.height = shareSize(height, history.share);
+    history.frames = 0;
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, history.texture);
+    gl.texImage3D(
+      gl.TEXTURE_2D_ARRAY,
+      0,
+      gl.RGBA8,
+      history.width,
+      history.height,
+      history.length,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      null,
+    );
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+  }
+
+  /** Copy a frame into the oldest layer of a history, shrinking it on the way. */
+  function record(history, picture) {
+    history.head = (history.head + 1) % history.length;
+    history.frames = Math.min(history.length, history.frames + 1);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, history.source);
+    gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, picture, 0);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, history.layer);
+    gl.framebufferTextureLayer(
+      gl.DRAW_FRAMEBUFFER,
+      gl.COLOR_ATTACHMENT0,
+      history.texture,
+      0,
+      history.head,
+    );
+    gl.blitFramebuffer(
+      0,
+      0,
+      canvas.width,
+      canvas.height,
+      0,
+      0,
+      history.width,
+      history.height,
+      gl.COLOR_BUFFER_BIT,
+      gl.LINEAR,
+    );
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+  }
+
   /** GPU state for one media input. */
   function createSlot(width, height) {
     return {
@@ -227,7 +435,7 @@ function createPassPlayer(canvas, stack) {
         // A particle effect is a vertex shader feeding the soft-dot shader.
         const program =
           layer.particles > 0
-            ? link(compile(gl.VERTEX_SHADER, layer.shader), point)
+            ? link(compile(gl.VERTEX_SHADER, layer.shader), point, layer.simulate > 0)
             : link(vertex, compile(gl.FRAGMENT_SHADER, layer.shader));
         // Locations are looked up once here, never while drawing a frame.
         const locate = (name) => gl.getUniformLocation(program, name);
@@ -255,6 +463,26 @@ function createPassPlayer(canvas, stack) {
           uProgress: locate('uProgress'),
           uOutput: locate('uOutput'),
           uParticleCount: locate('uParticleCount'),
+          uState: locate('uState'),
+          uState2: locate('uState2'),
+          uStep: locate('uStep'),
+          uHistory: locate('uHistory'),
+          uHistoryHead: locate('uHistoryHead'),
+          uHistoryFrames: locate('uHistoryFrames'),
+          // A simulation keeps its state from step to step: textures for one
+          // of pixels, buffers of points for one of particles.
+          simulate: layer.simulate,
+          stateShare: layer.stateShare,
+          state:
+            layer.simulate > 0 && layer.particles === 0
+              ? createState(layer, width, height, half)
+              : null,
+          points: layer.simulate > 0 && layer.particles > 0 ? createPoints(layer.particles) : null,
+          // A history layer keeps the last frames of its Image input.
+          history: layer.history > 0 ? createHistory(layer, width, height) : null,
+          // The last frame the layer stepped in, and kept a frame in.
+          stepped: -1,
+          recorded: -1,
           // A feedback effect reads its own last frame. A pass cannot read
           // the texture it is drawing into, so it has two and swaps them.
           feedback: layer.feedback
@@ -424,8 +652,9 @@ function createPassPlayer(canvas, stack) {
    * textures and back up, and an iterate effect into its own two textures
    * in turn, and the shader is told which draw it is in.
    */
-  function drawLayer(step, shared, seconds, delta) {
+  function drawLayer(step, shared, seconds, clock) {
     const layer = gpu.layers[step.layer];
+    const { delta } = clock;
     const target = layer.feedback ? layer.feedback.next : shared;
 
     gl.useProgram(layer.program);
@@ -446,12 +675,95 @@ function createPassPlayer(canvas, stack) {
       unit += 1;
     }
 
-    gl.uniform1f(layer.uTime, seconds);
-    gl.uniform1f(layer.uDelta, delta);
     gl.uniform2f(layer.uMouse, mouseX, mouseY);
     gl.uniform1f(layer.uProgress, progressOf(step.layer));
     gl.uniform1i(layer.uOutput, step.output);
     layer.uniforms.forEach(applyUniform);
+
+    if (layer.history) {
+      // The frame is kept once a frame, when time has moved on, and always
+      // the first time, so there is something to read.
+      const { history } = layer;
+      if (layer.recorded !== clock.serial) {
+        layer.recorded = clock.serial;
+        if (delta > 0 || history.frames === 0) {
+          record(history, gpu.pictures[step.inputs[layer.mainInput]]);
+        }
+      }
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, history.texture);
+      gl.uniform1i(layer.uHistory, unit);
+      gl.uniform1i(layer.uHistoryHead, history.head);
+      gl.uniform1i(layer.uHistoryFrames, history.frames);
+      unit += 1;
+    }
+
+    if (layer.state) {
+      // A simulation takes this frame's steps first, each drawn into its own
+      // state at the state's size, reading the state the step before drew.
+      // Step 0 draws the starting state, even while time is held.
+      const { state } = layer;
+      gl.uniform1i(layer.uState, unit);
+      gl.uniform1i(layer.uState2, unit + 1);
+      if (layer.stepped !== clock.serial) {
+        layer.stepped = clock.serial;
+        const steps = clock.ticks * layer.simulate || (state.steps === 0 ? 1 : 0);
+        gl.uniform2f(layer.uResolution, state.width, state.height);
+        gl.uniform1f(layer.uDelta, TICK / layer.simulate);
+        for (let index = 0; index < steps; index += 1) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, state.write.framebuffer);
+          gl.viewport(0, 0, state.width, state.height);
+          state.read.textures.forEach((texture, at) => {
+            gl.activeTexture(gl.TEXTURE0 + unit + at);
+            gl.bindTexture(gl.TEXTURE_2D, texture);
+          });
+          gl.uniform1i(layer.uStep, state.steps);
+          gl.uniform1f(layer.uTime, (state.steps * TICK) / layer.simulate);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          const drawn = state.write;
+          state.write = state.read;
+          state.read = drawn;
+          state.steps += 1;
+        }
+      }
+      // The picture reads the latest state.
+      state.read.textures.forEach((texture, at) => {
+        gl.activeTexture(gl.TEXTURE0 + unit + at);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+      });
+      gl.uniform1i(layer.uStep, -1);
+    }
+
+    if (layer.points && layer.stepped !== clock.serial) {
+      // A particle simulation's steps capture each point's next state with
+      // transform feedback, with the rasteriser off so nothing is drawn.
+      const { points } = layer;
+      layer.stepped = clock.serial;
+      const steps = clock.ticks * layer.simulate || (points.steps === 0 ? 1 : 0);
+      gl.uniform2f(layer.uResolution, shared.width, shared.height);
+      gl.uniform1f(layer.uDelta, TICK / layer.simulate);
+      for (let index = 0; index < steps; index += 1) {
+        const next = 1 - points.latest;
+        gl.uniform1i(layer.uStep, points.steps);
+        gl.uniform1f(layer.uTime, (points.steps * TICK) / layer.simulate);
+        gl.bindVertexArray(points.copies[points.latest].array);
+        gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, points.feedback);
+        gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, points.copies[next].buffer);
+        gl.enable(gl.RASTERIZER_DISCARD);
+        gl.beginTransformFeedback(gl.POINTS);
+        gl.drawArrays(gl.POINTS, 0, layer.particles);
+        gl.endTransformFeedback();
+        gl.disable(gl.RASTERIZER_DISCARD);
+        gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null);
+        gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
+        points.latest = next;
+        points.steps += 1;
+      }
+      gl.bindVertexArray(gpu.triangle);
+    }
+
+    gl.uniform1f(layer.uTime, seconds);
+    gl.uniform1f(layer.uDelta, delta);
 
     if (layer.pyramid) {
       const { down, up } = layer.pyramid;
@@ -521,8 +833,14 @@ function createPassPlayer(canvas, stack) {
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE);
+      if (layer.points) {
+        // The points are drawn from their latest state.
+        gl.uniform1i(layer.uStep, -1);
+        gl.bindVertexArray(layer.points.copies[layer.points.latest].array);
+      }
       gl.drawArrays(gl.POINTS, 0, layer.particles);
       gl.disable(gl.BLEND);
+      gl.bindVertexArray(gpu.triangle);
     }
 
     if (layer.feedback) {
@@ -588,6 +906,15 @@ function createPassPlayer(canvas, stack) {
       const delta =
         shownSeconds === null ? 1 / 60 : Math.min(Math.max(seconds - shownSeconds, 0), 0.1);
       shownSeconds = seconds;
+      // Whole ticks for the simulations: the time that passed, with what was
+      // left over before, held to four a frame so a slow frame does not ask
+      // for more work and get slower still.
+      const total = carried + delta;
+      const whole = Math.floor(total / TICK + 1e-4);
+      const ticks = Math.min(4, whole);
+      carried = ticks === whole ? Math.max(0, total - whole * TICK) : 0;
+      serial += 1;
+      const clock = { serial, delta, ticks };
       // A timeline moves its clock, puts the shots on show into A and B,
       // and sets each control it has keys for, which a drive then moves.
       if (timeline) {
@@ -615,7 +942,7 @@ function createPassPlayer(canvas, stack) {
         const target = gpu.pool[step.target] ?? gpu.scratch;
         // A blended step draws its effect to one side first, so the blend
         // pass can read it together with the picture it goes over.
-        const drawn = drawLayer(step, step.blend ? gpu.scratch : target, seconds, delta);
+        const drawn = drawLayer(step, step.blend ? gpu.scratch : target, seconds, clock);
         if (step.blend) {
           drawBlend(target, pictures[step.blend.base], drawn, step.blend);
           pictures[FIRST_STEP + index] = target.texture;
@@ -667,7 +994,43 @@ function createPassPlayer(canvas, stack) {
           sizeTarget(first, levelSize(width, level), levelSize(height, level));
           sizeTarget(second, levelSize(width, level), levelSize(height, level));
         }
+        if (layer.state) {
+          sizeState(layer.state, layer.stateShare, width, height);
+        }
+        if (layer.history) {
+          sizeHistory(layer.history, width, height);
+        }
       }
+    },
+
+    /**
+     * Start time again: every simulation draws its starting state on the
+     * next frame, and kept frames and feedback are forgotten. Pass 0 as the
+     * next frame's time to start the clock again too.
+     */
+    restart() {
+      shownSeconds = null;
+      carried = 0;
+      if (!gpu) {
+        return;
+      }
+      gl.clearColor(0, 0, 0, 0);
+      for (const layer of gpu.layers) {
+        if (layer.state) {
+          layer.state.steps = 0;
+        }
+        if (layer.points) {
+          layer.points.steps = 0;
+        }
+        if (layer.history) {
+          layer.history.frames = 0;
+        }
+        for (const target of layer.feedback ? [layer.feedback.previous, layer.feedback.next] : []) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+        }
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     },
 
     /** Change a control. Colours and pairs are arrays of numbers. */

@@ -56,6 +56,9 @@ void main() {
 }
 `;
 
+// The fixed step a simulation advances by: a sixtieth of a second.
+const TICK = 1 / 60;
+
 const BLACK = 0;
 const MEDIA_A = 1;
 const MEDIA_B = 2;
@@ -90,6 +93,27 @@ function createTarget(width, height, half) {
     depthBuffer: false,
     type: half ? THREE.HalfFloatType : THREE.UnsignedByteType,
   });
+}
+
+/**
+ * The state a simulation keeps from step to step: one target, or one
+ * holding two textures for a shader that reads uState2, which needs three.js
+ * r163 or later. Each step reads one copy and draws the other.
+ */
+function createState(layer, width, height, half) {
+  const size = (frame) => Math.max(1, Math.round(frame * layer.stateShare));
+  const copy = () =>
+    new THREE.WebGLRenderTarget(size(width), size(height), {
+      depthBuffer: false,
+      type: half ? THREE.HalfFloatType : THREE.UnsignedByteType,
+      count: layer.states,
+    });
+  return { read: copy(), write: copy(), steps: 0, share: layer.stateShare };
+}
+
+/** The textures of a state copy, one for each state the shader keeps. */
+function stateTextures(target) {
+  return target.textures ?? [target.texture];
 }
 
 /**
@@ -155,6 +179,12 @@ export class PassEffect {
     this.mouse = new THREE.Vector2(0.5, 0.5);
     // The time of the frame drawn last, or null before the first.
     this.shownTime = null;
+    // Simulations advance in fixed ticks of a sixtieth of a second, as many
+    // as the time that passed holds and at most four a frame, exactly as in
+    // PASS. This is what was left over, and `serial` counts frames so a
+    // layer drawn for two outputs steps once.
+    this.carried = 0;
+    this.serial = 0;
 
     this.camera = new THREE.Camera();
     this.clearColor = new THREE.Color();
@@ -210,6 +240,12 @@ export class PassEffect {
         uProgress: { value: 0 },
         uOutput: { value: 0 },
         uParticleCount: { value: layer.particles },
+        uState: { value: null },
+        uState2: { value: null },
+        uStep: { value: -1 },
+        uHistory: { value: null },
+        uHistoryHead: { value: 0 },
+        uHistoryFrames: { value: 0 },
       };
       for (const name of layer.inputs) {
         uniforms[name] = { value: null };
@@ -246,6 +282,27 @@ export class PassEffect {
         material,
         points,
         inputs: layer.inputs,
+        simulate: layer.simulate,
+        // A simulation keeps its state from step to step.
+        state: layer.simulate > 0 ? createState(layer, this.width, this.height, half) : null,
+        // A history layer keeps the last frames of its Image input, small,
+        // in a ring of layers of one array target.
+        history:
+          layer.history > 0
+            ? {
+                target: new THREE.WebGLArrayRenderTarget(
+                  Math.max(1, Math.round(this.width * layer.historyShare)),
+                  Math.max(1, Math.round(this.height * layer.historyShare)),
+                  layer.history,
+                  { depthBuffer: false },
+                ),
+                share: layer.historyShare,
+                head: 0,
+                frames: 0,
+              }
+            : null,
+        stepped: -1,
+        recorded: -1,
         // A feedback effect reads its own last frame. A pass cannot read the
         // texture it is drawing into, so it has two and swaps them.
         feedback: layer.feedback
@@ -350,7 +407,28 @@ export class PassEffect {
     this.timeline?.setLoop(loop);
   }
 
-  /** Set the size of the frame in real pixels. Feedback effects start again. */
+  /**
+   * Start time again: every simulation draws its starting state on the next
+   * frame, and kept frames are forgotten. Pass 0 as the next frame's time to
+   * start the clock again too.
+   */
+  restart() {
+    this.shownTime = null;
+    this.carried = 0;
+    for (const layer of this.layers) {
+      if (layer.state) {
+        layer.state.steps = 0;
+      }
+      if (layer.history) {
+        layer.history.frames = 0;
+      }
+    }
+  }
+
+  /**
+   * Set the size of the frame in real pixels. Feedback effects and
+   * simulations start again.
+   */
   setSize(width, height) {
     this.width = width;
     this.height = height;
@@ -369,6 +447,19 @@ export class PassEffect {
         const { level, first, second } = layer.iterate;
         first.setSize(levelSize(width, level), levelSize(height, level));
         second.setSize(levelSize(width, level), levelSize(height, level));
+      }
+      if (layer.state) {
+        const { state } = layer;
+        const size = (frame) => Math.max(1, Math.round(frame * state.share));
+        state.read.setSize(size(width), size(height));
+        state.write.setSize(size(width), size(height));
+        state.steps = 0;
+      }
+      if (layer.history) {
+        const { history } = layer;
+        const size = (frame) => Math.max(1, Math.round(frame * history.share));
+        history.target.setSize(size(width), size(height), history.target.depth);
+        history.frames = 0;
       }
     }
   }
@@ -400,6 +491,14 @@ export class PassEffect {
     const delta =
       this.shownTime === null ? 1 / 60 : Math.min(Math.max(time - this.shownTime, 0), 0.1);
     this.shownTime = time;
+    // Whole ticks for the simulations, held to four a frame so a slow frame
+    // does not ask for more work and get slower still.
+    const total = this.carried + delta;
+    const whole = Math.floor(total / TICK + 1e-4);
+    const ticks = Math.min(4, whole);
+    this.carried = ticks === whole ? Math.max(0, total - whole * TICK) : 0;
+    this.serial += 1;
+    const clock = { serial: this.serial, delta, ticks };
     // A timeline moves its clock, swaps the shots on show into A and B, and
     // sets each control it has keys for, which a drive then moves.
     if (this.timeline) {
@@ -434,7 +533,7 @@ export class PassEffect {
       const pooled = this.pool[step.target] ?? this.scratch;
       // A blended step draws its effect to one side first, so the blend pass
       // can read it together with the picture it goes over.
-      const drawn = this.drawLayer(step, step.blend ? this.scratch : pooled, time, delta);
+      const drawn = this.drawLayer(step, step.blend ? this.scratch : pooled, time, clock);
       if (step.blend) {
         const { uniforms } = this.blend;
         uniforms.uBase.value = pictures[step.blend.base];
@@ -470,6 +569,9 @@ export class PassEffect {
     for (const layer of this.layers) {
       layer.material.dispose();
       layer.points?.geometry.dispose();
+      layer.state?.read.dispose();
+      layer.state?.write.dispose();
+      layer.history?.target.dispose();
     }
     this.fit.dispose();
     this.blend.dispose();
@@ -536,10 +638,36 @@ export class PassEffect {
    * targets and back up, and an iterate effect into its own two targets in
    * turn, and the shader is told which draw it is in.
    */
-  drawLayer(step, shared, time, delta) {
+  drawLayer(step, shared, time, clock) {
     const layer = this.layers[step.layer];
     const target = layer.feedback ? layer.feedback.next : shared;
     const { uniforms } = layer.material;
+    const { delta } = clock;
+
+    if (layer.history) {
+      // The Image input is kept once a frame, when time has moved on, and
+      // always the first time. The fit shader with nothing cropped copies it
+      // into the oldest layer of the ring.
+      const { history } = layer;
+      if (layer.recorded !== clock.serial) {
+        layer.recorded = clock.serial;
+        if (delta > 0 || history.frames === 0) {
+          history.head = (history.head + 1) % history.target.depth;
+          history.frames = Math.min(history.target.depth, history.frames + 1);
+          this.fit.uniforms.uMedia.value =
+            this.pictures[step.inputs[layer.inputs.indexOf('uInput')]];
+          this.fit.uniforms.uScale.value.set(1, 1);
+          this.fit.uniforms.uLinear.value = false;
+          this.fit.uniforms.uInvert.value = false;
+          this.screen.material = this.fit;
+          this.renderer.setRenderTarget(history.target, history.head);
+          this.renderer.render(this.screen, this.camera);
+        }
+      }
+      uniforms.uHistory.value = history.target.texture;
+      uniforms.uHistoryHead.value = history.head;
+      uniforms.uHistoryFrames.value = history.frames;
+    }
 
     layer.inputs.forEach((name, index) => {
       uniforms[name].value = this.pictures[step.inputs[index]];
@@ -604,6 +732,37 @@ export class PassEffect {
       // result by uIteration equal to uIterations.
       uniforms.uIterated.value = previous;
       uniforms.uIteration.value = count;
+    }
+    if (layer.state) {
+      // A simulation takes this frame's steps first, each drawn into its own
+      // state, reading the state the step before drew. Step 0 draws the
+      // starting state, even while time is held.
+      const { state } = layer;
+      if (layer.stepped !== clock.serial) {
+        layer.stepped = clock.serial;
+        const steps = clock.ticks * layer.simulate || (state.steps === 0 ? 1 : 0);
+        uniforms.uResolution.value.set(state.write.width, state.write.height);
+        uniforms.uDelta.value = TICK / layer.simulate;
+        for (let index = 0; index < steps; index += 1) {
+          const [first, second] = stateTextures(state.read);
+          uniforms.uState.value = first;
+          uniforms.uState2.value = second ?? null;
+          uniforms.uStep.value = state.steps;
+          uniforms.uTime.value = (state.steps * TICK) / layer.simulate;
+          this.draw(layer.material, state.write);
+          const drawn = state.write;
+          state.write = state.read;
+          state.read = drawn;
+          state.steps += 1;
+        }
+      }
+      // The picture reads the latest state.
+      const [first, second] = stateTextures(state.read);
+      uniforms.uState.value = first;
+      uniforms.uState2.value = second ?? null;
+      uniforms.uStep.value = -1;
+      uniforms.uTime.value = time;
+      uniforms.uDelta.value = delta;
     }
     uniforms.uStage.value = 0;
     uniforms.uLevel.value = 0;
