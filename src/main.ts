@@ -46,6 +46,7 @@ import {
   recordSlot,
   recordSound,
 } from './presets/saved-inputs';
+import { fetchLinkedStack } from './presets/stack-link';
 import { isStackFile, recallSession, recallStack, rememberStack } from './presets/stack-storage';
 import type { FrameInputs } from './renderer/frame-inputs';
 import type { Quality } from './renderer/prelude';
@@ -2038,11 +2039,22 @@ function start(): void {
   );
 
   // Preview. The inputs come back as the last visit left them, or the first
-  // two samples on a first visit.
-  void stackMenu.resume(
-    (kept) => applyInputs(recalled?.inputs ?? STARTING_INPUTS, kept, false),
-    recallSession(),
-  );
+  // two samples on a first visit. A link that names a stack, as the
+  // gallery's Open in PASS does, opens it once that is back, asking first if
+  // the stack has unsaved changes.
+  void stackMenu
+    .resume(
+      (kept) => applyInputs(recalled?.inputs ?? STARTING_INPUTS, kept, false),
+      recallSession(),
+    )
+    .then(fetchLinkedStack)
+    .then((linked) => {
+      if (linked.kind === 'file') {
+        stackMenu.openFile(linked.file);
+      } else if (linked.kind === 'refused') {
+        previewBar.setStatus(linked.message);
+      }
+    });
 
   const resizes = new ResizeObserver(fitCanvas);
   resizes.observe(shell.canvas);
