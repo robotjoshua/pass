@@ -650,6 +650,59 @@
   font-family: var(--font-mono);
 }
 
+/* Effect preview: a still of an effect and what it does, shown beside its
+   library row. It floats like a menu, so it has a menu's surface. */
+
+.effect-preview {
+  position: fixed;
+  z-index: var(--layer-tooltip);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  box-sizing: content-box;
+  width: var(--size-preview-width);
+  padding: var(--space-2);
+  background: var(--color-panel);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-popover);
+  box-shadow: var(--shadow-popover);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.effect-preview.is-visible {
+  opacity: 1;
+}
+
+.effect-preview__picture {
+  display: block;
+  width: var(--size-preview-width);
+  height: var(--size-preview-height);
+  background: var(--color-bg);
+  border-radius: var(--radius-control);
+  object-fit: cover;
+}
+
+.effect-preview__name {
+  font-weight: var(--weight-medium);
+}
+
+.effect-preview__what,
+.effect-preview__presets {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.effect-preview__what {
+  color: var(--color-text-muted);
+}
+
+.effect-preview__presets {
+  color: var(--color-text-faint);
+}
+
 /* Key cap, used in the shortcut sheet */
 
 .key {

@@ -88,6 +88,9 @@
   --size-still-width: 64px;
   --size-still-height: 36px;
   --size-stack-title: 240px;
+  /* The still of an effect shown beside its library row, 16 by 9. */
+  --size-preview-width: 240px;
+  --size-preview-height: 135px;
   /* The gallery: its side column, the narrowest a grid column may be, the
      detail dialog, its height and its side, and how tall a shader shows
      before it scrolls. */
