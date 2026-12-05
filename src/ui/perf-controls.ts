@@ -9,9 +9,18 @@ import { createSegmented } from './segmented';
 export interface PerfControlsOptions {
   /** The settings as they stand. Read again whenever a menu opens. */
   readonly settings: Readonly<PerfSettings>;
+  /** The render scale the frame is drawn at now, which the scale button shows. */
+  readonly scale: number;
   readonly onQuality: (quality: Quality) => void;
-  readonly onScale: (scale: number) => void;
+  /** A scale was chosen by hand, or `auto` to let PASS choose it. */
+  readonly onScale: (scale: number | 'auto') => void;
   readonly onReadout: (mode: ReadoutMode) => void;
+}
+
+export interface PerfControls {
+  readonly element: HTMLElement;
+  /** Show the scale the frame is drawn at, when automatic scaling has changed it. */
+  showScale(scale: number): void;
 }
 
 function formatScale(scale: number): string {
@@ -22,8 +31,12 @@ function formatScale(scale: number): string {
  * The top bar's performance controls: the quality switch, the render scale
  * menu, and the button that chooses what the readout over the preview shows.
  */
-export function createPerfControls(options: PerfControlsOptions): HTMLElement {
+export function createPerfControls(options: PerfControlsOptions): PerfControls {
   const { settings } = options;
+  let shownScale = options.scale;
+  /** What the scale button reads: the scale, after "Auto" while PASS is choosing it. */
+  const scaleText = (): string =>
+    settings.autoScale ? `Auto ${formatScale(shownScale)}` : formatScale(shownScale);
 
   const quality = createSegmented<Quality>({
     label: 'Quality',
@@ -37,7 +50,7 @@ export function createPerfControls(options: PerfControlsOptions): HTMLElement {
 
   const scale = el('button', {
     class: 'menu-button menu-button--number',
-    text: formatScale(settings.scale),
+    text: scaleText(),
     attrs: {
       type: 'button',
       'aria-label': 'Render scale',
@@ -46,17 +59,23 @@ export function createPerfControls(options: PerfControlsOptions): HTMLElement {
     },
   });
   scale.addEventListener('click', () => {
-    openMenu(
-      scale,
-      RENDER_SCALES.map((choice) => ({
-        label: formatScale(choice),
-        checked: choice === settings.scale,
+    openMenu(scale, [
+      {
+        label: 'Auto',
+        checked: settings.autoScale,
         onSelect: () => {
-          scale.textContent = formatScale(choice);
+          options.onScale('auto');
+        },
+      },
+      { separator: true },
+      ...RENDER_SCALES.map((choice) => ({
+        label: formatScale(choice),
+        checked: !settings.autoScale && choice === settings.scale,
+        onSelect: () => {
           options.onScale(choice);
         },
       })),
-    );
+    ]);
   });
 
   const readout = iconButton({
@@ -79,11 +98,18 @@ export function createPerfControls(options: PerfControlsOptions): HTMLElement {
   readout.setAttribute('aria-haspopup', 'menu');
   readout.setAttribute('aria-expanded', 'false');
 
-  return el('div', { class: 'top-bar__group' }, [
+  const element = el('div', { class: 'top-bar__group' }, [
     el('span', { class: 'label', text: 'Quality' }),
     quality.element,
     el('span', { class: 'label', text: 'Scale' }),
     scale,
     readout,
   ]);
+  return {
+    element,
+    showScale: (next) => {
+      shownScale = next;
+      scale.textContent = scaleText();
+    },
+  };
 }
