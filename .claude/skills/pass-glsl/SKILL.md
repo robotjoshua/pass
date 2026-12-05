@@ -101,9 +101,10 @@ that halve in size (at most 8 levels):
 
 `main` branches on `uStage`. Only the full-size draw is the effect's result,
 and only it is blended, so the other draws may store whatever the effect
-needs. The chain's textures are 8 bits per channel like every other, so store
-light as its square root (`storeLight` in `pyramid.glsl`) or dark gradients
-will band.
+needs. The chain's textures are half floats like every other where the
+browser allows, but 8 bits on the rare browser that cannot draw into half
+floats, so store light as its square root (`storeLight` in `pyramid.glsl`)
+or dark gradients will band there.
 
 `pyramid.glsl` has the filters: `shrink(uv)` for the way down, `enlarge(uv)`
 and `readHeld(uv)` for the way up, and `storeLight(light)` to write a level.
@@ -146,12 +147,10 @@ the result. Never assume the two match: read the pair's size with
 the pair's pixels by that size over `uResolution`.
 
 The pair holds half floats (`RGBA16F`) where the browser can draw into them,
-which is nearly everywhere, so an iteration can store numbers such as pixel
-positions or values outside 0-1. Read it with `texelFetch` when it holds
-positions, so neighbouring values are not blended into a third. On the rare
-browser without `EXT_color_buffer_float` or `EXT_color_buffer_half_float` it
-falls back to 8 bits. Keep a computation that needs the precision inside one
-effect, because the wires between nodes carry 8-bit pictures.
+as every picture in the chain does (see "Precision"), so an iteration can
+store numbers such as pixel positions or values outside 0-1. Read it with
+`texelFetch` when it holds positions, so neighbouring values are not blended
+into a third.
 
 `jump-flood.glsl` has a jump flood: `jumpFloodSeed(insideShape)` for draw 0,
 `jumpFloodStep()` for the draws after it, which jump from 2048 pixels down to
@@ -214,7 +213,28 @@ shader too (`src/stack/sockets.ts`), so there is still one source of truth.
   and writes the depth map moved the same way on output 1. The stack wires
   the depth effects after it to that output.
 
-A wire carries an 8-bit picture, so anything a node writes is clipped to 0-1.
+## Precision
+
+Every picture a pass writes for the next, and every texture a pass keeps of
+its own (`uFeedback`, pyramid levels, the iterate pair), is a half float,
+`RGBA16F`, where the browser can draw into one (`EXT_color_buffer_float` or
+`EXT_color_buffer_half_float`, which nearly every browser has). So:
+
+- **A node may write values below 0 and above 1.** The next node reads them
+  as they are: light brighter than white survives until something darkens
+  it, and a Math node that multiplies by 4 can be undone by one that divides
+  by 4. Only the copy to the screen, which is 8 bits, clips. Clamp to 0-1
+  only where the effect itself needs it, such as before a formula that
+  inverts a colour; Math and Mix leave it to their Clamp switch.
+- **NaN and infinity travel too.** An 8-bit texture used to turn them into
+  ordinary values; a half float keeps them, and a blur after the node spreads
+  them into black squares. Keep a divisor away from zero, and never take
+  `pow` or `sqrt` of a value that can go negative. Half floats also top out
+  at 65504, so a feedback effect must not let its history grow without end.
+- **Assume 8 bits still might happen.** On a browser without either
+  extension the whole chain falls back to 8 bits and clips to 0-1. An effect
+  should still look right there, which is why pyramids store light as its
+  square root and Trails rounds its history to 255 levels.
 
 ## File anatomy
 
@@ -445,10 +465,10 @@ void main() {
   every feedback effect, moves by `uDelta` and not by a fixed amount each
   frame, or it runs twice as fast on a screen that draws twice as often. A
   share kept per frame becomes `pow(share, uDelta * 60.0)`, so the controls
-  still read as "per frame at 60 a second". The history is 8 bits a channel:
-  when a frame may change it by less than half a level, round it up or down
-  at random (`floor(levels + hash(...))`) so the change is right on average,
-  as Trails does. `uDelta` is 0 when a frame is drawn twice for the same
+  still read as "per frame at 60 a second". The history may be 8 bits a
+  channel (see "Precision"): when a frame may change it by less than half a
+  level, round it up or down at random (`floor(levels + hash(...))`) so the
+  change is right on average, as Trails does. `uDelta` is 0 when a frame is drawn twice for the same
   moment and never more than a tenth of a second.
 - **Cost.** Texture reads dominate the cost of a pass, so count them. Prefer
   constant loop bounds, avoid branches that depend on per-pixel data where a
