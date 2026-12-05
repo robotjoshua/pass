@@ -82,10 +82,10 @@ function createMaterial(vertexShader, fragmentShader, uniforms, settings = {}) {
 
 /**
  * A texture that can be drawn into, so a later step can read the result. It
- * holds 8 bits a channel, or a 16-bit float a channel when `half` is set,
- * which is how an iterate effect keeps numbers between its draws.
+ * holds a 16-bit float a channel when `half` is set, which keeps values below
+ * 0 and above 1 and fine steps in the darks, and 8 bits otherwise.
  */
-function createTarget(width, height, half = false) {
+function createTarget(width, height, half) {
   return new THREE.WebGLRenderTarget(width, height, {
     depthBuffer: false,
     type: half ? THREE.HalfFloatType : THREE.UnsignedByteType,
@@ -105,9 +105,9 @@ function levelSize(size, level) {
  * size and each one after it is half the one before. `up` is the way back and
  * has one fewer, because the smallest level is where it starts.
  */
-function createPyramid(levels, width, height) {
+function createPyramid(levels, width, height, half) {
   const level = (_, index) =>
-    createTarget(levelSize(width, index + 1), levelSize(height, index + 1));
+    createTarget(levelSize(width, index + 1), levelSize(height, index + 1), half);
   return {
     down: Array.from({ length: levels }, level),
     up: Array.from({ length: levels - 1 }, level),
@@ -181,9 +181,10 @@ export class PassEffect {
       uMode: { value: 0 },
     });
 
-    // Drawing into half floats needs one of these two extensions, which
-    // nearly every browser has. Without them an iterate effect keeps its
-    // draws in 8 bits, as PASS's preview does on the same machine.
+    // The pictures passed between steps, and the targets an effect keeps of
+    // its own, are half floats where the browser can draw into them. That
+    // needs one of these two extensions, which nearly every browser has.
+    // Without them they are 8 bits, as in PASS's preview on the same machine.
     const half =
       renderer.extensions.has('EXT_color_buffer_float') ||
       renderer.extensions.has('EXT_color_buffer_half_float');
@@ -249,11 +250,12 @@ export class PassEffect {
         // texture it is drawing into, so it has two and swaps them.
         feedback: layer.feedback
           ? {
-              previous: createTarget(this.width, this.height),
-              next: createTarget(this.width, this.height),
+              previous: createTarget(this.width, this.height, half),
+              next: createTarget(this.width, this.height, half),
             }
           : null,
-        pyramid: layer.pyramid > 0 ? createPyramid(layer.pyramid, this.width, this.height) : null,
+        pyramid:
+          layer.pyramid > 0 ? createPyramid(layer.pyramid, this.width, this.height, half) : null,
         // An iterate effect draws into these two in turn before its result.
         // They are the frame's size, or half of it each way when the stack
         // was exported at low quality.
@@ -277,17 +279,20 @@ export class PassEffect {
       };
     });
 
-    // The inputs cropped to the frame, which is what the layers read.
+    // The inputs cropped to the frame, which is what the layers read. Media
+    // arrives in 8 bits, so it is kept in 8 bits.
     this.fitted = {
-      a: createTarget(this.width, this.height),
-      b: createTarget(this.width, this.height),
-      depth: createTarget(this.width, this.height),
+      a: createTarget(this.width, this.height, false),
+      b: createTarget(this.width, this.height, false),
+      depth: createTarget(this.width, this.height, false),
     };
     // The targets steps draw into. Each step was given one that nothing still
     // needs, so a straight chain of any length uses only two.
-    this.pool = Array.from({ length: STACK.targets }, () => createTarget(this.width, this.height));
+    this.pool = Array.from({ length: STACK.targets }, () =>
+      createTarget(this.width, this.height, half),
+    );
     // Holds a layer's raw output while the blend pass mixes it over its input.
-    this.scratch = createTarget(this.width, this.height);
+    this.scratch = createTarget(this.width, this.height, half);
     // Every picture of the frame being drawn, by number.
     this.pictures = [];
     // The controls that follow the sound, each with its uniform and the

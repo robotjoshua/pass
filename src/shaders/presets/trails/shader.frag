@@ -31,8 +31,10 @@ uniform float uZoom; // @ui label="Zoom" group="Trail" min=-0.03 max=0.03 step=0
 // trail shifts toward it as it ages. White leaves the colours alone.
 uniform vec3 uTint; // @ui label="Tint" group="Trail" default=#ffffff
 
-// How many levels a texture can hold in each channel above black: 255, which
-// with black makes 256.
+// The steps the history is kept in: 255 above black, which with black makes
+// the 256 an 8-bit texture holds. PASS keeps the history in half floats where
+// the browser allows, which have finer steps, but rounding to these makes a
+// trail fade the same way on every machine.
 const float LEVELS = 255.0;
 
 void main() {
@@ -75,9 +77,9 @@ void main() {
   // faint ghost that never clears.
   faded -= sixtieths;
 
-  // The history can only be stored in whole levels, and on a fast screen a
-  // frame may take off less than half of one. Rounded to the nearest level
-  // it would never change. So round at random instead: a value of 3.2 goes
+  // The history is kept in whole levels, and on a fast screen a frame may
+  // take off less than half of one. Rounded to the nearest level it would
+  // never change. So round at random instead: a value of 3.2 goes
   // up to 4 in two frames out of ten and down to 3 in the other eight,
   // which is 3.2 on average. Adding a random number between 0 and 1 and
   // dropping the fraction does exactly that. The random number is new for

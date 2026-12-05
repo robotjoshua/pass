@@ -1,25 +1,29 @@
 import { createTexture } from './texture';
 
 /**
- * How a render target stores each pixel. `byte` is 8 bits a channel, which
- * every picture between passes uses. `half` is a 16-bit float a channel,
- * which holds numbers such as pixel coordinates and values below 0 or above
- * 1. Drawing into it needs `EXT_color_buffer_float` or
- * `EXT_color_buffer_half_float`; see `enableHalfFloatTargets`.
+ * How a render target stores each pixel. `byte` is 8 bits a channel: 256
+ * steps from 0 to 1, with anything outside clipped. `half` is a 16-bit float
+ * a channel, which keeps values below 0 and above 1, such as light brighter
+ * than white or a pixel position. Its steps are eight times finer near white
+ * and finer still toward black, because a float's steps shrink with the
+ * value it holds. Drawing into it needs `EXT_color_buffer_float` or
+ * `EXT_color_buffer_half_float`; see `chainFormat`.
  */
 export type RenderTargetFormat = 'byte' | 'half';
 
 /**
- * Switch on drawing into half-float targets and say whether it worked. A
- * WebGL2 context can read half-float textures, and filter them, without any
- * extension, but drawing into one needs either of the two named here. Call it
- * again after a lost context, which takes extensions with it.
+ * Choose how the pictures passed from one pass to the next are stored: in
+ * half floats where the browser can draw into them, which is nearly
+ * everywhere, and in bytes elsewhere. A WebGL2 context can read half-float
+ * textures, and filter them, without any extension, but drawing into one
+ * needs either of the two named here, and asking for one switches it on.
+ * Call it again after a lost context, which takes extensions with it.
  */
-export function enableHalfFloatTargets(gl: WebGL2RenderingContext): boolean {
-  return (
+export function chainFormat(gl: WebGL2RenderingContext): RenderTargetFormat {
+  const drawable =
     gl.getExtension('EXT_color_buffer_float') !== null ||
-    gl.getExtension('EXT_color_buffer_half_float') !== null
-  );
+    gl.getExtension('EXT_color_buffer_half_float') !== null;
+  return drawable ? 'half' : 'byte';
 }
 
 /**
@@ -37,7 +41,7 @@ export class RenderTarget {
     private readonly gl: WebGL2RenderingContext,
     width: number,
     height: number,
-    private readonly format: RenderTargetFormat = 'byte',
+    private readonly format: RenderTargetFormat,
   ) {
     this.texture = createTexture(gl);
     this.framebuffer = gl.createFramebuffer();
