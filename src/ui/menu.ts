@@ -6,8 +6,15 @@ import { markStep } from './pipeline-step';
 export type MenuItem =
   | {
       readonly label: string;
-      /** Marks the item as the current choice. */
+      /**
+       * Marks the item as the current choice, or not. An item that leaves it
+       * out is an action rather than a choice.
+       */
       readonly checked?: boolean;
+      /** The keys that do the same, shown at the right. */
+      readonly shortcut?: string;
+      /** Shown faint and skipped, for an action that cannot be taken now. */
+      readonly disabled?: boolean;
       /** The step of the pipeline the choice belongs to, whose colour its check takes. */
       readonly step?: PipelineStep;
       readonly onSelect: () => void;
@@ -48,21 +55,26 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[]): void 
       menu.append(el('div', { class: 'menu__separator', attrs: { role: 'separator' } }));
       continue;
     }
-    const button = el(
-      'button',
-      {
-        class: 'menu__item',
-        attrs: {
-          type: 'button',
-          role: 'menuitemradio',
-          tabindex: '-1',
-          'aria-checked': String(item.checked === true),
-        },
-      },
-      [el('span', { text: item.label })],
-    );
+    const attrs: Record<string, string> =
+      item.checked === undefined
+        ? { type: 'button', role: 'menuitem', tabindex: '-1' }
+        : {
+            type: 'button',
+            role: 'menuitemradio',
+            tabindex: '-1',
+            'aria-checked': String(item.checked),
+          };
+    const button = el('button', { class: 'menu__item', attrs }, [el('span', { text: item.label })]);
     if (item.checked === true) {
       button.append(icon(Check));
+    }
+    if (item.shortcut !== undefined) {
+      button.append(el('span', { class: 'menu__shortcut', text: item.shortcut }));
+    }
+    if (item.disabled === true) {
+      button.disabled = true;
+      menu.append(button);
+      continue;
     }
     if (item.step !== undefined) {
       markStep(button, item.step);

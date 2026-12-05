@@ -591,6 +591,21 @@
   color: var(--step);
 }
 
+.menu__item:disabled {
+  color: var(--color-text-faint);
+  pointer-events: none;
+}
+
+.menu__shortcut {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.menu__item:disabled > .menu__shortcut {
+  color: var(--color-text-faint);
+}
+
 .menu__separator {
   height: 1px;
   margin: var(--space-1) 0;
