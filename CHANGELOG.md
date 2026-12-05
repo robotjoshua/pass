@@ -224,6 +224,9 @@ All notable changes to PASS are recorded here. The format follows
 ### Changed
 
 - Every fold's chevron turns in 120ms rather than jumping.
+- A folded library keeps its place in the left panel. Its title used to drop
+  to the foot of the panel, far from where it was clicked, so the library
+  seemed to disappear; now it stays put and the stack keeps its size.
 
 - The interface is colour-coded by the five steps of the render pipeline,
   Load, Upload, Fit, Effects and Output, with the hues the tutorial deck uses.
