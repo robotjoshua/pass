@@ -1,2 +1,5 @@
 dist
+site
 package-lock.json
+# The gallery's pieces, kept exactly as PASS writes them
+gallery/public/pieces

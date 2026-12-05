@@ -1,0 +1,108 @@
+{
+  "format": "pass-stack",
+  "version": 2,
+  "output": {
+    "layer": "layer-2",
+    "output": 0
+  },
+  "nodes": {
+    "a": null,
+    "b": null,
+    "depth": null,
+    "output": null
+  },
+  "layers": [
+    {
+      "id": "layer-0",
+      "effect": "bloom",
+      "bypass": false,
+      "opacity": 1,
+      "blend": "normal",
+      "values": {
+        "uThreshold": 0.6,
+        "uIntensity": 1.4
+      },
+      "drives": {},
+      "inputs": {
+        "uInput": {
+          "media": "a"
+        }
+      },
+      "position": null,
+      "source": "/**\n * @name Bloom\n * @what Makes the brightest parts of the picture glow, spilling soft light\n *       into their surroundings, as a real lens does with strong highlights.\n * @how  PASS draws this shader several times a frame. Going down, the first\n *       draw keeps only the light above a brightness threshold, and each\n *       draw after it shrinks that to half the size, which blurs it a little\n *       more each time. Coming back up, each small, very blurred picture is\n *       enlarged and mixed with the sharper one above it, so the result\n *       holds a tight glow and a wide one together. The last draw adds that\n *       over the original picture. All of it is worked out on amounts of\n *       light, not on display values, so bright areas spread as they do\n *       through a lens.\n * @interview Bloom is a bright-pass filter and a blur, added back over the\n *            image. I do the blur as a pyramid: shrink the highlights by half\n *            six times, then enlarge and combine the levels, which gives a\n *            very wide glow for a few cheap, small passes.\n * @pyramid 6\n */\n\n#include \"color.glsl\"\n#include \"noise.glsl\"\n#include \"pyramid.glsl\"\n\n// How bright a pixel must be before it glows. Lower makes more of the\n// picture bloom.\nuniform float uThreshold; // @ui label=\"Threshold\" group=\"Bloom\" min=0 max=1 step=0.01 default=0.8\n\n// How gradually pixels near the threshold join in, which avoids hard cut-offs.\nuniform float uKnee; // @ui label=\"Softness\" group=\"Bloom\" min=0.01 max=0.5 step=0.01 default=0.2\n\n// How strong the glow is when it is added back.\nuniform float uIntensity; // @ui label=\"Intensity\" group=\"Bloom\" min=0 max=4 step=0.01 default=1\n\n// How much of the glow comes from the small, wide levels of the pyramid.\n// Low keeps it tight around each highlight; high lets it fill the frame.\nuniform float uSpread; // @ui label=\"Spread\" group=\"Bloom\" min=0 max=1 step=0.01 default=0.65\n\n// A colour the glow is multiplied by. White keeps the highlight's own colour.\nuniform vec3 uGlowTint; // @ui label=\"Tint\" group=\"Bloom\" default=#ffffff\n\n// The start of the pyramid: turn a tap of the picture into the light that\n// will glow. `pyramid.glsl` calls this for every position it reads at the\n// first level.\nvec3 firstLevelLight(vec3 picture) {\n  // 0 below the threshold, easing up to 1 across the knee above it. The\n  // threshold is compared with the picture's display brightness, so the\n  // slider matches what the eye sees.\n  float amount = smoothstep(uThreshold, uThreshold + uKnee, luminance(picture));\n  // Keep that share of the colour, as an amount of light.\n  return toLinear(picture) * amount;\n}\n\nvoid main() {\n  if (uStage == 1) {\n    // Going down: shrink the highlights to half the size of the draw before.\n    fragColor = storeLight(shrink(vUv));\n    return;\n  }\n\n  if (uStage == 2) {\n    // Coming back up: the wider glow from the smaller level beneath, and the\n    // tighter glow this level held on the way down.\n    vec3 wide = enlarge(vUv);\n    vec3 tight = readHeld(vUv);\n    // Mix the two. Every level does the same, so the top of the pyramid\n    // ends up holding a share of each: the tightest most, the widest least.\n    fragColor = storeLight(mix(tight, wide, uSpread));\n    return;\n  }\n\n  // The full-size draw. The picture arriving from the layer before this\n  // one, as an amount of light.\n  vec3 light = toLinear(texture(uInput, vUv).rgb);\n\n  // The finished glow from the top of the pyramid, tinted and scaled.\n  vec3 glow = enlarge(vUv) * uGlowTint * uIntensity;\n\n  // Add the glow the way light adds on a screen held in front of another:\n  // each channel moves toward white by the glow's share of what is left.\n  // Unlike a plain sum, this can never go past white, so bright areas keep\n  // their detail instead of clipping flat.\n  light = 1.0 - (1.0 - light) * (1.0 - min(glow, 1.0));\n\n  // Back to display values, with a dither so the wide, gentle glow does not\n  // break into bands.\n  fragColor = vec4(dither(toDisplay(light), gl_FragCoord.xy), 1.0);\n}\n"
+    },
+    {
+      "id": "layer-1",
+      "effect": "color-grade",
+      "bypass": false,
+      "opacity": 1,
+      "blend": "normal",
+      "values": {
+        "uTemperature": 0.2,
+        "uSplitAmount": 0.25
+      },
+      "drives": {},
+      "inputs": {
+        "uInput": {
+          "layer": "layer-0",
+          "output": 0
+        }
+      },
+      "position": null,
+      "source": "/**\n * @name Colour Grade\n * @what Adjusts exposure, contrast, saturation and white balance, shapes the\n *       shadows and midtones, and tints the dark and bright areas\n *       separately, to give footage a look.\n * @how  The picture is first turned from display values into amounts of\n *       light, because that is what a camera's controls act on. Exposure\n *       multiplies the light, white balance scales red against blue,\n *       contrast stretches tones away from mid grey, and saturation moves\n *       each colour away from its own grey. If those steps push white past\n *       what a screen can show, the top of the range is bent over so the\n *       highlights compress and do not clip. Back in display values, lift\n *       raises the blacks, gamma moves the midtones, and split toning mixes\n *       one colour into the dark areas and another into the bright ones.\n * @interview A colour grade is a chain of per-pixel maths with one texture\n *            read. I do the photographic steps in linear light, where a stop\n *            of exposure is a plain multiply by two, roll the highlights off\n *            so they never clip, then shape the tones in display space.\n */\n\n#include \"color.glsl\"\n\n// How much brighter or darker to make the picture, in photographic stops.\n// Each stop doubles or halves the light. Colourists call this control gain.\nuniform float uExposure; // @ui label=\"Exposure\" group=\"Tone\" min=-2 max=2 step=0.01 default=0\n\n// Above 1 pushes tones apart for a punchier picture; below 1 flattens it.\nuniform float uContrast; // @ui label=\"Contrast\" group=\"Tone\" min=0.5 max=1.5 step=0.01 default=1.06\n\n// Raises the darkest tones toward grey, or below 0 crushes them to black.\n// White stays where it is.\nuniform float uLift; // @ui label=\"Lift\" group=\"Tone\" min=-0.2 max=0.2 step=0.005 default=0\n\n// Brightens or darkens the midtones and leaves black and white in place.\nuniform float uGamma; // @ui label=\"Gamma\" group=\"Tone\" min=0.5 max=2 step=0.01 default=1\n\n// 0 is black and white, 1 leaves colour alone, 2 doubles it.\nuniform float uSaturation; // @ui label=\"Saturation\" group=\"Colour\" min=0 max=2 step=0.01 default=0.95\n\n// Saturation that acts mostly on dull colours and spares vivid ones, so\n// skin and already-strong colours do not turn garish.\nuniform float uVibrance; // @ui label=\"Vibrance\" group=\"Colour\" min=-1 max=1 step=0.01 default=0\n\n// Positive warms the picture toward orange; negative cools it toward blue.\nuniform float uTemperature; // @ui label=\"Temperature\" group=\"Colour\" min=-1 max=1 step=0.01 default=0.08\n\n// Positive adds magenta; negative adds green.\nuniform float uTint; // @ui label=\"Tint\" group=\"Colour\" min=-1 max=1 step=0.01 default=0\n\n// The colour mixed into the dark parts of the picture.\nuniform vec3 uShadowColor; // @ui label=\"Shadows\" group=\"Split tone\" default=#1d3a52\n\n// The colour mixed into the bright parts of the picture.\nuniform vec3 uHighlightColor; // @ui label=\"Highlights\" group=\"Split tone\" default=#ffd9a8\n\n// How strongly those two colours are mixed in.\nuniform float uSplitAmount; // @ui label=\"Amount\" group=\"Split tone\" min=0 max=1 step=0.01 default=0.15\n\n// Mid grey as an amount of light. A card that reflects 18% of the light\n// falling on it looks half-way between black and white, and photography\n// measures exposure and contrast from it.\nconst float MID_GREY = 0.18;\n\n// How far red and blue are scaled at the ends of the Temperature slider,\n// and green at the ends of Tint.\nconst float BALANCE_RANGE = 0.5;\n\n// The amount of light above which highlights start to be compressed, when\n// the grade has made the picture brighter than a screen can show. Tones\n// below it are never touched.\nconst float SHOULDER_START = 0.6;\n\n// The camera-style part of the grade, on amounts of light. It is a function\n// so that main() can also ask where pure white ends up.\nvec3 exposeAndBalance(vec3 light) {\n  // Exposure: multiply by 2 for each stop up, or halve for each stop down.\n  light *= exp2(uExposure);\n\n  // White balance: raise red and lower blue to warm, or the reverse to cool.\n  // Lowering green adds magenta, and raising it adds green.\n  vec3 balance = vec3(\n    1.0 + uTemperature * BALANCE_RANGE,\n    1.0 - uTint * BALANCE_RANGE,\n    1.0 - uTemperature * BALANCE_RANGE\n  );\n\n  // Scale the three so a grey keeps its brightness and only its colour\n  // shifts. Without this, warming the picture would also brighten it.\n  light *= balance / luminance(balance);\n\n  // Contrast: measure each value against mid grey as a ratio, and raise\n  // that ratio to a power. Mid grey itself (a ratio of 1) does not move.\n  // Brighter tones get brighter and darker ones darker, by the same number\n  // of stops on each side.\n  return MID_GREY * pow(light / MID_GREY, vec3(uContrast));\n}\n\n// Bend the top of the range so that `white`, the brightest value the grade\n// can produce, lands exactly on 1. Below the start of the shoulder nothing\n// changes. Above it the curve leaves at the same slope and flattens toward\n// the top, like the shoulder of a film stock.\nvec3 rollOff(vec3 light, float white) {\n  // How steep a straight line from the shoulder's start to `white` would\n  // have to be squeezed: the ratio of the range coming in to the room left.\n  float squeeze = (white - SHOULDER_START) / (1.0 - SHOULDER_START);\n\n  // How far each channel is along the stretch from the start to `white`.\n  vec3 along = clamp((light - SHOULDER_START) / (white - SHOULDER_START), 0.0, 1.0);\n\n  // A curve that is 0 at 0, 1 at 1, and starts out `squeeze` times steeper\n  // than a straight line, which is what lets it join the untouched tones\n  // below without a kink. When white is exactly 1 the squeeze is 1 and this\n  // is the straight line, so the picture is left alone.\n  vec3 curved = squeeze * along / (1.0 + (squeeze - 1.0) * along);\n\n  // Place the curve between the shoulder's start and 1.\n  vec3 bent = SHOULDER_START + (1.0 - SHOULDER_START) * curved;\n\n  // Use the bent value only for channels above the start of the shoulder.\n  return mix(light, bent, step(SHOULDER_START, light));\n}\n\nvoid main() {\n  // The picture arriving from the layer before this one, as an amount of\n  // light.\n  vec3 light = toLinear(texture(uInput, vUv).rgb);\n\n  // Exposure, white balance and contrast.\n  light = exposeAndBalance(light);\n\n  // The grey with the same brightness as this colour.\n  float grey = luminance(light);\n\n  // How colourful the pixel already is: 0 for a grey, 1 for a pure colour.\n  // It is the gap between its strongest and weakest channel, as a share of\n  // the strongest. The max() avoids dividing by zero on black.\n  float strongest = max(light.r, max(light.g, light.b));\n  float weakest = min(light.r, min(light.g, light.b));\n  float colorfulness = (strongest - weakest) / max(strongest, 0.0001);\n\n  // Saturation, with vibrance adding to it on dull pixels and fading out as\n  // the pixel gets more colourful.\n  float saturation = uSaturation * (1.0 + uVibrance * (1.0 - colorfulness));\n\n  // Blend between the grey and the colour. Going past 1 pushes the colour\n  // further from grey than it started.\n  light = mix(vec3(grey), light, saturation);\n\n  // Where pure white lands after the same exposure, balance and contrast.\n  // If that is past 1, the highlights would clip to a flat patch.\n  vec3 gradedWhite = exposeAndBalance(vec3(1.0));\n  float white = max(max(gradedWhite.r, max(gradedWhite.g, gradedWhite.b)), 1.0);\n\n  // Compress the highlights to fit. Saturation can push a channel below\n  // zero, which is not a real amount of light, so clear that first.\n  light = rollOff(max(light, 0.0), white);\n\n  // From here on the work is on display values, where black, mid grey and\n  // white are evenly spaced as the eye sees them.\n  vec3 color = toDisplay(light);\n\n  // Lift: add to each value in proportion to how far it is below white.\n  // Black moves by the full amount, mid grey by half, and white not at all.\n  color += uLift * (1.0 - color);\n\n  // Gamma: raise each value to a power. 0 and 1 are unchanged by any\n  // power, so only the tones between them move. Lift below zero can take a\n  // value under 0, which pow() cannot handle, so clear that first.\n  color = pow(max(color, 0.0), vec3(1.0 / uGamma));\n\n  // Split toning: choose the shadow colour in dark areas and the highlight\n  // colour in bright ones, with a smooth changeover through the midtones.\n  vec3 tone = mix(uShadowColor, uHighlightColor, smoothstep(0.0, 1.0, luminance(color)));\n\n  // Soft light blend of that tone over the picture. Mid grey in the tone\n  // changes nothing, lighter colours lift and darker ones deepen, so the\n  // picture is tinted without being flattened.\n  vec3 toned = mix(\n    2.0 * color * tone + color * color * (1.0 - 2.0 * tone),\n    sqrt(color) * (2.0 * tone - 1.0) + 2.0 * color * (1.0 - tone),\n    step(0.5, tone)\n  );\n\n  // Mix the toned version in by the chosen amount.\n  color = mix(color, toned, uSplitAmount);\n\n  // Keep the result in the displayable range and write it, fully opaque.\n  fragColor = vec4(clamp(color, 0.0, 1.0), 1.0);\n}\n"
+    },
+    {
+      "id": "layer-2",
+      "effect": "film-grain",
+      "bypass": false,
+      "opacity": 1,
+      "blend": "normal",
+      "values": {
+        "uGrainAmount": 0.08
+      },
+      "drives": {},
+      "inputs": {
+        "uInput": {
+          "layer": "layer-1",
+          "output": 0
+        }
+      },
+      "position": null,
+      "source": "/**\n * @name Film Grain\n * @what Adds fine animated grain, darkened corners and a slight colour fringe\n *       toward the edges, so clean digital footage reads as shot on film.\n * @how  The red and blue channels are read slightly further from and nearer\n *       to the centre than green, which separates colours at the edges like a\n *       cheap lens. A smooth falloff from the centre darkens the corners.\n *       Last, a hash function turns each pixel's position and the current\n *       frame number into a random brightness offset that changes 24 times a\n *       second. The offset is strongest in the middle tones and fades toward\n *       black and white, which is where film shows its grain.\n * @interview Film grain is per-pixel noise re-seeded every frame and scaled\n *            by how bright the pixel is, so it sits in the midtones, layered\n *            with a radial vignette and a small per-channel offset for\n *            chromatic aberration.\n */\n\n#include \"noise.glsl\"\n\n// How strong the grain is. 0 is none; above 0.3 is very gritty.\nuniform float uGrainAmount; // @ui label=\"Amount\" group=\"Grain\" min=0 max=0.5 step=0.01 default=0.1\n\n// The size of one grain, in pixels. Larger grain looks like faster film.\nuniform float uGrainSize; // @ui label=\"Size\" group=\"Grain\" min=1 max=4 step=0.1 default=1.5\n\n// How much the corners are darkened. 0 is none and 1 goes to black.\nuniform float uVignetteStrength; // @ui label=\"Strength\" group=\"Vignette\" min=0 max=1 step=0.01 default=0.35\n\n// How far from the centre the darkening starts. 1 is the middle of an edge.\nuniform float uVignetteRadius; // @ui label=\"Radius\" group=\"Vignette\" min=0.2 max=1.4 step=0.01 default=0.7\n\n// How gradually the darkening comes in past that radius.\nuniform float uVignetteSoftness; // @ui label=\"Softness\" group=\"Vignette\" min=0.05 max=1 step=0.01 default=0.6\n\n// How far red and blue separate at the edge of the frame.\nuniform float uFringeAmount; // @ui label=\"Amount\" group=\"Fringe\" min=0 max=0.02 step=0.0005 default=0.003\n\n// How many times a second the grain changes: the frame rate of cinema film.\nconst float GRAIN_FPS = 24.0;\n\n// How much each channel adds to perceived brightness.\nconst vec3 LUMA_WEIGHTS = vec3(0.2126, 0.7152, 0.0722);\n\n// How much grain is left in pure black and pure white, against 1 in the\n// midtones. Film shows its grain most in the middle tones.\nconst float GRAIN_FLOOR = 0.3;\n\nvoid main() {\n  // The arrow from the centre of the frame to this pixel.\n  vec2 fromCenter = vUv - 0.5;\n\n  // How far to pull red and blue apart here. It grows with distance from the\n  // centre, so the middle of the picture stays sharp.\n  vec2 fringe = fromCenter * uFringeAmount;\n\n  // Read red a little further out, green in place and blue a little further in.\n  float red = texture(uInput, vUv + fringe).r;\n  float green = texture(uInput, vUv).g;\n  float blue = texture(uInput, vUv - fringe).b;\n  vec3 color = vec3(red, green, blue);\n\n  // Distance from the centre, scaled so the middle of an edge is 1.\n  float distanceFromCenter = length(fromCenter) * 2.0;\n\n  // 0 inside the radius, rising smoothly to 1 beyond it. smoothstep avoids a\n  // visible ring where the darkening begins.\n  float vignette = smoothstep(\n    uVignetteRadius,\n    uVignetteRadius + uVignetteSoftness,\n    distanceFromCenter\n  );\n\n  // Darken the picture toward the corners by the chosen strength.\n  color *= 1.0 - vignette * uVignetteStrength;\n\n  // Which grain this pixel belongs to. gl_FragCoord is the pixel's position\n  // in real pixels, so the grain keeps its size whatever the frame size.\n  vec2 grainCell = floor(gl_FragCoord.xy / uGrainSize);\n\n  // A counter that steps up 24 times a second. Adding it to the seed gives\n  // every grain a new random value on each step.\n  float frameNumber = floor(uTime * GRAIN_FPS);\n\n  // Two random values for this grain and this frame. Their sum, less 1, runs\n  // from -1 to 1 and is usually near 0, like real grain: mostly fine, with\n  // the odd strong speck. It lightens and darkens equally, so the exposure\n  // does not shift. The 0.75 keeps its typical size the same as one random\n  // value's, so the Amount slider means what it always did.\n  vec2 seed = grainCell + frameNumber * 17.0;\n  float grain = (hash(seed) + hash(seed + vec2(53.0, 29.0)) - 1.0) * 0.75;\n\n  // Luminance: the perceived brightness of this pixel as a single number.\n  float brightness = clamp(dot(color, LUMA_WEIGHTS), 0.0, 1.0);\n\n  // How strongly this tone shows grain: 1 at mid grey, falling to the floor\n  // at black and at white. 4 x b x (1 - b) is an arch that peaks at 0.5.\n  float response = mix(GRAIN_FLOOR, 1.0, 4.0 * brightness * (1.0 - brightness));\n\n  // Add the grain to all three channels equally, so it has no colour.\n  color += grain * uGrainAmount * response;\n\n  // Write the result, fully opaque.\n  fragColor = vec4(color, 1.0);\n}\n"
+    }
+  ],
+  "timeline": {
+    "loop": true,
+    "shots": [],
+    "transitions": [],
+    "tracks": []
+  },
+  "inputs": {
+    "a": {
+      "source": {
+        "sample": "/samples/landscape.svg"
+      },
+      "fit": "fill",
+      "model": null,
+      "frameRate": null
+    },
+    "b": {
+      "source": null,
+      "fit": "fill",
+      "model": null,
+      "frameRate": null
+    },
+    "depth": {
+      "source": null,
+      "fit": "fill",
+      "model": null,
+      "frameRate": null
+    },
+    "white": "near",
+    "sound": null,
+    "audio": {
+      "sensitivity": 1,
+      "smoothing": 0.5
+    }
+  }
+}

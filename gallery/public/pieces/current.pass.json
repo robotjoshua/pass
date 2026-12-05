@@ -1,0 +1,84 @@
+{
+  "format": "pass-stack",
+  "version": 2,
+  "output": {
+    "layer": "layer-1",
+    "output": 0
+  },
+  "nodes": {
+    "a": null,
+    "b": null,
+    "depth": null,
+    "output": null
+  },
+  "layers": [
+    {
+      "id": "layer-0",
+      "effect": "noise-flow",
+      "bypass": false,
+      "opacity": 1,
+      "blend": "normal",
+      "values": {},
+      "drives": {},
+      "inputs": {
+        "uInput": {
+          "media": "a"
+        }
+      },
+      "position": null,
+      "source": "/**\n * @name Noise Flow\n * @what Draws a slow, flowing field of colour, like ink moving through\n *       water. It makes its own picture and ignores the layer beneath.\n * @how  Fractal noise is read twice to get a pair of numbers that vary\n *       smoothly across the frame. Those numbers are used to push the\n *       position at which the noise is read a third time, which folds the\n *       pattern into swirls. This is called domain warping. The final value\n *       picks a colour between three chosen colours, blended in OKLab, a way\n *       of writing colours that matches the eye, so the colours in between\n *       stay clean.\n * @interview The flow comes from domain warping: I feed noise into the\n *            coordinates of another noise lookup, so the pattern bends along\n *            itself, and animate the inner noise with time.\n */\n\n#include \"color.glsl\"\n#include \"noise.glsl\"\n\n// The colour of the low parts of the field.\nuniform vec3 uColorA; // @ui label=\"Colour A\" group=\"Colour\" default=#0b1026\n\n// The colour of the high parts of the field.\nuniform vec3 uColorB; // @ui label=\"Colour B\" group=\"Colour\" default=#3d5afe\n\n// The colour of the places where the field is being bent the most.\nuniform vec3 uColorC; // @ui label=\"Colour C\" group=\"Colour\" default=#b8c4ff\n\n// The size of the pattern. Higher shows more, smaller swirls.\nuniform float uScale; // @ui label=\"Scale\" group=\"Flow\" min=0.5 max=6 step=0.01 default=1.6\n\n// How fast the pattern moves.\nuniform float uSpeed; // @ui label=\"Speed\" group=\"Flow\" min=0 max=1 step=0.01 default=0.15\n\n// How strongly the pattern is folded into itself. 0 is plain cloudy noise.\nuniform float uWarp; // @ui label=\"Warp\" group=\"Flow\" min=0 max=4 step=0.01 default=1.8\n\nvoid main() {\n  // Width divided by height, used to keep the pattern from being stretched.\n  float aspect = uResolution.x / uResolution.y;\n\n  // This pixel's position in the noise.\n  vec2 position = vUv * vec2(aspect, 1.0) * uScale;\n\n  // How far the animation has run.\n  float time = uTime * uSpeed;\n\n  // Two noise values read from different places, so they are unrelated to\n  // each other. One drifts up and the other sideways over time. Together\n  // they are a small arrow that changes smoothly across the frame.\n  vec2 push = vec2(\n    fbm(position + vec2(0.0, time)),\n    fbm(position + vec2(5.2, 1.3) - vec2(time, 0.0))\n  );\n\n  // Read the noise again at a position moved by that arrow. Because the\n  // arrow itself comes from noise, the pattern is bent along its own shapes.\n  float field = fbm(position + push * uWarp);\n\n  // Fractal noise mostly lands between 0.2 and 0.75. Stretch that range to\n  // 0-1 so both end colours are reached.\n  field = smoothstep(0.2, 0.75, field);\n\n  // Blend from the first colour to the second across the field. The blend is\n  // done in OKLab, where it passes through clean in-between colours;\n  // blending display values would sag toward grey.\n  vec3 blended = mix(displayToOklab(uColorA), displayToOklab(uColorB), field);\n\n  // The length of the arrow says how strongly this spot is being pushed.\n  // Tint those spots with the third colour to pick out the folds.\n  float fold = smoothstep(0.6, 1.0, length(push));\n  blended = mix(blended, displayToOklab(uColorC), fold * field);\n\n  // Back to a colour the screen can show, with a dither so the slow\n  // gradients do not break into bands, fully opaque.\n  fragColor = vec4(dither(oklabToDisplay(blended), gl_FragCoord.xy), 1.0);\n}\n"
+    },
+    {
+      "id": "layer-1",
+      "effect": "bloom",
+      "bypass": false,
+      "opacity": 1,
+      "blend": "normal",
+      "values": {
+        "uThreshold": 0.5,
+        "uIntensity": 1.2
+      },
+      "drives": {},
+      "inputs": {
+        "uInput": {
+          "layer": "layer-0",
+          "output": 0
+        }
+      },
+      "position": null,
+      "source": "/**\n * @name Bloom\n * @what Makes the brightest parts of the picture glow, spilling soft light\n *       into their surroundings, as a real lens does with strong highlights.\n * @how  PASS draws this shader several times a frame. Going down, the first\n *       draw keeps only the light above a brightness threshold, and each\n *       draw after it shrinks that to half the size, which blurs it a little\n *       more each time. Coming back up, each small, very blurred picture is\n *       enlarged and mixed with the sharper one above it, so the result\n *       holds a tight glow and a wide one together. The last draw adds that\n *       over the original picture. All of it is worked out on amounts of\n *       light, not on display values, so bright areas spread as they do\n *       through a lens.\n * @interview Bloom is a bright-pass filter and a blur, added back over the\n *            image. I do the blur as a pyramid: shrink the highlights by half\n *            six times, then enlarge and combine the levels, which gives a\n *            very wide glow for a few cheap, small passes.\n * @pyramid 6\n */\n\n#include \"color.glsl\"\n#include \"noise.glsl\"\n#include \"pyramid.glsl\"\n\n// How bright a pixel must be before it glows. Lower makes more of the\n// picture bloom.\nuniform float uThreshold; // @ui label=\"Threshold\" group=\"Bloom\" min=0 max=1 step=0.01 default=0.8\n\n// How gradually pixels near the threshold join in, which avoids hard cut-offs.\nuniform float uKnee; // @ui label=\"Softness\" group=\"Bloom\" min=0.01 max=0.5 step=0.01 default=0.2\n\n// How strong the glow is when it is added back.\nuniform float uIntensity; // @ui label=\"Intensity\" group=\"Bloom\" min=0 max=4 step=0.01 default=1\n\n// How much of the glow comes from the small, wide levels of the pyramid.\n// Low keeps it tight around each highlight; high lets it fill the frame.\nuniform float uSpread; // @ui label=\"Spread\" group=\"Bloom\" min=0 max=1 step=0.01 default=0.65\n\n// A colour the glow is multiplied by. White keeps the highlight's own colour.\nuniform vec3 uGlowTint; // @ui label=\"Tint\" group=\"Bloom\" default=#ffffff\n\n// The start of the pyramid: turn a tap of the picture into the light that\n// will glow. `pyramid.glsl` calls this for every position it reads at the\n// first level.\nvec3 firstLevelLight(vec3 picture) {\n  // 0 below the threshold, easing up to 1 across the knee above it. The\n  // threshold is compared with the picture's display brightness, so the\n  // slider matches what the eye sees.\n  float amount = smoothstep(uThreshold, uThreshold + uKnee, luminance(picture));\n  // Keep that share of the colour, as an amount of light.\n  return toLinear(picture) * amount;\n}\n\nvoid main() {\n  if (uStage == 1) {\n    // Going down: shrink the highlights to half the size of the draw before.\n    fragColor = storeLight(shrink(vUv));\n    return;\n  }\n\n  if (uStage == 2) {\n    // Coming back up: the wider glow from the smaller level beneath, and the\n    // tighter glow this level held on the way down.\n    vec3 wide = enlarge(vUv);\n    vec3 tight = readHeld(vUv);\n    // Mix the two. Every level does the same, so the top of the pyramid\n    // ends up holding a share of each: the tightest most, the widest least.\n    fragColor = storeLight(mix(tight, wide, uSpread));\n    return;\n  }\n\n  // The full-size draw. The picture arriving from the layer before this\n  // one, as an amount of light.\n  vec3 light = toLinear(texture(uInput, vUv).rgb);\n\n  // The finished glow from the top of the pyramid, tinted and scaled.\n  vec3 glow = enlarge(vUv) * uGlowTint * uIntensity;\n\n  // Add the glow the way light adds on a screen held in front of another:\n  // each channel moves toward white by the glow's share of what is left.\n  // Unlike a plain sum, this can never go past white, so bright areas keep\n  // their detail instead of clipping flat.\n  light = 1.0 - (1.0 - light) * (1.0 - min(glow, 1.0));\n\n  // Back to display values, with a dither so the wide, gentle glow does not\n  // break into bands.\n  fragColor = vec4(dither(toDisplay(light), gl_FragCoord.xy), 1.0);\n}\n"
+    }
+  ],
+  "timeline": {
+    "loop": true,
+    "shots": [],
+    "transitions": [],
+    "tracks": []
+  },
+  "inputs": {
+    "a": {
+      "source": null,
+      "fit": "fill",
+      "model": null,
+      "frameRate": null
+    },
+    "b": {
+      "source": null,
+      "fit": "fill",
+      "model": null,
+      "frameRate": null
+    },
+    "depth": {
+      "source": null,
+      "fit": "fill",
+      "model": null,
+      "frameRate": null
+    },
+    "white": "near",
+    "sound": null,
+    "audio": {
+      "sensitivity": 1,
+      "smoothing": 0.5
+    }
+  }
+}

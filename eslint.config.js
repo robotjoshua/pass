@@ -3,17 +3,22 @@ import prettier from 'eslint-config-prettier';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'player/dist', 'eslint.config.js'] },
+  { ignores: ['dist', 'player/dist', 'site', 'eslint.config.js'] },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   ...tseslint.configs.stylisticTypeChecked,
   {
     languageOptions: {
       parserOptions: {
-        // The app, the Node-side config files and the PASS Player package
-        // have a tsconfig each, so each file is checked against the one
+        // The app, the Node-side config files, the PASS Player package and
+        // the gallery have a tsconfig each, so each file is checked against the one
         // that includes it.
-        project: ['./tsconfig.json', './tsconfig.node.json', './player/tsconfig.json'],
+        project: [
+          './tsconfig.json',
+          './tsconfig.node.json',
+          './player/tsconfig.json',
+          './gallery/tsconfig.json',
+        ],
         tsconfigRootDir: import.meta.dirname,
       },
     },

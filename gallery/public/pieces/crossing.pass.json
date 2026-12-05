@@ -1,0 +1,92 @@
+{
+  "format": "pass-stack",
+  "version": 2,
+  "output": {
+    "layer": "layer-0",
+    "output": 0
+  },
+  "nodes": {
+    "a": null,
+    "b": null,
+    "depth": null,
+    "output": null
+  },
+  "layers": [
+    {
+      "id": "layer-0",
+      "effect": "dissolve",
+      "bypass": false,
+      "opacity": 1,
+      "blend": "normal",
+      "values": {},
+      "drives": {},
+      "inputs": {
+        "uInput": {
+          "media": "a"
+        },
+        "uInputB": {
+          "media": "b"
+        }
+      },
+      "position": null,
+      "source": "/**\n * @name Dissolve\n * @what Eats the picture away in ragged patches to reveal the second input,\n *       with a glowing line along the edge of the patches, like paper\n *       burning.\n * @how  Fractal noise gives every pixel a fixed number between 0 and 1. As\n *       progress rises past a pixel's number, that pixel switches from the\n *       first picture to the second, so the shape of the noise becomes the\n *       shape of the dissolve. Pixels whose number is close to the current\n *       progress are on the edge, and those are lit with the edge colour.\n * @interview A dissolve compares a noise texture against a threshold that\n *            rises with progress; pixels just crossing the threshold form\n *            the edge, which I light up.\n */\n\n#include \"noise.glsl\"\n\n// The size of the patches. Higher gives more, smaller ones.\nuniform float uScale; // @ui label=\"Scale\" group=\"Pattern\" min=0.5 max=12 step=0.01 default=3.5\n\n// 0 dissolves everywhere at once. 1 makes it travel across the frame from\n// left to right.\nuniform float uSweep; // @ui label=\"Sweep\" group=\"Pattern\" min=0 max=1 step=0.01 default=0.3\n\n// How wide the soft edge between the two pictures is.\nuniform float uEdgeWidth; // @ui label=\"Width\" group=\"Edge\" min=0.005 max=0.2 step=0.001 default=0.04\n\n// The colour of the glow along the edge.\nuniform vec3 uEdgeColor; // @ui label=\"Colour\" group=\"Edge\" default=#ff9a4a\n\n// How bright that glow is. 0 hides it.\nuniform float uEdgeGlow; // @ui label=\"Glow\" group=\"Edge\" min=0 max=3 step=0.01 default=0.8\n\nvoid main() {\n  // Read both pictures.\n  vec3 first = texture(uInput, vUv).rgb;\n  vec3 second = texture(uInputB, vUv).rgb;\n\n  // Width divided by height, used to keep the patches from being stretched.\n  float aspect = uResolution.x / uResolution.y;\n\n  // This pixel's fixed number. Fractal noise mostly lands between 0.2 and\n  // 0.75, so that range is stretched to 0-1 to use the whole of progress.\n  float order = smoothstep(0.2, 0.75, fbm(vUv * vec2(aspect, 1.0) * uScale));\n\n  // Blend that number toward the pixel's left-to-right position, which makes\n  // pixels on the left go first and so sweeps the dissolve across.\n  order = mix(order, vUv.x, uSweep);\n\n  // The threshold the numbers are compared with. It starts just below 0 and\n  // ends just above 1, so progress 0 shows only the first picture and 1 only\n  // the second, soft edge included.\n  float threshold = mix(-uEdgeWidth, 1.0 + uEdgeWidth, uProgress);\n\n  // 1 where the threshold has passed this pixel's number, 0 where it has\n  // not, blending smoothly across the edge width.\n  float showSecond = 1.0 - smoothstep(threshold - uEdgeWidth, threshold + uEdgeWidth, order);\n\n  // Choose between the two pictures.\n  vec3 color = mix(first, second, showSecond);\n\n  // A value that is 0 where either picture shows alone and rises to 1 in the\n  // middle of the blend, which traces a line along the edge of the patches.\n  float edgeLine = 4.0 * showSecond * (1.0 - showSecond);\n\n  // Add light along that line, so the edge glows instead of just tinting.\n  color += uEdgeColor * edgeLine * uEdgeGlow;\n\n  // Write the result, fully opaque.\n  fragColor = vec4(color, 1.0);\n}\n"
+    }
+  ],
+  "timeline": {
+    "loop": true,
+    "shots": [
+      {
+        "source": {
+          "sample": "/samples/landscape.svg"
+        },
+        "hold": 2.5
+      },
+      {
+        "source": {
+          "sample": "/samples/shapes.svg"
+        },
+        "hold": 2.5
+      }
+    ],
+    "transitions": [
+      {
+        "layer": "layer-0",
+        "duration": 1.6,
+        "easing": "ease-in-out",
+        "curve": [
+          0.42,
+          0,
+          0.58,
+          1
+        ]
+      }
+    ],
+    "tracks": []
+  },
+  "inputs": {
+    "a": {
+      "source": null,
+      "fit": "fill",
+      "model": null,
+      "frameRate": null
+    },
+    "b": {
+      "source": null,
+      "fit": "fill",
+      "model": null,
+      "frameRate": null
+    },
+    "depth": {
+      "source": null,
+      "fit": "fill",
+      "model": null,
+      "frameRate": null
+    },
+    "white": "near",
+    "sound": null,
+    "audio": {
+      "sensitivity": 1,
+      "smoothing": 0.5
+    }
+  }
+}
