@@ -220,8 +220,31 @@ All notable changes to PASS are recorded here. The format follows
   with the timeline and shows the right frame while scrubbing or seeking.
   Videos off screen are paused. In every export, a video given as a shot
   with `setShot` or as a `THREE.VideoTexture` does the same.
+- The graph view zooms. Ctrl+wheel or a trackpad pinch zooms around the
+  pointer, from 40% to 150%; the wheel alone still pans. The graph fits
+  itself in view when it is first shown, on `Home` and on a double-click of
+  the background, and fits again when the dock changes size until it is
+  panned or zoomed by hand.
+- An add menu in the graph view: `Shift+A`, or a right-click on the
+  background, opens a searchable list of the library's effects at the
+  pointer. The effect is added after the selected layer, as from the
+  library, and its node goes where the menu opened.
+- A faint dot grid behind the graph, which pans and zooms with it.
+- With no layers, the graph says how to start.
 
 ### Changed
+
+- The wires of the node under the pointer, the node being dragged and the
+  selected node are drawn over the other nodes, a little wider, so a wire
+  that runs behind other nodes can be followed. A long wire that passed
+  under a node used to look plugged into one of its sockets.
+- A bypassed node dims its labels as well as its title, and a line across it
+  shows the input it passes on to each output.
+- A node's border brightens on hover, its title shows a grab cursor, the
+  selected or dragged node has a stronger outline, and the socket a dragged
+  wire would plug into grows.
+- With no layers, the Output node waits beside Input A instead of under the
+  Depth node.
 
 - Every fold's chevron turns in 120ms rather than jumping.
 - A folded library keeps its place in the left panel. Its title used to drop

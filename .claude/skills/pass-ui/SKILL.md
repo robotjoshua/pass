@@ -254,19 +254,27 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
 - **Nodes.** A node in the graph view is a 160px panel-coloured box with a
   hairline border: a 28px title in 12px medium, then a 24px row for each
   output (label right) and each input (label left), in `--color-text-muted`.
-  The selected node takes `--color-active` and a `--color-text-faint` border.
+  A node's border brightens to `--color-text-faint` on hover, and its title
+  shows a grab cursor. The selected node, and a node being dragged, take
+  `--color-active` and a `--color-text-muted` border.
   A 2px rule on its left edge is the colour of its step: Load for an input,
   Effects for a layer, Output for the output. The selected node does not take
   the accent and its rule does not change; the selected layer is marked
-  once, on its row in the stack. A bypassed node dims its title to
-  `--color-text-faint`.
+  once, on its row in the stack. A bypassed node dims its title and rows to
+  `--color-text-faint`, and a `--color-text-faint` line crosses it from the
+  input to each output that passes that input on.
 - **Sockets and wires.** A socket is an 8px circle astride the node's edge,
   hollow when empty and filled `--color-text-muted` when wired. Wires are
   1.5px curves in `--color-text-faint`, drawn under the nodes; the one being
   dragged is `--color-text-muted`. A wire in place, and a wired socket at
   either end of it, takes the step colour of the node it leaves: Load from
   an input, Effects from a layer. Nothing else in the graph is colour-coded.
-  The row a dragged wire would plug into shows the hover fill.
+  The row a dragged wire would plug into shows the hover fill, and its
+  socket grows a quarter.
+  A wire keeps its width at any zoom. The wires of the node under the
+  pointer, the node being dragged and the selected node are drawn again over
+  the nodes, 2px wide, so a wire that runs behind other nodes can be
+  followed to its end.
 - **Scrubbers.** Where a slider will not fit, a mono number that is dragged
   sideways to change it, muted at rest. Shift-drag is ten times finer and
   double-click resets, the same as a slider.
@@ -317,6 +325,21 @@ everywhere; content still scrolls.
   the frame line when asked to, shows a dash for a figure it does not have,
   and is hidden while the editor is over the preview. The graph view docks under it on `--color-bg`, closed by
   default, with no title bar or toolbar of its own.
+- **Graph canvas**: a 1px dot grid in `--color-border` every
+  `--size-graph-grid`, which pans and zooms with the nodes (the dots are the
+  one radial gradient in the chrome, and read as dots, not a gradient). The
+  wheel pans; Ctrl+wheel or a pinch zooms around the pointer, from 40% to
+  150%. The graph fits itself in view when first shown, on `Home` and on a
+  double-click of the background, gliding there in 180ms, and fits again
+  when the dock changes size until it is panned or zoomed by hand. With no
+  layers, one line in 12px `--color-text-faint` at the bottom left says how
+  to start.
+- **Add menu**: `Shift+A`, or a right-click on the graph's background,
+  opens a menu at the pointer: a search field over the library's effects,
+  under their categories in the section label style, in the library's
+  order. Typing narrows it by name; the arrow keys move a hover fill through
+  it, Enter adds, Escape closes. The effect is added the way the library adds
+  it, after the selected layer, and its node goes where the menu opened.
 - **Strip under the preview**: a Stack and Scratch text switch at the left;
   while the scratch shows, two icon buttons follow it, Add to stack and
   Save to the layer it was opened from (named in the tooltip, and absent
