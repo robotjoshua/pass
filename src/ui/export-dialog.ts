@@ -64,6 +64,11 @@ const CODE_ROWS: readonly {
     description: 'A script that defines <pass-effect>.',
   },
   {
+    format: 'player',
+    name: 'Player file',
+    description: 'A file the PASS Player package plays.',
+  },
+  {
     format: 'three',
     name: 'Three.js',
     description: 'A module for a three.js renderer.',
