@@ -73,6 +73,9 @@ author tests by hand.
 35. The gallery: pieces in `gallery/` played by the PASS Player, a poster in
     the Player file, `?stack=` links into the studio, and a GitHub Pages
     site built from both
+36. The visuals: seventeen procedural pictures in five new library
+    categories, each with Minimal, Complex and Experimental presets; a still
+    of every effect beside its library row; and an automatic render scale
 
 Stage 8 was added on 2026-12-03 at the author's request. The decisions behind
 it:
@@ -233,6 +236,11 @@ it. When the first real file lands in a folder, delete its `.gitkeep`.
 - **Performance budget.** A typical three-effect stack holds 60fps at high
   quality on a mid-range laptop. Measure before and after any change to the
   render path, and say in the report if a stage cost frame time.
+- **The automatic render scale changes the frame's size by itself.**
+  `perf/auto-scale.ts` moves the scale a step when the GPU's time for a
+  frame leaves the budget, and a resize clears what feedback effects
+  remember. It waits between moves for that reason; keep any change to it
+  slow to act, and test it with made-up timings as well as a real stack.
 
 ## Media sources
 
