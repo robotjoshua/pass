@@ -1,0 +1,54 @@
+{
+  "category": "Optical",
+  "tier": "common",
+  "presets": [
+    {
+      "name": "Soap Film",
+      "values": {}
+    },
+    {
+      "name": "Minimal",
+      "values": {
+        "uLiquidScale": 0.7,
+        "uLiquidThickness": 420,
+        "uLiquidDrainage": 0.8,
+        "uLiquidTurbulence": 0.22,
+        "uLiquidStreaks": 0.1,
+        "uLiquidLightSpread": 0.5,
+        "uLiquidFlowSpeed": 0.1,
+        "uLiquidSeed": 21
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uLiquidScale": 2.0,
+        "uLiquidThickness": 760,
+        "uLiquidDrainage": 0.3,
+        "uLiquidTurbulence": 0.85,
+        "uLiquidStreaks": 0.4,
+        "uLiquidViewAngle": 40,
+        "uLiquidLightSpread": 0.95,
+        "uLiquidSeed": 112
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uLiquidBacking": 1,
+        "uLiquidIndex": 1.9,
+        "uLiquidViewAngle": 55,
+        "uLiquidScale": 0.75,
+        "uLiquidThickness": 820,
+        "uLiquidDrainage": 0.0,
+        "uLiquidTurbulence": 1.3,
+        "uLiquidStreaks": 0.6,
+        "uLiquidExposure": 0.2,
+        "uLiquidLightSpread": 0.66,
+        "uLiquidLightColor": "#dfe9ff",
+        "uLiquidBackdrop": "#03060c",
+        "uLiquidSeed": 301
+      }
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "category": "Optical",
+  "tier": "common",
+  "presets": [
+    {
+      "name": "Studio Glass",
+      "values": {}
+    },
+    {
+      "name": "Minimal",
+      "values": {
+        "uOpticalShape": 1,
+        "uOpticalSolids": 1,
+        "uOpticalChrome": 0,
+        "uOpticalLines": 0,
+        "uOpticalDispersion": 0.2,
+        "uOpticalOrbitSpeed": 2,
+        "uOpticalSpeed": 0.2,
+        "uOpticalBackdrop": "#c9c6c0",
+        "uOpticalGlassColor": "#eef3f2",
+        "uOpticalDistance": 4.4,
+        "uOpticalSeed": 4
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uOpticalSolids": 4,
+        "uOpticalChrome": 0.5,
+        "uOpticalDispersion": 0.8,
+        "uOpticalIndex": 1.62,
+        "uOpticalDistance": 4.2,
+        "uOpticalLines": 0.7,
+        "uOpticalSeed": 131
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uOpticalShape": 4,
+        "uOpticalSolids": 4,
+        "uOpticalChrome": 0,
+        "uOpticalIndex": 2.4,
+        "uOpticalDispersion": 1,
+        "uOpticalLines": 1,
+        "uOpticalGlassColor": "#f1dbe8",
+        "uOpticalLightColor": "#e6efff",
+        "uOpticalBackdrop": "#060a14",
+        "uOpticalDistance": 3.8,
+        "uOpticalOrbitSpeed": 8,
+        "uOpticalSeed": 302
+      }
+    }
+  ]
+}
