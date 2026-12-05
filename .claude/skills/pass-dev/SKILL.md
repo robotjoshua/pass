@@ -53,6 +53,14 @@ author tests by hand.
 26. The scratch: a shader written away from the stack, drawn by its own
     renderer, which can come from a layer, be saved back to it or join the
     stack
+27. The scratch's file: under the dev server the scratch is also
+    `.pass/scratch.frag`, which an editor or Claude Code can change, and the
+    Claude tab can write into the scratch
+28. Iterate passes (`@iterate N` and `uIterated`), a shared jump flood, and
+    Shape Wipe built on it
+29. The timeline: shots played through inputs A and B, with a transition
+    between each two, saved with the stack and played by every export
+30. Keys on controls: sliders animated along the timeline, eased key to key
 
 Stage 8 was added on 2026-12-03 at the author's request. The decisions behind
 it:
