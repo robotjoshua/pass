@@ -39,6 +39,8 @@ export interface ExportSource {
    * comes from.
    */
   readonly readInput: (slot: InputSlot) => InputPixels | null;
+  /** The frame the preview shows, as an image's data URL, for a Player file's poster. */
+  readonly readFrame: () => string | null;
 }
 
 /**
@@ -102,6 +104,6 @@ export function exportCode(format: CodeFormat, source: ExportSource): ExportFile
     case 'component':
       return exportWebComponent(model, media);
     case 'player':
-      return exportPlayerFile(model, media);
+      return exportPlayerFile(model, media, source.readFrame());
   }
 }

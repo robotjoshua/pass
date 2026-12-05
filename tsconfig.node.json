@@ -1,8 +1,9 @@
 {
-  // The files that run in Node rather than the browser: the Vite config and
-  // the dev server's library writer and scratch file. They get Node's types;
-  // the app in `tsconfig.json` does not, so browser code cannot reach for
-  // `process`.
+  // The files that run in Node rather than the browser: the Vite configs,
+  // the dev server's library writer and scratch file, and the plugin that
+  // hands the PASS Player and the gallery the export runtime. They get
+  // Node's types; the app in `tsconfig.json` does not, so browser code
+  // cannot reach for `process`.
   // The library writer checks meta.json with the app's own code, which names
   // WebGL types, so the DOM's types are here as well.
   "compilerOptions": {
@@ -25,5 +26,12 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["vite.config.ts", "vite-library.ts", "vite-scratch.ts", "player/vite.config.ts"]
+  "include": [
+    "vite.config.ts",
+    "vite-library.ts",
+    "vite-scratch.ts",
+    "player/vite.config.ts",
+    "player/vite-runtime.ts",
+    "gallery/vite.config.ts"
+  ]
 }

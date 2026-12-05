@@ -1,8 +1,9 @@
 # Dependencies
 node_modules/
 
-# Build output
+# Build output, and the site the gallery and the studio are built into
 dist/
+site/
 *.tsbuildinfo
 
 # The scratch's files, which the dev server keeps for editing from outside PASS

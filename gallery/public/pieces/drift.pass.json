@@ -1,0 +1,90 @@
+{
+  "format": "pass-stack",
+  "version": 2,
+  "output": {
+    "layer": "layer-1",
+    "output": 0
+  },
+  "nodes": {
+    "a": null,
+    "b": null,
+    "depth": null,
+    "output": null
+  },
+  "layers": [
+    {
+      "id": "layer-0",
+      "effect": "ripple",
+      "bypass": false,
+      "opacity": 1,
+      "blend": "normal",
+      "values": {
+        "uFollowPointer": false,
+        "uRippleStrength": 0.02,
+        "uRingDensity": 24
+      },
+      "drives": {},
+      "inputs": {
+        "uInput": {
+          "media": "a"
+        }
+      },
+      "position": null,
+      "source": "/**\n * @name Ripple\n * @what Sends soft rings out across the picture from the pointer or from a\n *       fixed point, bending it like the surface of water.\n * @how  The distance from each pixel to the centre drives a sine wave that\n *       travels outward over time and fades with distance. That wave nudges\n *       the position each pixel reads from, which bends the picture. The same\n *       wave lightens the crests slightly, so the rings catch the light.\n * @interview A ripple is a UV displacement: I offset where each pixel samples\n *            the texture by a sine of its distance from a point, animated\n *            with time.\n */\n\n// When on, the rings spread from the pointer. When off, from the centre below.\nuniform bool uFollowPointer; // @ui label=\"Follow pointer\" group=\"Source\" default=true\n\n// Where the rings start when they are not following the pointer.\nuniform vec2 uCenter; // @ui label=\"Centre\" group=\"Source\" min=0 max=1 step=0.01 default=0.5,0.5\n\n// The largest distance a pixel is pushed, as a fraction of the frame height.\nuniform float uRippleStrength; // @ui label=\"Strength\" group=\"Rings\" min=0 max=0.05 step=0.001 default=0.01\n\n// How tightly packed the rings are. Higher means more, thinner rings.\nuniform float uRingDensity; // @ui label=\"Density\" group=\"Rings\" min=5 max=80 step=1 default=40\n\n// How fast the rings travel outward, in radians of the wave per second.\nuniform float uRingSpeed; // @ui label=\"Speed\" group=\"Rings\" min=0 max=10 step=0.1 default=4\n\n// How quickly the ripple dies away from its centre. Higher keeps it local.\nuniform float uRippleFalloff; // @ui label=\"Falloff\" group=\"Rings\" min=0 max=12 step=0.1 default=5\n\n// How much the crests of the rings are lightened. 0 bends without shading.\nuniform float uHighlight; // @ui label=\"Highlight\" group=\"Rings\" min=0 max=0.5 step=0.01 default=0.08\n\nvoid main() {\n  // Width divided by height. Multiplying x by this makes one unit the same\n  // length on both axes, so the rings stay round on a wide frame.\n  float aspect = uResolution.x / uResolution.y;\n\n  // The point the rings spread from.\n  vec2 center = uFollowPointer ? uMouse : uCenter;\n\n  // The arrow from that point to this pixel, in those square units.\n  vec2 fromCenter = (vUv - center) * vec2(aspect, 1.0);\n\n  // How far this pixel is from the centre of the rings.\n  float distanceFromCenter = length(fromCenter);\n\n  // A wave that depends on distance, so it forms rings, and on time, so the\n  // rings move. Subtracting time makes them travel outward.\n  float wave = sin(distanceFromCenter * uRingDensity - uTime * uRingSpeed);\n\n  // Fade the wave smoothly to nothing as the distance grows.\n  float falloff = exp(-distanceFromCenter * uRippleFalloff);\n\n  // The direction pointing straight away from the centre, length one. The\n  // max() avoids dividing by zero for the pixel exactly at the centre.\n  vec2 direction = fromCenter / max(distanceFromCenter, 0.0001);\n\n  // Push the reading position along that direction by the faded wave. The\n  // division undoes the aspect correction so the push is back in 0-1 units.\n  vec2 uv = vUv + direction * wave * falloff * uRippleStrength / vec2(aspect, 1.0);\n\n  // Read the picture at the displaced position.\n  vec3 color = texture(uInput, uv).rgb;\n\n  // Lighten the crests and darken the troughs a little, fading with distance\n  // like the bending does.\n  color += wave * falloff * uHighlight;\n\n  // Write the result, fully opaque.\n  fragColor = vec4(color, 1.0);\n}\n"
+    },
+    {
+      "id": "layer-1",
+      "effect": "trails",
+      "bypass": false,
+      "opacity": 1,
+      "blend": "normal",
+      "values": {
+        "uPersistence": 0.85,
+        "uZoom": 0.004
+      },
+      "drives": {},
+      "inputs": {
+        "uInput": {
+          "layer": "layer-0",
+          "output": 0
+        }
+      },
+      "position": null,
+      "source": "/**\n * @name Trails\n * @what Leaves a fading trail behind anything that moves, so motion smears\n *       into streaks and echoes instead of vanishing from one frame to the\n *       next.\n * @how  The pass keeps its own output from the last frame. Each frame it\n *       reads that history, optionally enlarged a little so it drifts\n *       outward, dims and tints it, and then keeps whichever is brighter at\n *       each pixel: the faded history or the new picture. Because the result\n *       becomes the next frame's history, every frame adds one more fading\n *       copy. How much the history is dimmed depends on how long the frame\n *       lasted, so a trail lasts as long on a fast screen as on a slow one.\n * @interview Trails are a feedback loop: I blend each new frame with a\n *            faded copy of the pass's own previous output, so old frames\n *            decay instead of disappearing. The fade is raised to the power\n *            of the frame's length, which makes the trail's length a matter\n *            of time and not of frame rate.\n */\n\n#include \"noise.glsl\"\n\n// How much of the history survives each sixtieth of a second. 0 leaves no\n// trail and values close to 1 leave very long ones.\nuniform float uPersistence; // @ui label=\"Persistence\" group=\"Trail\" min=0 max=0.99 step=0.01 default=0.9\n\n// How far the history grows each sixtieth of a second. Above zero the trail\n// drifts outward from the centre; below zero it sinks inward.\nuniform float uZoom; // @ui label=\"Zoom\" group=\"Trail\" min=-0.03 max=0.03 step=0.001 default=0\n\n// A colour the history is multiplied by each sixtieth of a second, so the\n// trail shifts toward it as it ages. White leaves the colours alone.\nuniform vec3 uTint; // @ui label=\"Tint\" group=\"Trail\" default=#ffffff\n\n// The steps the history is kept in: 255 above black, which with black makes\n// the 256 an 8-bit texture holds. PASS keeps the history in half floats where\n// the browser allows, which have finer steps, but rounding to these makes a\n// trail fade the same way on every machine.\nconst float LEVELS = 255.0;\n\nvoid main() {\n  // The picture arriving from the layer before this one.\n  vec3 fresh = texture(uInput, vUv).rgb;\n\n  // How long this frame lasted, counted in sixtieths of a second. The\n  // controls say what happens in one sixtieth, the length of a frame on most\n  // screens. On a screen that draws 120 frames a second this is a half, and\n  // each frame then does half as much, so the trail comes out the same.\n  float sixtieths = uDelta * 60.0;\n\n  // How much the history has grown over the frame. Growing by a share each\n  // sixtieth compounds, like interest, so the share is raised to the power\n  // of the number of sixtieths. A plain multiplication would drift slightly\n  // faster at some frame rates than at others.\n  float shrink = pow(1.0 - uZoom, sixtieths);\n\n  // Where to read the history. Measuring from the centre and shrinking that\n  // distance reads a slightly smaller area, which makes the history look\n  // slightly larger.\n  vec2 historyUv = (vUv - 0.5) * shrink + 0.5;\n\n  // This pass's own output from the last frame.\n  vec3 history = texture(uFeedback, historyUv).rgb;\n\n  // How much of each channel survives the frame: the share kept in one\n  // sixtieth, dimmed and tinted, raised to the power of the number of\n  // sixtieths for the same reason as the zoom. The max() keeps the share\n  // above zero, where a power is not defined, and is far too small to see.\n  vec3 kept = pow(max(uPersistence * uTint, 0.0001), vec3(sixtieths));\n\n  // Dim the history so it fades, and tint it so it changes colour as it\n  // does. From here on it is counted in levels, 0 to 255.\n  vec3 faded = history * kept * LEVELS;\n\n  // Take one more level off for each sixtieth. A dark level multiplied by\n  // 0.99 is still nearer to itself than to the level below, and without\n  // this a long trail would stop fading part of the way down and leave a\n  // faint ghost that never clears.\n  faded -= sixtieths;\n\n  // The history is kept in whole levels, and on a fast screen a frame may\n  // take off less than half of one. Rounded to the nearest level it would\n  // never change. So round at random instead: a value of 3.2 goes\n  // up to 4 in two frames out of ten and down to 3 in the other eight,\n  // which is 3.2 on average. Adding a random number between 0 and 1 and\n  // dropping the fraction does exactly that. The random number is new for\n  // every pixel and, because the time is added, for every frame.\n  float chance = hash(gl_FragCoord.xy + uTime);\n  faded = floor(faded + chance);\n\n  // Back from levels to 0-1, and never below black.\n  faded = max(faded, 0.0) / LEVELS;\n\n  // Keep the brighter of the two at each pixel. The new picture always shows\n  // in full, and the trail only shows where it is brighter than what is there.\n  vec3 color = max(fresh, faded);\n\n  // Write the result, fully opaque. PASS hands this back as uFeedback on the\n  // next frame.\n  fragColor = vec4(color, 1.0);\n}\n"
+    }
+  ],
+  "timeline": {
+    "loop": true,
+    "shots": [],
+    "transitions": [],
+    "tracks": []
+  },
+  "inputs": {
+    "a": {
+      "source": {
+        "sample": "/samples/shapes.svg"
+      },
+      "fit": "fill",
+      "model": null,
+      "frameRate": null
+    },
+    "b": {
+      "source": null,
+      "fit": "fill",
+      "model": null,
+      "frameRate": null
+    },
+    "depth": {
+      "source": null,
+      "fit": "fill",
+      "model": null,
+      "frameRate": null
+    },
+    "white": "near",
+    "sound": null,
+    "audio": {
+      "sensitivity": 1,
+      "smoothing": 0.5
+    }
+  }
+}

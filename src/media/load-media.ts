@@ -58,14 +58,19 @@ export async function loadMediaFromFiles(files: readonly File[]): Promise<MediaI
   throw new Error(`${file.name} is not an image, a video or a 3D model.`);
 }
 
-/** Load media that ships with PASS, such as a sample from `public/`. */
-export function loadMediaFromUrl(url: string, label: string): Promise<MediaInput> {
+/**
+ * Load a sample that ships with PASS, by its `url`: its path in `public/`,
+ * which is also how saved stacks name it. It is fetched from under wherever
+ * PASS is served, which need not be the site's root.
+ */
+export function loadSample(url: string, label: string): Promise<MediaInput> {
+  const address = `${import.meta.env.BASE_URL}${url.replace(/^\//, '')}`;
   if (url.endsWith('.glb')) {
-    return loadModelFromUrl(url, label);
+    return loadModelFromUrl(address, label);
   }
   return url.endsWith('.svg')
-    ? createSvgInput(url, label, noop)
-    : createImageInput(url, label, noop);
+    ? createSvgInput(address, label, noop)
+    : createImageInput(address, label, noop);
 }
 
 /** Ask for the webcam and start streaming it. Rejects if access is refused. */

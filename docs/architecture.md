@@ -296,14 +296,17 @@ these files as text and fills in the data.
 The Player file ([player-file.ts](../src/export/player-file.ts)) is the same
 data with no code at all, and the PASS Player package in
 [player/](../player/README.md) plays it. Its build joins the runtime files
-into one module, `virtual:pass-runtime`, in
-[player/vite.config.ts](../player/vite.config.ts), so the package and the
+into one module, `virtual:pass-runtime`, with the plugin in
+[player/vite-runtime.ts](../player/vite-runtime.ts), so the package and the
 exports draw with the very same code and cannot drift apart. The package adds
 only what a site needs around it: reading and checking the file, a frame loop
 that keeps the canvas sharp, and the `<pass-player>` element. The file says
 which version it is ([player-format.ts](../player/src/player-format.ts)), and
-a player refuses a file newer than it reads rather than drawing it wrong. The export code is
-loaded the first time the Export dialog is opened, so it costs nothing at
+a player refuses a file newer than it reads rather than drawing it wrong.
+The gallery in [gallery/](../gallery/) plays its pieces with the package's
+source through the same plugin, and links each piece back into the studio
+with `?stack=` ([stack-link.ts](../src/presets/stack-link.ts)). The export
+code is loaded the first time the Export dialog is opened, so it costs nothing at
 start-up.
 
 Because the preview and the exports share one plan, an export cannot wire or

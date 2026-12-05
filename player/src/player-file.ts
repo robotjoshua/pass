@@ -48,7 +48,7 @@ export function readPlayerFile(value: unknown): PlayerFile {
       `This Player file is version ${version}, and this player reads up to version ${PLAYER_VERSION}. Update the player.`,
     );
   }
-  const { stack, media, shots, controls } = value;
+  const { stack, media, shots, controls, poster } = value;
   if (
     !isRecord(stack) ||
     typeof stack.progress !== 'number' ||
@@ -76,6 +76,7 @@ export function readPlayerFile(value: unknown): PlayerFile {
         readControl(attribute, control),
       ]),
     ),
+    poster: readUrl(poster, 'poster'),
   };
 }
 

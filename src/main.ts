@@ -15,7 +15,7 @@ import { loadAudioFile, loadBeat, loadMicrophone } from './media/audio-input';
 import { AudioSource } from './media/audio-source';
 import { createColorFieldInput, DEFAULT_COLOR_FIELD } from './media/color-field-input';
 import { watchFileDrops } from './media/drop-target';
-import { loadMediaFromUrl, loadMediaFromFiles, loadScreen, loadWebcam } from './media/load-media';
+import { loadMediaFromFiles, loadSample, loadScreen, loadWebcam } from './media/load-media';
 import type {
   ColorFieldSettings,
   DepthWhite,
@@ -46,6 +46,7 @@ import {
   recordSlot,
   recordSound,
 } from './presets/saved-inputs';
+import { fetchLinkedStack } from './presets/stack-link';
 import { isStackFile, recallSession, recallStack, rememberStack } from './presets/stack-storage';
 import type { FrameInputs } from './renderer/frame-inputs';
 import type { Quality } from './renderer/prelude';
@@ -348,7 +349,7 @@ function start(): void {
     modelSamples: MODEL_SAMPLES,
     depthSamples: DEPTH_SAMPLES,
     onPickSample: (slot, sample) => {
-      void inputs.load(slot, loadMediaFromUrl(sample.url, sample.label), {
+      void inputs.load(slot, loadSample(sample.url, sample.label), {
         kind: 'sample',
         sample,
       });
@@ -552,7 +553,7 @@ function start(): void {
       case 'sample':
         await inputs.load(
           slot,
-          loadMediaFromUrl(source.sample.url, source.sample.label).then(settle),
+          loadSample(source.sample.url, source.sample.label).then(settle),
           source,
         );
         return null;
@@ -1742,12 +1743,17 @@ function start(): void {
    * never exports does not pay for them.
    */
   const loadExportDialog = async (): Promise<ExportDialog> => {
-    const [{ createExportDialog }, { exportCode }, { captureFrame, recordCanvas, recordingType }] =
-      await Promise.all([
-        import('./ui/export-dialog'),
-        import('./export/export-code'),
-        import('./export/capture'),
-      ]);
+    const [
+      { createExportDialog },
+      { exportCode },
+      { captureFrame, recordCanvas, recordingType },
+      { snapshotFrame },
+    ] = await Promise.all([
+      import('./ui/export-dialog'),
+      import('./export/export-code'),
+      import('./export/capture'),
+      import('./export/media-snapshot'),
+    ]);
     return createExportDialog({
       status: () => {
         const broken = stack.layers.find(
@@ -1781,6 +1787,10 @@ function start(): void {
           media: { a: inputs.get('a'), b: inputs.get('b'), depth: inputs.get('depth') },
           shots: stack.timeline.shots.map((_, index) => timelinePlayer.inputOf(index)),
           readInput: (slot) => renderer.readInput(slot),
+          readFrame: () =>
+            snapshotFrame(shell.canvas, () => {
+              renderer.render(frame);
+            }),
         }),
       frame: () =>
         captureFrame(shell.canvas, () => {
@@ -2029,11 +2039,22 @@ function start(): void {
   );
 
   // Preview. The inputs come back as the last visit left them, or the first
-  // two samples on a first visit.
-  void stackMenu.resume(
-    (kept) => applyInputs(recalled?.inputs ?? STARTING_INPUTS, kept, false),
-    recallSession(),
-  );
+  // two samples on a first visit. A link that names a stack, as the
+  // gallery's Open in PASS does, opens it once that is back, asking first if
+  // the stack has unsaved changes.
+  void stackMenu
+    .resume(
+      (kept) => applyInputs(recalled?.inputs ?? STARTING_INPUTS, kept, false),
+      recallSession(),
+    )
+    .then(fetchLinkedStack)
+    .then((linked) => {
+      if (linked.kind === 'file') {
+        stackMenu.openFile(linked.file);
+      } else if (linked.kind === 'refused') {
+        previewBar.setStatus(linked.message);
+      }
+    });
 
   const resizes = new ResizeObserver(fitCanvas);
   resizes.observe(shell.canvas);

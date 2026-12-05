@@ -1,0 +1,69 @@
+{
+  "format": "pass-stack",
+  "version": 2,
+  "output": {
+    "layer": "layer-0",
+    "output": 0
+  },
+  "nodes": {
+    "a": null,
+    "b": null,
+    "depth": null,
+    "output": null
+  },
+  "layers": [
+    {
+      "id": "layer-0",
+      "effect": "halftone",
+      "bypass": false,
+      "opacity": 1,
+      "blend": "normal",
+      "values": {
+        "uInks": 1,
+        "uDotSize": 6
+      },
+      "drives": {},
+      "inputs": {
+        "uInput": {
+          "media": "a"
+        }
+      },
+      "position": null,
+      "source": "/**\n * @name Halftone\n * @what Redraws the picture as a grid of ink dots that are larger where it\n *       is dark and smaller where it is light, the way newspapers print\n *       photographs with a single ink. In CMYK mode it prints in colour the\n *       way magazines do, with four inks.\n * @how  The frame is divided into a grid of square cells, turned to a chosen\n *       angle. Each cell reads the picture at its centre and draws one round\n *       dot whose area matches how much ink that spot needs. A pixel is ink\n *       if it is closer to its cell's centre than the dot's radius, and\n *       paper otherwise. CMYK mode does this four times, once each for cyan,\n *       magenta, yellow and black, with every grid at its own angle, and\n *       lays the four inks over the paper.\n * @interview Halftone maps brightness to dot size: I rotate the pixel grid,\n *            sample the image once per cell, and threshold the distance to\n *            the cell centre against a radius derived from luminance. CMYK\n *            repeats that per ink at the print angles and multiplies the\n *            inks together, because ink subtracts light.\n */\n\n// How many inks the picture is printed with: one, or the four of colour\n// printing (cyan, magenta, yellow and black, which printers call CMYK).\nuniform int uInks; // @ui label=\"Inks\" group=\"Dots\" options=\"One,CMYK\" default=0\n\n// The size of one cell of the grid, in pixels.\nuniform float uDotSize; // @ui label=\"Dot size\" group=\"Dots\" min=3 max=40 step=0.5 default=8\n\n// The angle of the grid, in degrees. Print uses 45 because a diagonal grid\n// is the least noticeable to the eye. In CMYK mode this is the black ink's\n// angle and the other three keep their places beside it.\nuniform float uAngle; // @ui label=\"Angle\" group=\"Dots\" min=0 max=90 step=1 default=45\n\n// How soft the edge of each dot is, in pixels. A little avoids jagged dots.\nuniform float uSoftness; // @ui label=\"Softness\" group=\"Dots\" min=0.5 max=4 step=0.1 default=1\n\n// Above 1 gives heavier blacks and cleaner whites; below 1 flattens the tone.\nuniform float uContrast; // @ui label=\"Contrast\" group=\"Dots\" min=0.5 max=2 step=0.01 default=1.1\n\n// The colour of the dots. In CMYK mode it is the colour of the black ink.\nuniform vec3 uInkColor; // @ui label=\"Ink\" group=\"Colour\" default=#16181d\n\n// The colour between the dots.\nuniform vec3 uPaperColor; // @ui label=\"Paper\" group=\"Colour\" default=#efeae0\n\n// How much each channel adds to perceived brightness.\nconst vec3 LUMA_WEIGHTS = vec3(0.2126, 0.7152, 0.0722);\n\n// Degrees to radians: there are pi radians in 180 degrees.\nconst float DEGREES = 3.14159265 / 180.0;\n\n// Names for the inks. The first three are also the place of the channel\n// each one takes away: cyan ink absorbs red, magenta green and yellow blue.\nconst int CYAN = 0;\nconst int MAGENTA = 1;\nconst int YELLOW = 2;\nconst int BLACK = 3;\nconst int ONE_INK = 4;\n\n// How far each coloured ink's grid is turned from the black one, in degrees.\n// Print puts black at 45, cyan at 15, magenta at 75 and yellow at 0. Grids\n// 30 degrees apart overlap in small rings called rosettes, which the eye\n// passes over. Closer angles would beat against each other in large moving\n// bands, called moire. Yellow has to sit only 15 from its neighbours, and\n// gets away with it because it is the faintest ink.\nconst float CYAN_TURN = -30.0;\nconst float MAGENTA_TURN = 30.0;\nconst float YELLOW_TURN = -45.0;\n\n// What white light looks like after passing through each coloured ink.\n// These are the slightly impure colours of real printing inks. Perfect ones\n// (cyan as 0, 1, 1 and so on) would give colours harsher than print does.\nconst vec3 CYAN_INK = vec3(0.0, 0.62, 0.86);\nconst vec3 MAGENTA_INK = vec3(0.89, 0.0, 0.5);\nconst vec3 YELLOW_INK = vec3(1.0, 0.93, 0.0);\n\n// How much of a cell one ink should cover, from 0 for none to 1 for all of\n// it, to print `color`.\nfloat coverageOf(vec3 color, int ink) {\n  if (ink == ONE_INK) {\n    // Luminance: the perceived brightness of the colour as a single number.\n    float luminance = dot(color, LUMA_WEIGHTS);\n\n    // Push the brightness away from mid grey by the contrast, kept within 0-1.\n    luminance = clamp((luminance - 0.5) * uContrast + 0.5, 0.0, 1.0);\n\n    // All of the cell for black, none of it for white.\n    return 1.0 - luminance;\n  }\n\n  // Push every channel away from mid grey by the contrast, kept within 0-1.\n  color = clamp((color - 0.5) * uContrast + 0.5, 0.0, 1.0);\n\n  // The brightest channel says how much light the spot gives off at all.\n  // Whatever is missing from all three channels alike is darkness, and black\n  // ink prints that on its own.\n  float light = max(color.r, max(color.g, color.b));\n  if (ink == BLACK) {\n    return 1.0 - light;\n  }\n\n  // The coloured inks print what is left: how far each channel falls short\n  // of the brightest one, as a share of it. The max() avoids dividing by\n  // zero on pure black, where no coloured ink is needed anyway.\n  vec3 shortfall = (light - color) / max(light, 0.001);\n\n  // Cyan takes away red, magenta green and yellow blue, so each ink covers\n  // as much as its own channel falls short.\n  return shortfall[ink];\n}\n\n// One grid of dots for one ink, turned to `angle` in degrees. Returns how\n// much of that ink this pixel gets, from 0 for bare paper to 1 for solid ink.\nfloat dotScreen(float angle, int ink) {\n  // The sine and cosine of the grid angle, used to turn positions.\n  float turnSin = sin(angle * DEGREES);\n  float turnCos = cos(angle * DEGREES);\n\n  // This pixel's position in real pixels, measured from the centre of the\n  // frame so the grid turns about the middle.\n  vec2 pixel = gl_FragCoord.xy - uResolution * 0.5;\n\n  // Turn that position by the grid angle. In this turned space the grid is\n  // upright, which makes finding cells a simple division.\n  vec2 turned = vec2(\n    pixel.x * turnCos + pixel.y * turnSin,\n    pixel.y * turnCos - pixel.x * turnSin\n  );\n\n  // The centre of the cell this pixel is in, still in turned space.\n  vec2 cellCenter = (floor(turned / uDotSize) + 0.5) * uDotSize;\n\n  // Turn the cell centre back to find where it is on the frame.\n  vec2 centerOnFrame = vec2(\n    cellCenter.x * turnCos - cellCenter.y * turnSin,\n    cellCenter.y * turnCos + cellCenter.x * turnSin\n  );\n\n  // Read the picture once per cell, at the cell's centre.\n  vec3 sampled = texture(uInput, (centerOnFrame + uResolution * 0.5) / uResolution).rgb;\n\n  // How much of the cell this ink should cover there.\n  float coverage = coverageOf(sampled, ink);\n\n  // A dot's area grows with the square of its radius, so the radius is the\n  // square root of the coverage. At full coverage the radius reaches the\n  // cell's corners (0.71 of the cell size), so solid areas fill in.\n  float radius = sqrt(coverage) * uDotSize * 0.71;\n\n  // How far this pixel is from the centre of its cell.\n  float distanceToCenter = distance(turned, cellCenter);\n\n  // 1 inside the dot, 0 outside, with a soft edge so it is not jagged.\n  float amount = 1.0 - smoothstep(radius - uSoftness, radius + uSoftness, distanceToCenter);\n\n  // No dot at all where the ink is not needed, so the soft edge does not\n  // leave a faint speck in every cell.\n  return amount * step(0.001, coverage);\n}\n\nvoid main() {\n  if (uInks == 0) {\n    // One ink: a single grid of dots sized by brightness.\n    float ink = dotScreen(uAngle, ONE_INK);\n\n    // Choose ink or paper and write the result, fully opaque.\n    fragColor = vec4(mix(uPaperColor, uInkColor, ink), 1.0);\n    return;\n  }\n\n  // Four inks: a grid of dots for each, every one at its own angle. Each\n  // grid reads the picture for itself, so this mode costs four texture reads\n  // where one ink costs one.\n  float cyan = dotScreen(uAngle + CYAN_TURN, CYAN);\n  float magenta = dotScreen(uAngle + MAGENTA_TURN, MAGENTA);\n  float yellow = dotScreen(uAngle + YELLOW_TURN, YELLOW);\n  float black = dotScreen(uAngle, BLACK);\n\n  // Start from bare paper.\n  vec3 color = uPaperColor;\n\n  // Lay the three coloured inks over it. Ink works by taking light away, so\n  // each one multiplies what is under it: where cyan and yellow dots overlap\n  // only green is left, which is how three inks make every other colour.\n  color *= mix(vec3(1.0), CYAN_INK, cyan);\n  color *= mix(vec3(1.0), MAGENTA_INK, magenta);\n  color *= mix(vec3(1.0), YELLOW_INK, yellow);\n\n  // Black goes on last and hides whatever is under it.\n  color = mix(color, uInkColor, black);\n\n  // Write the result, fully opaque.\n  fragColor = vec4(color, 1.0);\n}\n"
+    }
+  ],
+  "timeline": {
+    "loop": true,
+    "shots": [],
+    "transitions": [],
+    "tracks": []
+  },
+  "inputs": {
+    "a": {
+      "source": {
+        "sample": "/samples/landscape.svg"
+      },
+      "fit": "fill",
+      "model": null,
+      "frameRate": null
+    },
+    "b": {
+      "source": null,
+      "fit": "fill",
+      "model": null,
+      "frameRate": null
+    },
+    "depth": {
+      "source": null,
+      "fit": "fill",
+      "model": null,
+      "frameRate": null
+    },
+    "white": "near",
+    "sound": null,
+    "audio": {
+      "sensitivity": 1,
+      "smoothing": 0.5
+    }
+  }
+}

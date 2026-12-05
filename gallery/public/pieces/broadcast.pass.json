@@ -1,0 +1,85 @@
+{
+  "format": "pass-stack",
+  "version": 2,
+  "output": {
+    "layer": "layer-1",
+    "output": 0
+  },
+  "nodes": {
+    "a": null,
+    "b": null,
+    "depth": null,
+    "output": null
+  },
+  "layers": [
+    {
+      "id": "layer-0",
+      "effect": "rgb-split",
+      "bypass": false,
+      "opacity": 1,
+      "blend": "normal",
+      "values": {
+        "uSplitAmount": 0.01
+      },
+      "drives": {},
+      "inputs": {
+        "uInput": {
+          "media": "a"
+        }
+      },
+      "position": null,
+      "source": "/**\n * @name RGB Split\n * @what Pulls the red and blue channels apart and tears random bands of the\n *       picture sideways, like a video signal breaking up.\n * @how  The frame is cut into horizontal bands. A hash function gives each\n *       band a new random number several times a second, and a band whose\n *       number is high enough is shifted sideways. The picture is then read\n *       three times: red a little to one side, green in place and blue a\n *       little to the other, which separates the colours at every edge.\n * @interview An RGB split samples the texture once per colour channel at\n *            slightly different positions, and the glitch comes from\n *            offsetting whole rows by a hash of the row and the time.\n */\n\n#include \"noise.glsl\"\n\n// How far red and blue are pulled from green, as a fraction of the frame.\nuniform float uSplitAmount; // @ui label=\"Amount\" group=\"Split\" min=0 max=0.05 step=0.001 default=0.006\n\n// The direction the channels separate in. 1,0 is sideways and 0,1 is upright.\nuniform vec2 uSplitDirection; // @ui label=\"Direction\" group=\"Split\" min=-1 max=1 step=0.01 default=1,0\n\n// Turns the sideways tears on or off.\nuniform bool uTearEnabled; // @ui label=\"Enabled\" group=\"Tear\" default=true\n\n// How far a torn band jumps sideways, as a fraction of the frame width.\nuniform float uTearAmount; // @ui label=\"Amount\" group=\"Tear\" min=0 max=0.2 step=0.001 default=0.03\n\n// How many horizontal bands the frame is cut into.\nuniform int uTearBands; // @ui label=\"Bands\" group=\"Tear\" min=2 max=64 default=14\n\n// How many times a second the bands pick new random numbers.\nuniform float uTearRate; // @ui label=\"Rate\" group=\"Tear\" min=1 max=30 step=1 default=8\n\n// How many bands are torn at once: 0 is none and 1 is all of them.\nuniform float uTearChance; // @ui label=\"Chance\" group=\"Tear\" min=0 max=1 step=0.01 default=0.15\n\nvoid main() {\n  // Which band this pixel is in, counting up from the bottom of the frame.\n  float band = floor(vUv.y * float(uTearBands));\n\n  // A counter that steps up uTearRate times a second. Using it as part of the\n  // seed gives every band a new random number at each step.\n  float tick = floor(uTime * uTearRate);\n\n  // This band's random number for this tick.\n  float chance = hash(vec2(band, tick));\n\n  // 1 when the band is torn, 0 when it is left alone.\n  float torn = step(1.0 - uTearChance, chance);\n\n  // A second random number for the same band and tick, moved to run from -1\n  // to 1, so a torn band can jump either left or right by any distance.\n  float jump = hash(vec2(tick, band)) * 2.0 - 1.0;\n\n  // With tearing switched off nothing is shifted.\n  float tear = uTearEnabled ? torn * jump * uTearAmount : 0.0;\n\n  // The position to read from: this pixel, moved sideways if its band is torn.\n  vec2 uv = vUv + vec2(tear, 0.0);\n\n  // How far red and blue sit from green.\n  vec2 split = uSplitDirection * uSplitAmount;\n\n  // Read each colour from its own position: red one way, blue the other.\n  float red = texture(uInput, uv + split).r;\n  float green = texture(uInput, uv).g;\n  float blue = texture(uInput, uv - split).b;\n\n  // Put the three channels back together and write them, fully opaque.\n  fragColor = vec4(red, green, blue, 1.0);\n}\n"
+    },
+    {
+      "id": "layer-1",
+      "effect": "crt",
+      "bypass": false,
+      "opacity": 1,
+      "blend": "normal",
+      "values": {},
+      "drives": {},
+      "inputs": {
+        "uInput": {
+          "layer": "layer-0",
+          "output": 0
+        }
+      },
+      "position": null,
+      "source": "/**\n * @name CRT\n * @what Makes the picture look as if it is shown on an old glass television:\n *       a slightly bulging screen with rounded corners, glowing rows with\n *       dark gaps between them, a fine pattern of red, green and blue\n *       phosphor, and dim corners.\n * @how  The position each pixel reads from is pushed outward more the\n *       further it is from the centre, which curves the picture like glass.\n *       The picture is then rebuilt from rows. Each row is a beam of light\n *       that is brightest along its centre and fades above and below, and a\n *       pixel adds up the light reaching it from the three nearest rows.\n *       A thin beam is given more light at its centre, so the picture stays\n *       as bright as it was, and the rows merge where it is bright and stand\n *       apart where it is dim. A repeating mask then lets mostly red, green\n *       or blue through each pixel, as the phosphor of a tube does. All of\n *       it is worked out on amounts of light.\n * @interview A CRT effect is a barrel distortion of the UVs, then scanlines\n *            and a phosphor mask. I draw each scanline as a Gaussian beam in\n *            linear light and keep its total energy constant, so the lines\n *            fade out in the highlights the way they do on a real tube.\n */\n\n// The beam and the mask follow the approach of Timothy Lottes' public domain\n// CRT shader: sum Gaussian beams from the nearest rows in linear light, then\n// multiply by a mask of light and dark phosphor. The code here is PASS's own.\n\n#include \"color.glsl\"\n\n// How much the screen bulges. 0 is flat.\nuniform float uCurvature; // @ui label=\"Curvature\" group=\"Screen\" min=0 max=0.5 step=0.01 default=0.12\n\n// How round the corners of the screen are, as a fraction of its height.\nuniform float uCornerRadius; // @ui label=\"Corners\" group=\"Screen\" min=0 max=0.2 step=0.005 default=0.04\n\n// How dark the corners of the screen get.\nuniform float uVignette; // @ui label=\"Vignette\" group=\"Screen\" min=0 max=1 step=0.01 default=0.3\n\n// How much the whole screen is brightened or dimmed.\nuniform float uBrightness; // @ui label=\"Brightness\" group=\"Screen\" min=0.5 max=2 step=0.01 default=1.1\n\n// How much the brightness wavers, like an unsteady power supply.\nuniform float uFlicker; // @ui label=\"Flicker\" group=\"Screen\" min=0 max=0.2 step=0.005 default=0.015\n\n// How many rows the screen has. Old televisions showed about 240.\nuniform float uScanlineCount; // @ui label=\"Count\" group=\"Scanlines\" min=60 max=720 step=1 default=240\n\n// How thin the beam that draws each row is. 0 is a fat beam whose rows\n// merge; 1 is a thin one with dark gaps between the rows.\nuniform float uScanlineStrength; // @ui label=\"Strength\" group=\"Scanlines\" min=0 max=1 step=0.01 default=0.5\n\n// The pattern the phosphor is laid out in.\nuniform int uMaskType; // @ui label=\"Pattern\" group=\"Colour mask\" options=\"Aperture grille,Slot mask,Shadow mask\" default=0\n\n// How strongly the red, green and blue phosphor shows.\nuniform float uMaskStrength; // @ui label=\"Strength\" group=\"Colour mask\" min=0 max=1 step=0.01 default=0.3\n\n// The width of one phosphor stripe or dot, in pixels.\nuniform float uMaskSize; // @ui label=\"Size\" group=\"Colour mask\" min=1 max=4 step=1 default=1\n\n// The beam's falloff is 2 to the power of minus (hardness x distance\n// squared), with distance counted in rows. At this hardness the rows overlap\n// so much that no gap shows.\nconst float SOFT_BEAM = 2.0;\n\n// And at this hardness the gap between two rows gets about a sixteenth of\n// the light the centre of a row does.\nconst float HARD_BEAM = 20.0;\n\n// The area under that falloff curve is the square root of (this number\n// divided by the hardness). It is pi divided by the natural logarithm of 2.\nconst float BEAM_AREA = 4.5324;\n\n// Rows thinner than this many pixels cannot be drawn without the lines\n// beating against the pixel grid (moire), so they are faded out by here.\nconst float FINEST_ROW = 2.0;\n\n// Rows at least this many pixels tall are drawn at full strength.\nconst float CLEAR_ROW = 3.0;\n\n// How much light a beam gives a pixel that is `rowsAway` from its centre:\n// 1 at the centre, falling away on a bell curve (a Gaussian).\nfloat beam(float rowsAway, float hardness) {\n  return exp2(-hardness * rowsAway * rowsAway);\n}\n\n// The phosphor colour for one of three positions, 0, 1 or 2. The matching\n// channel is lit and the other two are dimmed. The numbers are chosen so\n// that, averaged over all three positions, each channel comes to exactly 1:\n// the mask adds colour detail without making the picture darker.\nvec3 phosphor(float position) {\n  // 1 for the channel whose number matches the position, 0 for the others.\n  vec3 lit = 1.0 - step(0.5, abs(position - vec3(0.0, 1.0, 2.0)));\n  // Dim channels lose the strength, and the lit one gains twice that,\n  // because it has to make up for two dim ones.\n  return mix(vec3(1.0 - uMaskStrength), vec3(1.0 + 2.0 * uMaskStrength), lit);\n}\n\n// The colour mask at a pixel, for the chosen pattern.\nvec3 colorMask(vec2 pixel) {\n  // Which mask cell this pixel is in. A cell is `uMaskSize` pixels wide.\n  vec2 cell = floor(pixel / uMaskSize);\n\n  if (uMaskType == 0) {\n    // Aperture grille: unbroken vertical stripes of red, green and blue,\n    // as on a Trinitron tube.\n    return phosphor(mod(cell.x, 3.0));\n  }\n\n  if (uMaskType == 1) {\n    // Slot mask: the same stripes, cut into short bars by a dark gap every\n    // fourth row. Every other group of three stripes has its gaps two rows\n    // lower, which gives the brickwork look of a television tube.\n    float group = floor(cell.x / 3.0);\n    float gapRow = mod(cell.y + 2.0 * mod(group, 2.0), 4.0);\n    // 1 on a gap row, 0 on the three rows between gaps.\n    float gap = 1.0 - step(0.5, gapRow);\n    // A gap takes away the mask strength. A quarter of the rows are gaps,\n    // so dividing by (1 - strength / 4) keeps the average at 1.\n    float bars = (1.0 - uMaskStrength * gap) / (1.0 - uMaskStrength * 0.25);\n    return phosphor(mod(cell.x, 3.0)) * bars;\n  }\n\n  // Shadow mask: dots two cells wide and two tall. Every other pair of rows\n  // is shifted across by half a set of three dots, so the dots sit in a\n  // staggered pattern like those of a computer monitor.\n  float shift = 3.0 * mod(floor(cell.y / 2.0), 2.0);\n  // A set of three dots is six cells wide, so halve the place within it to\n  // get 0, 1 or 2.\n  return phosphor(floor(mod(cell.x + shift, 6.0) / 2.0));\n}\n\nvoid main() {\n  // The pixel's position measured from the centre of the screen, running\n  // from -1 to 1 on both axes.\n  vec2 centered = vUv * 2.0 - 1.0;\n\n  // Barrel distortion: stretch each axis by an amount that grows with the\n  // square of the distance along the other axis. The middle of the picture\n  // stays put and the edges bow outward, as on curved glass.\n  centered *= 1.0 + uCurvature * centered.yx * centered.yx;\n\n  // Back to 0-1 coordinates for reading the picture.\n  vec2 uv = centered * 0.5 + 0.5;\n\n  // How many pixels tall one row is on this screen.\n  float rowHeight = uResolution.y / uScanlineCount;\n\n  // The beam's hardness, from the Strength control. Rows too fine for the\n  // pixel grid are eased back to the soft beam, which shows no lines.\n  float hardness = mix(SOFT_BEAM, HARD_BEAM, uScanlineStrength);\n  hardness = mix(SOFT_BEAM, hardness, smoothstep(FINEST_ROW, CLEAR_ROW, rowHeight));\n\n  // A thinner beam covers less of the screen, so it is made brighter to\n  // deliver the same total light. Dividing by the area under the beam's\n  // curve does exactly that.\n  float beamBoost = 1.0 / sqrt(BEAM_AREA / hardness);\n\n  // This pixel's height on the screen counted in rows, the row it falls in,\n  // and how far it is from the centre of that row (-0.5 to 0.5).\n  float rowPosition = uv.y * uScanlineCount;\n  float row = floor(rowPosition);\n  float offset = rowPosition - row - 0.5;\n\n  // How much light the row above, this row and the row below each give\n  // this pixel.\n  float weightAbove = beam(offset - 1.0, hardness);\n  float weightHere = beam(offset, hardness);\n  float weightBelow = beam(offset + 1.0, hardness);\n\n  // The height of the centre of this row, where its colour is read. Every\n  // pixel of a row reads the same height, which is what makes it a row.\n  float rowCenter = (row + 0.5) / uScanlineCount;\n\n#if PASS_QUALITY == 1\n  // High: read the colour of each of the three rows, as amounts of light,\n  // and add them up by how much of each beam reaches this pixel.\n  float rowStep = 1.0 / uScanlineCount;\n  vec3 light =\n    toLinear(texture(uInput, vec2(uv.x, rowCenter + rowStep)).rgb) * weightAbove +\n    toLinear(texture(uInput, vec2(uv.x, rowCenter)).rgb) * weightHere +\n    toLinear(texture(uInput, vec2(uv.x, rowCenter - rowStep)).rgb) * weightBelow;\n#else\n  // Low: read this row only and treat its neighbours as the same colour.\n  // One texture read in place of three, and the same lines.\n  vec3 light =\n    toLinear(texture(uInput, vec2(uv.x, rowCenter)).rgb) *\n    (weightAbove + weightHere + weightBelow);\n#endif\n\n  // Brighten to make up for the beam's width, as worked out above.\n  light *= beamBoost;\n\n  // Let the phosphor pattern through. It uses real pixel positions, so the\n  // pattern stays sharp whatever the curvature.\n  light *= colorMask(gl_FragCoord.xy);\n\n  // Darken toward the corners. Multiplying the four distances to the edges\n  // gives a value that is highest in the middle and 0 on every edge.\n  float edgeDistance = uv.x * (1.0 - uv.x) * uv.y * (1.0 - uv.y);\n\n  // That value peaks at 1/16 in the centre, so multiply by 16 to make it 1\n  // there. The power controls how quickly it falls away.\n  light *= mix(1.0, pow(clamp(edgeDistance * 16.0, 0.0, 1.0), 0.4), uVignette);\n\n  // A slow wobble in brightness. 110 radians a second is fast enough to\n  // read as flicker and not as a pulse.\n  light *= uBrightness * (1.0 - uFlicker * (0.5 + 0.5 * sin(uTime * 110.0)));\n\n  // The shape of the screen: a rectangle with rounded corners. Work in\n  // units of the screen's height so the corners are round, not oval.\n  float aspect = uResolution.x / uResolution.y;\n  vec2 halfSize = vec2(aspect, 1.0);\n\n  // How far this pixel is past the inner rectangle the corners are drawn\n  // around. Inside it both numbers are negative.\n  vec2 pastCorner = abs(centered) * halfSize - (halfSize - uCornerRadius);\n\n  // The distance to the edge of the screen: negative inside, positive\n  // outside. This is the standard distance formula for a rounded rectangle.\n  float outside =\n    length(max(pastCorner, 0.0)) + min(max(pastCorner.x, pastCorner.y), 0.0) - uCornerRadius;\n\n  // Fade to black across the last two pixels before the edge, so the edge\n  // of the tube is smooth and not stepped.\n  float edgeWidth = 4.0 / uResolution.y;\n  light *= 1.0 - smoothstep(-edgeWidth, 0.0, outside);\n\n  // Back to display values, and write the result, fully opaque.\n  fragColor = vec4(toDisplay(light), 1.0);\n}\n"
+    }
+  ],
+  "timeline": {
+    "loop": true,
+    "shots": [],
+    "transitions": [],
+    "tracks": []
+  },
+  "inputs": {
+    "a": {
+      "source": {
+        "sample": "/samples/wordmark.svg"
+      },
+      "fit": "fill",
+      "model": null,
+      "frameRate": null
+    },
+    "b": {
+      "source": null,
+      "fit": "fill",
+      "model": null,
+      "frameRate": null
+    },
+    "depth": {
+      "source": null,
+      "fit": "fill",
+      "model": null,
+      "frameRate": null
+    },
+    "white": "near",
+    "sound": null,
+    "audio": {
+      "sensitivity": 1,
+      "smoothing": 0.5
+    }
+  }
+}

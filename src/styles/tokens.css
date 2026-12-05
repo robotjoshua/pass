@@ -88,6 +88,15 @@
   --size-still-width: 64px;
   --size-still-height: 36px;
   --size-stack-title: 240px;
+  /* The gallery: its side column, the narrowest a grid column may be, the
+     detail dialog, its height and its side, and how tall a shader shows
+     before it scrolls. */
+  --size-gallery-aside: 280px;
+  --size-gallery-column: 300px;
+  --size-gallery-dialog: 1200px;
+  --size-gallery-dialog-height: 720px;
+  --size-gallery-detail: 360px;
+  --size-gallery-shader: 280px;
 
   /* Shape */
   --radius-control: 4px;
