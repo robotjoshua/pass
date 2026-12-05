@@ -1,0 +1,57 @@
+{
+  "category": "Fluid Systems",
+  "tier": "common",
+  "presets": [
+    {
+      "name": "Valley Survey",
+      "values": {}
+    },
+    {
+      "name": "Minimal",
+      "values": {
+        "uRiverScale": 1.5,
+        "uRiverErosion": 0.12,
+        "uRiverBranching": 0.15,
+        "uRiverMeander": 0.8,
+        "uRiverBraiding": 0,
+        "uRiverWaterLevel": 0.12,
+        "uRiverContours": 0.7,
+        "uRiverRelief": 0.5,
+        "uRiverLowColor": "#e9e6df",
+        "uRiverHighColor": "#f3f0ea",
+        "uRiverWaterColor": "#1d2a33",
+        "uRiverSeed": 8
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uRiverScale": 3.6,
+        "uRiverErosion": 1,
+        "uRiverBranching": 0.85,
+        "uRiverWaterLevel": 0.75,
+        "uRiverBraiding": 0.6,
+        "uRiverRelief": 1.3,
+        "uRiverContours": 0.15,
+        "uRiverSeed": 133
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uRiverScale": 2.8,
+        "uRiverErosion": 0.9,
+        "uRiverBranching": 0.7,
+        "uRiverBraiding": 1,
+        "uRiverWaterLevel": 0.5,
+        "uRiverContours": 0,
+        "uRiverRelief": 1.6,
+        "uRiverSunAngle": 300,
+        "uRiverLowColor": "#8f2334",
+        "uRiverHighColor": "#e3c2b3",
+        "uRiverWaterColor": "#07141c",
+        "uRiverSeed": 271
+      }
+    }
+  ]
+}
