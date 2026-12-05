@@ -25,6 +25,9 @@ raw GLSL.
   module, GLSL, a PNG or a WebM.
 - **A raw WebGL2 renderer** with no rendering library, and GPU timings for
   the frame and for each pass.
+- **A player and a gallery.** The PASS Player package plays an exported
+  stack on any site, and the gallery in `gallery/` shows pieces made in PASS
+  playing live, each one a link back into the studio.
 
 ## Documentation
 
@@ -51,15 +54,18 @@ Then open the URL Vite prints (http://localhost:5173 by default).
 
 ## Scripts
 
-| Script              | What it does                               |
-| ------------------- | ------------------------------------------ |
-| `npm run dev`       | Start the dev server with hot reload       |
-| `npm run build`     | Typecheck, then build to `dist/`           |
-| `npm run preview`   | Serve the production build locally         |
-| `npm run typecheck` | Run the TypeScript compiler without output |
-| `npm run lint`      | Lint with ESLint                           |
-| `npm run format`    | Format with Prettier                       |
-| `npm run check`     | Typecheck, lint and format check together  |
+| Script                 | What it does                                    |
+| ---------------------- | ----------------------------------------------- |
+| `npm run dev`          | Start the dev server with hot reload            |
+| `npm run build`        | Typecheck, then build to `dist/`                |
+| `npm run preview`      | Serve the production build locally              |
+| `npm run typecheck`    | Run the TypeScript compiler without output      |
+| `npm run lint`         | Lint with ESLint                                |
+| `npm run format`       | Format with Prettier                            |
+| `npm run check`        | Typecheck, lint and format check together       |
+| `npm run build:player` | Build the PASS Player package to `player/dist/` |
+| `npm run dev:gallery`  | Start the gallery's dev server                  |
+| `npm run build:site`   | Build the gallery and the studio to `site/`     |
 
 ## How rendering works
 
@@ -721,6 +727,14 @@ so a stack file cannot make PASS fetch from elsewhere. A shot from your own
 file keeps only its name, since the file is not saved: after a reload its
 block reads faint and its picture menu offers to choose the file again.
 
+A link can open a stack: `?stack=` names a stack file on the same site, as
+`studio/?stack=../pieces/haze.pass.json`, and PASS opens it once the last
+visit's stack is back, asking first if that has unsaved changes
+([stack-link.ts](src/presets/stack-link.ts)). The address loses the
+parameter at once, so a reload keeps the work since. A stack on another site
+is refused, with a line under the preview saying so: a link from elsewhere
+could otherwise put any shader in front of whoever follows it.
+
 ## Exporting
 
 Export (`E`, or the button in the top bar) writes the stack as it stands. Code
@@ -800,7 +814,38 @@ code, so the player on a site can be updated apart from the effects it plays:
 <pass-player src="effect.pass-player.json" grain-amount="0.2"></pass-player>
 ```
 
-`npm run build:player` builds it into `player/dist`.
+`npm run build:player` builds it into `player/dist`. The file also holds a
+poster, a WebP still of the preview at the moment of export, at most 960
+pixels wide, for a page to show where the stack is not playing.
+
+### The gallery
+
+The gallery in [gallery/](gallery/) is a page of pieces made in PASS, each
+one playing live in the PASS Player. It is built from the package's source,
+so it is also the package's first real user. A piece is two files in
+`gallery/public/pieces/`, both written by PASS: its Player file, which the
+card plays, and its stack file, which Open in PASS loads into the studio
+through a `?stack=` link. To add one, export the Player file, save the stack
+with Export file…, name both after the piece and add it to
+[pieces.ts](gallery/src/pieces.ts) with a title and a line on how it works.
+
+A card shows the poster until it is in view and plays only then
+([playback.ts](gallery/src/playback.ts)). A browser keeps about sixteen
+WebGL contexts and drops the oldest when another is made, so no more than
+six cards play at once, first come first served; a card that leaves the view
+gives its context back and shows its poster again. Opening a piece stops the
+grid and plays the piece large, beside its layers, each of which unfolds the
+shader exactly as the GPU runs it, with the Player file and the stack file
+to download. With reduced motion asked for, the grid stays on its posters.
+
+`npm run build:site` builds the gallery into `site/` and the studio into
+`site/studio/`, for GitHub Pages at `/pass/`. The workflow in
+[.github/workflows/pages.yml](.github/workflows/pages.yml) runs the checks,
+builds the site and publishes it on every push to `main`, once Pages is set
+to GitHub Actions in the repository's settings. The studio finds its samples
+through Vite's base address, so it runs under any path. The gallery's dev
+server (`npm run dev:gallery`) serves the gallery alone, so Open in PASS
+works only in the built site.
 
 A 3D model travels as a still: the page and the element carry the frame the
 preview is showing when you export, at the preview's size, and it stands
@@ -1100,6 +1145,8 @@ src/
   assist/          Claude writing effects: the prompt, the write-and-try loop, the trial renderer
   styles/          design tokens (CSS variables) and base styles
 player/            the PASS Player package: plays Player files exported from PASS
+gallery/           the gallery: pieces made in PASS, played by the PASS Player
+.github/           the workflow that publishes the gallery and the studio with GitHub Pages
 docs/              architecture notes + screenshots of each effect
 ```
 

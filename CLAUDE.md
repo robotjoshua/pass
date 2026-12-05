@@ -69,6 +69,8 @@ src/
   assist/          Claude writing effects: prompt, write-and-try loop, trial renderer (dev server only)
   styles/          design tokens (CSS variables) and base styles
 player/            the PASS Player package: plays Player files exported from PASS
+gallery/           the gallery: pieces made in PASS, played by the PASS Player
+.github/           the workflow that publishes the gallery and the studio with GitHub Pages
 docs/              architecture notes + screenshots of each effect
 ```
 

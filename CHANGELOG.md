@@ -270,6 +270,16 @@ All notable changes to PASS are recorded here. The format follows
   control, or `createPlayer(canvas, file)`. It is built from the same runtime
   files as the Web page and Web component exports and draws the same pixels.
   `npm run build:player` builds it.
+- The gallery (stage 35). `gallery/` is a page of pieces made in PASS,
+  playing live in the PASS Player: at most six at once, only while in view,
+  each with its poster until then. Opening a piece plays it large beside its
+  layers, whose shaders unfold exactly as the GPU runs them, with its Player
+  file and stack file to download and an Open in PASS link. Eight stand-in
+  pieces are made from library effects. A Player file now carries a poster,
+  a still of the preview. The studio opens a stack named by a `?stack=` link
+  on its own site and refuses one from anywhere else. `npm run build:site`
+  builds the gallery and the studio into `site/`, and a GitHub Actions
+  workflow publishes it with GitHub Pages.
 
 ### Changed
 

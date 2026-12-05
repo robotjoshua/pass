@@ -70,6 +70,9 @@ author tests by hand.
     OKLab, as input A or B
 34. The PASS Player: a Player file export, and a package in `player/` that
     plays it with the exports' own runtime, as `<pass-player>` or on a canvas
+35. The gallery: pieces in `gallery/` played by the PASS Player, a poster in
+    the Player file, `?stack=` links into the studio, and a GitHub Pages
+    site built from both
 
 Stage 8 was added on 2026-12-03 at the author's request. The decisions behind
 it:
