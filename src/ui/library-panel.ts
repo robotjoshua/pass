@@ -1,5 +1,5 @@
 import { Plus } from 'lucide';
-import type { Tier } from '../presets/effect-meta';
+import type { Category, Tier } from '../presets/effect-meta';
 import { CATEGORIES, TIERS } from '../presets/effect-meta';
 import type { Effect } from '../shaders/effects';
 import { el, icon } from './dom';
@@ -22,6 +22,28 @@ function tierDot(tier: Tier): HTMLElement {
   return el('span', { class: 'tier-dot', attrs: { 'data-tier': tier, 'aria-hidden': 'true' } });
 }
 
+/** The effects of one category, in the order the library lists them. */
+export interface EffectGroup {
+  readonly category: Category;
+  readonly effects: readonly Effect[];
+}
+
+/**
+ * Sort effects the way the library lists them: by category, then essential
+ * first, then by name. Categories with no effects are left out. The graph's
+ * add menu lists them the same way.
+ */
+export function groupEffects(effects: readonly Effect[]): EffectGroup[] {
+  return CATEGORIES.flatMap((category) => {
+    // The effects arrive sorted by name, and the sort is stable, so each
+    // tier keeps that order within it.
+    const inCategory = effects
+      .filter((effect) => effect.category === category)
+      .sort((a, b) => TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier));
+    return inCategory.length > 0 ? [{ category, effects: inCategory }] : [];
+  });
+}
+
 /**
  * The effect library: every effect PASS ships with, under its category, the
  * essential ones first. A dot in the gutter of each row shows its tier, and a
@@ -37,15 +59,7 @@ export function createLibraryPanel(container: HTMLElement, options: LibraryPanel
     ),
   );
 
-  const groups = CATEGORIES.flatMap((category) => {
-    // The effects arrive sorted by name, and the sort is stable, so each
-    // tier keeps that order within it.
-    const effects = options.effects
-      .filter((effect) => effect.category === category)
-      .sort((a, b) => TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier));
-    if (effects.length === 0) {
-      return [];
-    }
+  const groups = groupEffects(options.effects).map(({ category, effects }) => {
     const heading = el('h3', { class: 'label library__category', text: category });
     const rows = effects.map((effect) => {
       const add = icon(Plus, 'small');
@@ -66,7 +80,7 @@ export function createLibraryPanel(container: HTMLElement, options: LibraryPanel
       });
       return row;
     });
-    return [el('div', { class: 'library__group' }, [heading, ...rows])];
+    return el('div', { class: 'library__group' }, [heading, ...rows]);
   });
 
   container.append(el('div', { class: 'library' }, [key, ...groups]));

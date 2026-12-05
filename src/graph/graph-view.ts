@@ -1,6 +1,8 @@
 import type { Point } from '../stack/layer';
 import { el } from '../ui/dom';
 import type { PipelineStep } from '../ui/pipeline-step';
+import type { AddGroup } from './add-menu';
+import { openAddMenu } from './add-menu';
 import { arrangeNodes } from './graph-layout';
 import type { Graph, GraphWire, InputRef, OutputRef } from './graph-model';
 import { createNodeView, inputKey, outputKey } from './node-view';
@@ -16,11 +18,22 @@ export interface GraphViewOptions {
    * null. Returns false if the wire was refused.
    */
   readonly onConnect: (to: InputRef, from: OutputRef | null) => boolean;
+  /** What the add menu offers, under its headings. */
+  readonly addable: readonly AddGroup[];
+  /** A node was chosen from the add menu, to go at a point in the graph. */
+  readonly onAdd: (id: string, position: Point) => void;
 }
 
 export interface GraphView {
   /** Show a graph. The view draws what it is given and keeps no copy of the stack. */
   setGraph(graph: Graph): void;
+  /** Fit the whole graph in view. Does nothing while the view is hidden. */
+  readonly frame: () => void;
+  /**
+   * Open the add menu where the pointer is over the graph, or in the middle
+   * of the view. Does nothing while the view is hidden.
+   */
+  readonly openAddMenu: () => void;
 }
 
 /** What the pointer is doing between a press and its release. */
@@ -61,15 +74,36 @@ type Drag =
 /** How far the pointer must travel, in CSS pixels, before a press becomes a drag. */
 const DRAG_SLOP = 3;
 
+/**
+ * How far the view zooms out and in. At the smallest a graph of a few dozen
+ * nodes still fits a short dock; past the largest, text only gets blurrier.
+ */
+const MIN_ZOOM = 0.4;
+const MAX_ZOOM = 1.5;
+
+/** How much one pixel of wheel travel zooms by. A notch of a mouse wheel is about 100. */
+const ZOOM_PER_PIXEL = 0.002;
+
+/** A wheel that reports lines is converted at this many pixels to the line. */
+const PIXELS_PER_LINE = 16;
+
 /** Read a size token, such as `--space-2`, as a number of CSS pixels. */
 function tokenPixels(element: Element, name: string): number {
   return Number.parseFloat(getComputedStyle(element).getPropertyValue(name)) || 0;
 }
 
+const clamp = (value: number, min: number, max: number): number =>
+  Math.min(max, Math.max(min, value));
+
 /**
  * The graph view: the stack drawn as nodes joined by wires. Drag a node by
  * its title to move it, drag from one socket to another to wire them, pull a
- * wire off an input to remove it, and drag the background to pan.
+ * wire off an input to remove it, and drag the background to pan. The wheel
+ * pans; with Ctrl, or a pinch on a trackpad, it zooms around the pointer.
+ * Double-clicking the background fits the whole graph in view, and so does
+ * opening it for the first time; until it is panned or zoomed, the view fits
+ * it again when its size changes. Right-clicking the background opens the add
+ * menu.
  *
  * Until the graph is edited here, the view lays the nodes out itself, so a
  * stack built from the list always reads as a tidy chain. The first move or
@@ -77,10 +111,16 @@ function tokenPixels(element: Element, name: string): number {
  * only go where they are put.
  */
 export function createGraphView(container: HTMLElement, options: GraphViewOptions): GraphView {
-  const wireLayer = createWireLayer();
-  const content = el('div', { class: 'graph__content' }, [wireLayer]);
+  const backWires = createWireLayer('back');
+  const frontWires = createWireLayer('front');
+  const content = el('div', { class: 'graph__content' }, [backWires, frontWires]);
+  const hint = el('p', {
+    class: 'graph__hint',
+    text: 'Add an effect from the library, or press Shift+A.',
+  });
   const surface = el('div', { class: 'graph', attrs: { role: 'group', 'aria-label': 'Graph' } }, [
     content,
+    hint,
   ]);
   container.append(surface);
 
@@ -89,14 +129,40 @@ export function createGraphView(container: HTMLElement, options: GraphViewOption
   let pending: Graph | null = null;
   /** True when the graph changed while the view was hidden and could not be measured. */
   let stale = false;
+  /** Whether the view has been fitted to the graph since it was made. */
+  let framed = false;
+  /**
+   * Whether the view is still as the last fit left it. Until the graph is
+   * panned or zoomed by hand, the view fits it again when its size changes.
+   */
+  let following = false;
   let positions = new Map<string, Point>();
   let nodeElements = new Map<string, HTMLElement>();
   let sockets = new Map<string, HTMLElement>();
-  const pan = { x: 0, y: 0 };
+  /** Where the graph's origin is on the surface, and how large it is drawn. */
+  const view = { x: 0, y: 0, scale: 1 };
   let drag: Drag | null = null;
+  /** The node under the pointer, whose wires are drawn over the nodes. */
+  let hovered: string | null = null;
+  /** The selected layer's node, whose wires are drawn over the nodes too. */
+  let selected: string | null = null;
+  /** Where the pointer last was over the graph, on the page, for the add menu. */
+  let lastPointer: Point | null = null;
 
-  const applyPan = (): void => {
-    content.style.transform = `translate(${pan.x}px, ${pan.y}px)`;
+  /**
+   * Move and scale the content, and the dot grid behind it with it. A glide
+   * eases into place, for a jump the eye should follow; panning and zooming
+   * by hand follow the pointer at once.
+   */
+  const applyView = (glide: boolean): void => {
+    surface.classList.toggle('is-gliding', glide);
+    content.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+    // The grid's spacing doubles when zooming out would pack the dots tight.
+    const spacing = tokenPixels(surface, '--size-graph-grid');
+    const grid = spacing * view.scale * (view.scale < 0.6 ? 2 : 1);
+    surface.style.setProperty('--grid-size', `${grid}px`);
+    surface.style.setProperty('--grid-x', `${view.x}px`);
+    surface.style.setProperty('--grid-y', `${view.y}px`);
   };
 
   const placeNode = (id: string, position: Point): void => {
@@ -107,10 +173,13 @@ export function createGraphView(container: HTMLElement, options: GraphViewOption
     }
   };
 
-  /** A point on the page in the graph's own coordinates, which pan with the content. */
+  /** A point on the page in the graph's own coordinates, which pan and zoom with the content. */
   const toGraph = (clientX: number, clientY: number): Point => {
-    const origin = content.getBoundingClientRect();
-    return { x: clientX - origin.left, y: clientY - origin.top };
+    const bounds = surface.getBoundingClientRect();
+    return {
+      x: (clientX - bounds.left - view.x) / view.scale,
+      y: (clientY - bounds.top - view.y) / view.scale,
+    };
   };
 
   /** Draw every wire again from where the sockets are now. */
@@ -119,29 +188,103 @@ export function createGraphView(container: HTMLElement, options: GraphViewOption
       const bounds = socket.getBoundingClientRect();
       return toGraph(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
     };
+    // The node in hand, the one under the pointer and the selected one have
+    // their wires drawn over the nodes, so each can be followed to its end.
+    const held = drag?.kind === 'node' ? drag.id : null;
+    const lit = new Set([held, hovered, selected].filter((id) => id !== null));
     const lifted = drag?.kind === 'wire' ? drag.lifted : null;
-    const paths: SVGPathElement[] = [];
+    const back: SVGPathElement[] = [];
+    const front: SVGPathElement[] = [];
     for (const wire of graph.wires) {
       const from = sockets.get(outputKey(wire.from));
       const to = sockets.get(inputKey(wire.to));
       // A wire that has been pulled off its input is drawn loose instead.
       if (from && to && wire !== lifted) {
-        paths.push(createWire(center(from), center(to), wire.step));
+        const path = createWire(center(from), center(to), wire.step);
+        if (lit.has(wire.from.node) || lit.has(wire.to.node)) {
+          path.classList.add('is-lit');
+          front.push(path);
+        } else {
+          back.push(path);
+        }
       }
+    }
+    // A bypassed node shows each output carrying the input it passes on.
+    for (const node of graph.nodes) {
+      node.through.forEach((input, output) => {
+        const from = sockets.get(inputKey({ node: node.id, input }));
+        const to = sockets.get(outputKey({ node: node.id, output }));
+        if (from && to) {
+          front.push(createWire(center(from), center(to), 'through'));
+        }
+      });
     }
     if (drag?.kind === 'wire') {
       const fixed = sockets.get(
         drag.from ? outputKey(drag.from) : drag.to ? inputKey(drag.to) : '',
       );
       if (fixed) {
-        paths.push(
+        front.push(
           drag.from
             ? createWire(center(fixed), drag.pointer, 'loose')
             : createWire(drag.pointer, center(fixed), 'loose'),
         );
       }
     }
-    wireLayer.replaceChildren(...paths);
+    backWires.replaceChildren(...back);
+    frontWires.replaceChildren(...front);
+  };
+
+  /**
+   * Fit every node in view, no larger than its real size and no smaller than
+   * the smallest zoom, with a margin all round.
+   */
+  const frame = (glide: boolean): void => {
+    const boxes = [...positions].flatMap(([id, { x, y }]) => {
+      const element = nodeElements.get(id);
+      return element
+        ? [{ x, y, right: x + element.offsetWidth, bottom: y + element.offsetHeight }]
+        : [];
+    });
+    const width = surface.clientWidth;
+    const height = surface.clientHeight;
+    if (boxes.length === 0 || width === 0) {
+      return;
+    }
+    const left = Math.min(...boxes.map((box) => box.x));
+    const top = Math.min(...boxes.map((box) => box.y));
+    const right = Math.max(...boxes.map((box) => box.right));
+    const bottom = Math.max(...boxes.map((box) => box.bottom));
+    const margin = tokenPixels(surface, '--space-6');
+    view.scale = clamp(
+      Math.min((width - margin * 2) / (right - left), (height - margin * 2) / (bottom - top)),
+      MIN_ZOOM,
+      1,
+    );
+    // A graph that fits is centred. One too big even at the smallest zoom
+    // starts at its top left, where pictures enter it.
+    const place = (room: number, start: number, end: number): number => {
+      const size = (end - start) * view.scale;
+      return Math.round(
+        (size > room - margin * 2 ? margin : (room - size) / 2) - start * view.scale,
+      );
+    };
+    view.x = place(width, left, right);
+    view.y = place(height, top, bottom);
+    applyView(glide);
+    framed = true;
+    following = true;
+  };
+
+  /** Zoom by a factor, keeping the point under the pointer where it is. */
+  const zoomAt = (clientX: number, clientY: number, factor: number): void => {
+    const bounds = surface.getBoundingClientRect();
+    const anchor = toGraph(clientX, clientY);
+    view.scale = clamp(view.scale * factor, MIN_ZOOM, MAX_ZOOM);
+    view.x = clientX - bounds.left - anchor.x * view.scale;
+    view.y = clientY - bounds.top - anchor.y * view.scale;
+    following = false;
+    applyView(false);
   };
 
   /** Build the nodes afresh, place them and draw the wires. */
@@ -166,13 +309,18 @@ export function createGraphView(container: HTMLElement, options: GraphViewOption
     nodeElements = new Map();
     sockets = new Map();
     for (const node of graph.nodes) {
-      const view = createNodeView(node, wired);
-      nodeElements.set(node.id, view.element);
-      for (const [key, socket] of view.sockets) {
+      const nodeView = createNodeView(node, wired);
+      nodeElements.set(node.id, nodeView.element);
+      for (const [key, socket] of nodeView.sockets) {
         sockets.set(key, socket);
       }
     }
-    content.replaceChildren(wireLayer, ...nodeElements.values());
+    content.replaceChildren(backWires, ...nodeElements.values(), frontWires);
+    selected = graph.nodes.find((node) => node.selected)?.id ?? null;
+    if (hovered !== null && !nodeElements.has(hovered)) {
+      hovered = null;
+    }
+    hint.hidden = graph.nodes.some((node) => node.isLayer);
 
     // Nodes are measured after they are in the page, so the layout follows
     // the stylesheet and no size is written down twice.
@@ -191,6 +339,10 @@ export function createGraphView(container: HTMLElement, options: GraphViewOption
     );
     for (const [id, position] of positions) {
       placeNode(id, position);
+    }
+    // The first time the graph can be seen, all of it is put in view.
+    if (!framed) {
+      frame(false);
     }
     drawWires();
 
@@ -236,6 +388,24 @@ export function createGraphView(container: HTMLElement, options: GraphViewOption
     for (const [nodeId, element] of nodeElements) {
       element.classList.toggle('is-selected', nodeId === id);
     }
+    selected = id;
+  };
+
+  /**
+   * Open the add menu at a point on the page. The chosen node goes where the
+   * menu opened, and the layout is pinned first so nothing else moves.
+   */
+  const addAt = (at: Point): void => {
+    const position = toGraph(at.x, at.y);
+    openAddMenu(
+      at,
+      options.addable,
+      (id) => {
+        pinNodes();
+        options.onAdd(id, { x: Math.round(position.x), y: Math.round(position.y) });
+      },
+      document.activeElement instanceof HTMLElement ? document.activeElement : null,
+    );
   };
 
   surface.addEventListener('pointerdown', (event) => {
@@ -273,6 +443,7 @@ export function createGraphView(container: HTMLElement, options: GraphViewOption
               target: null,
             };
       }
+      surface.classList.add('is-wiring');
     } else if (id !== undefined) {
       const origin = positions.get(id) ?? { x: 0, y: 0 };
       drag = {
@@ -283,6 +454,7 @@ export function createGraphView(container: HTMLElement, options: GraphViewOption
         origin,
         moved: false,
       };
+      nodeElements.get(id)?.classList.add('is-held');
       if (graph.nodes.some((node) => node.id === id && node.isLayer)) {
         markSelected(id);
       }
@@ -291,8 +463,8 @@ export function createGraphView(container: HTMLElement, options: GraphViewOption
         kind: 'pan',
         startX: event.clientX,
         startY: event.clientY,
-        panX: pan.x,
-        panY: pan.y,
+        panX: view.x,
+        panY: view.y,
       };
       surface.classList.add('is-panning');
     }
@@ -302,14 +474,16 @@ export function createGraphView(container: HTMLElement, options: GraphViewOption
   });
 
   surface.addEventListener('pointermove', (event) => {
+    lastPointer = { x: event.clientX, y: event.clientY };
     if (!drag || !surface.hasPointerCapture(event.pointerId)) {
       return;
     }
     switch (drag.kind) {
       case 'pan':
-        pan.x = drag.panX + event.clientX - drag.startX;
-        pan.y = drag.panY + event.clientY - drag.startY;
-        applyPan();
+        view.x = drag.panX + event.clientX - drag.startX;
+        view.y = drag.panY + event.clientY - drag.startY;
+        following = false;
+        applyView(false);
         break;
       case 'node': {
         const deltaX = event.clientX - drag.startX;
@@ -317,9 +491,11 @@ export function createGraphView(container: HTMLElement, options: GraphViewOption
         // A press that barely moves is a click, and leaves the node alone.
         drag.moved ||= Math.abs(deltaX) + Math.abs(deltaY) > DRAG_SLOP;
         if (drag.moved) {
+          // The pointer moves in screen pixels, which are larger or smaller
+          // than the graph's own when it is zoomed.
           const position = {
-            x: Math.round(drag.origin.x + deltaX),
-            y: Math.round(drag.origin.y + deltaY),
+            x: Math.round(drag.origin.x + deltaX / view.scale),
+            y: Math.round(drag.origin.y + deltaY / view.scale),
           };
           positions.set(drag.id, position);
           placeNode(drag.id, position);
@@ -338,6 +514,25 @@ export function createGraphView(container: HTMLElement, options: GraphViewOption
         drawWires();
         break;
       }
+    }
+  });
+
+  // The wires of the node under the pointer come to the front. While a drag
+  // holds the pointer, the node in hand stays lit instead.
+  surface.addEventListener('pointerover', (event) => {
+    const id = drag
+      ? hovered
+      : (nodeOf(event.target instanceof Element ? event.target : null) ?? null);
+    if (id !== hovered) {
+      hovered = id;
+      drawWires();
+    }
+  });
+  surface.addEventListener('pointerleave', () => {
+    lastPointer = null;
+    if (hovered !== null && !drag) {
+      hovered = null;
+      drawWires();
     }
   });
 
@@ -379,7 +574,7 @@ export function createGraphView(container: HTMLElement, options: GraphViewOption
       return;
     }
     surface.releasePointerCapture(event.pointerId);
-    surface.classList.remove('is-panning');
+    surface.classList.remove('is-panning', 'is-wiring');
     // The drag is over before anything is reported, so the graphs that come
     // back in answer are drawn straight away.
     drag = null;
@@ -392,6 +587,7 @@ export function createGraphView(container: HTMLElement, options: GraphViewOption
       return;
     }
     if (ended.kind === 'node') {
+      nodeElements.get(ended.id)?.classList.remove('is-held');
       if (ended.moved) {
         pinNodes(ended.id, positions.get(ended.id));
       }
@@ -409,24 +605,40 @@ export function createGraphView(container: HTMLElement, options: GraphViewOption
   surface.addEventListener('pointerup', finish);
   surface.addEventListener('pointercancel', finish);
 
-  // A trackpad or wheel scrolls the graph, since it has no scrollbars.
+  // A trackpad or wheel scrolls the graph, since it has no scrollbars. With
+  // Ctrl held it zooms instead, which is also what a trackpad pinch sends.
   surface.addEventListener(
     'wheel',
     (event) => {
-      pan.x -= event.deltaX;
-      pan.y -= event.deltaY;
-      applyPan();
+      const lines = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? PIXELS_PER_LINE : 1;
+      if (event.ctrlKey || event.metaKey) {
+        zoomAt(event.clientX, event.clientY, Math.exp(-event.deltaY * lines * ZOOM_PER_PIXEL));
+      } else {
+        view.x -= event.deltaX * lines;
+        view.y -= event.deltaY * lines;
+        following = false;
+        applyView(false);
+      }
       event.preventDefault();
     },
     { passive: false },
   );
 
-  // A double-click on the background returns to where the graph starts.
+  const onBackground = (target: EventTarget | null): boolean =>
+    target === surface || target === content;
+
+  // A double-click on the background puts the whole graph in view.
   surface.addEventListener('dblclick', (event) => {
-    if (event.target === surface || event.target === content) {
-      pan.x = 0;
-      pan.y = 0;
-      applyPan();
+    if (onBackground(event.target)) {
+      frame(true);
+    }
+  });
+
+  // A right-click on the background offers a node to add there.
+  surface.addEventListener('contextmenu', (event) => {
+    if (onBackground(event.target)) {
+      event.preventDefault();
+      addAt({ x: event.clientX, y: event.clientY });
     }
   });
 
@@ -464,12 +676,25 @@ export function createGraphView(container: HTMLElement, options: GraphViewOption
   });
 
   // The view may be told about a graph while it is hidden. It catches up as
-  // soon as it has a size again.
+  // soon as it has a size again, and a view nobody has moved fits the graph
+  // to its new size.
   new ResizeObserver(() => {
     if (stale) {
       render();
+    } else if (following) {
+      frame(false);
     }
   }).observe(surface);
+
+  /** Bring the view up to date if it was hidden, and say whether it can be seen. */
+  const shown = (): boolean => {
+    if (stale) {
+      render();
+    }
+    return surface.clientWidth > 0;
+  };
+
+  applyView(false);
 
   return {
     setGraph: (next) => {
@@ -479,6 +704,20 @@ export function createGraphView(container: HTMLElement, options: GraphViewOption
       }
       graph = next;
       render();
+    },
+    frame: () => {
+      if (shown()) {
+        frame(true);
+      }
+    },
+    openAddMenu: () => {
+      if (!shown()) {
+        return;
+      }
+      const bounds = surface.getBoundingClientRect();
+      addAt(
+        lastPointer ?? { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 },
+      );
     },
   };
 }

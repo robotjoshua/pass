@@ -396,8 +396,12 @@ every layer is a node, in the manner of Blender's compositor.
 
 Drag from one socket to another to wire them. Pull a wire off an input to
 remove it, or drop it on another input to move it. Drag a node by its title,
-drag the background or scroll to pan, and double-click the background to
-return to the start. Until you edit the graph the view lays the nodes out
+drag the background or scroll to pan, and hold Ctrl while scrolling, or
+pinch, to zoom. `Home` or a double-click on the background fits the whole
+graph in view. `Shift+A`, or a right-click on the background, opens a
+searchable menu of effects that adds one where the pointer is. Hovering or
+selecting a node draws its wires over the other nodes, so a long wire can be
+followed to its end. Until you edit the graph the view lays the nodes out
 itself; after your first move or wire, nodes stay where you put them.
 
 Two limits follow from every node being a pass. Each node costs one
@@ -946,8 +950,9 @@ rest of the app needs.
   preview.
 - **Graph view** ([graph-view.ts](src/graph/graph-view.ts)): docked between
   the preview and that strip, opened with `N` or the button in the top bar,
-  with a draggable top edge. It is plain DOM for the nodes and one SVG layer
-  for the wires, and it draws from the stack without keeping a copy of it.
+  with a draggable top edge. It is plain DOM for the nodes and two SVG layers
+  for the wires, one under the nodes and one over them for the wires of the
+  node in hand, and it draws from the stack without keeping a copy of it.
 
 The chrome is grey apart from one accent for focus and controls in use, and
 five step colours, one for each step a picture takes to the screen: Load,
@@ -970,6 +975,8 @@ Every colour, size and duration comes from
 | `[`         | Toggle left panel           |
 | `]`         | Toggle right panel          |
 | `N`         | Toggle the graph view       |
+| `Home`      | Fit the graph in view       |
+| `Shift` `A` | Add a node in the graph     |
 | `T`         | Toggle the timeline         |
 | `K`         | Play or pause the timeline  |
 | `S`         | Show the stack or scratch   |

@@ -37,11 +37,17 @@ export function shortcutKeys(shortcut: Shortcut): string[] {
 /**
  * Listen for keyboard shortcuts. Plain keys are ignored while the user is
  * typing, so they never steal ordinary keystrokes, and nothing fires while a
- * dialog is open.
+ * dialog is open. A key a control has already used, such as Home on a slider,
+ * is left to it.
  */
 export function installShortcuts(shortcuts: readonly Shortcut[]): void {
   window.addEventListener('keydown', (event) => {
-    if (event.altKey || event.repeat || document.querySelector('dialog[open]')) {
+    if (
+      event.defaultPrevented ||
+      event.altKey ||
+      event.repeat ||
+      document.querySelector('dialog[open]')
+    ) {
       return;
     }
     const modifier = event.ctrlKey || event.metaKey;

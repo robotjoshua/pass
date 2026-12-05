@@ -1,5 +1,6 @@
 import type { FixedNode, Layer, Point, Source, StackDocument } from '../stack/layer';
 import type { InputSocket, Sockets } from '../stack/sockets';
+import { passedInput } from '../stack/sockets';
 import type { Target } from '../stack/stack';
 import type { PipelineStep } from '../ui/pipeline-step';
 
@@ -43,6 +44,11 @@ export interface GraphNode {
   readonly after: string | null;
   readonly selected: boolean;
   readonly bypassed: boolean;
+  /**
+   * For a bypassed layer, the input each output carries instead of the
+   * effect's picture, in output order. Empty for every other node.
+   */
+  readonly through: readonly string[];
   /** The step of the render pipeline the node stands for, which colours its marker and wires. */
   readonly step: PipelineStep;
 }
@@ -110,6 +116,7 @@ export function buildGraph(
     after: null,
     selected: false,
     bypassed: false,
+    through: [],
     step: 'load',
   }));
   const wires: GraphWire[] = [];
@@ -145,6 +152,7 @@ export function buildGraph(
       after,
       selected: layer.id === selectedId,
       bypassed: layer.bypass,
+      through: layer.bypass ? sockets.outputs.map((_, output) => passedInput(sockets, output)) : [],
       step: 'effects',
     });
   }
@@ -159,10 +167,13 @@ export function buildGraph(
     inputs: [{ name: OUTPUT_INPUT, label: 'Image' }],
     outputs: [],
     position: stack.fixed.output,
-    // With nothing wired to it, the output waits beside the last layer.
-    after: stack.output ? refOf(stack.output).node : (stack.layers.at(-1)?.id ?? null),
+    // With nothing wired to it, the output waits beside the last layer, or
+    // beside input A when there are no layers, so it never sits in the
+    // column of inputs.
+    after: stack.output ? refOf(stack.output).node : (stack.layers.at(-1)?.id ?? 'a'),
     selected: false,
     bypassed: false,
+    through: [],
     step: 'output',
   });
 

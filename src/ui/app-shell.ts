@@ -45,6 +45,8 @@ export interface Shell {
   readonly toggleRight: () => void;
   readonly toggleGraph: () => void;
   readonly toggleTimeline: () => void;
+  /** Whether the graph view is open. */
+  readonly graphOpen: () => boolean;
   /** Whether the timeline strip is open. */
   readonly timelineOpen: () => boolean;
   /** Be told when the timeline strip opens or closes. */
@@ -249,6 +251,7 @@ export function createShell(root: HTMLElement): Shell {
     toggleRight,
     toggleGraph,
     toggleTimeline,
+    graphOpen: () => layout.graphOpen,
     timelineOpen: () => layout.timelineOpen,
     watchTimeline: (listener) => {
       timelineListeners.push(listener);
