@@ -15,7 +15,7 @@ import { loadAudioFile, loadBeat, loadMicrophone } from './media/audio-input';
 import { AudioSource } from './media/audio-source';
 import { createColorFieldInput, DEFAULT_COLOR_FIELD } from './media/color-field-input';
 import { watchFileDrops } from './media/drop-target';
-import { loadMediaFromUrl, loadMediaFromFiles, loadScreen, loadWebcam } from './media/load-media';
+import { loadMediaFromFiles, loadSample, loadScreen, loadWebcam } from './media/load-media';
 import type {
   ColorFieldSettings,
   DepthWhite,
@@ -348,7 +348,7 @@ function start(): void {
     modelSamples: MODEL_SAMPLES,
     depthSamples: DEPTH_SAMPLES,
     onPickSample: (slot, sample) => {
-      void inputs.load(slot, loadMediaFromUrl(sample.url, sample.label), {
+      void inputs.load(slot, loadSample(sample.url, sample.label), {
         kind: 'sample',
         sample,
       });
@@ -552,7 +552,7 @@ function start(): void {
       case 'sample':
         await inputs.load(
           slot,
-          loadMediaFromUrl(source.sample.url, source.sample.label).then(settle),
+          loadSample(source.sample.url, source.sample.label).then(settle),
           source,
         );
         return null;

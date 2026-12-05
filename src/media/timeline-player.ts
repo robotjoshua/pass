@@ -6,7 +6,7 @@ import {
   shotStarts,
   timelineLength,
 } from '../stack/timeline';
-import { loadMediaFromFiles, loadMediaFromUrl } from './load-media';
+import { loadMediaFromFiles, loadSample } from './load-media';
 import type { MediaInput } from './media-input';
 
 /**
@@ -142,7 +142,7 @@ export class TimelinePlayer {
     }
     for (const shot of timeline.shots) {
       if (!this.media.has(shot.id) && shot.source.kind === 'sample') {
-        this.load(shot, loadMediaFromUrl(shot.source.url, shot.source.label));
+        this.load(shot, loadSample(shot.source.url, shot.source.label));
       }
     }
     this.position = Math.min(this.position, this.length);

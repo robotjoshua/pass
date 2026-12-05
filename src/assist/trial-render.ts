@@ -2,7 +2,7 @@ import type { ShaderError } from '../editor/shader-errors';
 import { parseShaderErrors } from '../editor/shader-errors';
 import { parseUniforms } from '../controls/uniform-parser';
 import { resolveBindings } from '../controls/uniform-values';
-import { loadMediaFromUrl } from '../media/load-media';
+import { loadSample } from '../media/load-media';
 import type { InputSlot, MediaInput } from '../media/media-input';
 import { SAMPLES } from '../media/samples';
 import type { Quality } from '../renderer/prelude';
@@ -170,8 +170,8 @@ export async function drawDocsPicture(source: string): Promise<string> {
   const inputs: MediaInput[] = [];
   try {
     inputs.push(
-      await loadMediaFromUrl(chart.url, chart.label),
-      await loadMediaFromUrl(shapes.url, shapes.label),
+      await loadSample(chart.url, chart.label),
+      await loadSample(shapes.url, shapes.label),
     );
     const [a, b] = inputs;
     renderer.setInput('a', a ?? null);
