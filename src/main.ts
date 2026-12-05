@@ -34,6 +34,7 @@ import { shapeRange } from './media/model-shapes';
 import { DEPTH_SAMPLES, MODEL_SAMPLES, SAMPLES } from './media/samples';
 import { createTextInput, DEFAULT_TEXT, loadFontFile } from './media/text-input';
 import { TimelinePlayer } from './media/timeline-player';
+import { AutoScale } from './perf/auto-scale';
 import { FrameTimer } from './perf/frame-timer';
 import type { ReadoutMode } from './perf/perf-settings';
 import { READOUT_MODES, loadPerfSettings, savePerfSettings } from './perf/perf-settings';
@@ -138,6 +139,13 @@ const CHECK_DELAY_MS = 150;
  * page.
  */
 const READOUT_INTERVAL_MS = 250;
+
+/**
+ * How often the automatic render scale looks at the frame's cost. Twice a
+ * second is often enough to follow a stack that got heavier, and seldom
+ * enough that each look sees fresh timings.
+ */
+const AUTO_SCALE_INTERVAL_MS = 500;
 
 /**
  * A slider that something moves each frame, the sound, the timeline's keys
@@ -262,6 +270,13 @@ function start(): void {
   /** The scratch, while the preview and the right panel are showing it. */
   const scratchShown = (): Scratch | null => (view === 'scratch' ? scratch : null);
   const frameTimer = new FrameTimer();
+  const autoScale = new AutoScale();
+  /**
+   * The share of the preview's real pixels the frame is drawn at: the scale
+   * chosen by hand, or the one automatic scaling has arrived at, which
+   * starts from full size.
+   */
+  let renderScale = perf.autoScale ? 1 : perf.scale;
 
   const stack = createStack();
   const compiles = new Map<string, LayerCompile>();
@@ -1906,18 +1921,46 @@ function start(): void {
     // The two canvases cover the same place, and the hidden one measures
     // nothing, so the one on show gives the size for both.
     const canvas = view === 'scratch' && scratch ? scratch.canvas : shell.canvas;
-    const scale = window.devicePixelRatio * perf.scale;
+    const scale = window.devicePixelRatio * renderScale;
     const width = Math.max(1, Math.round(canvas.clientWidth * scale));
     const height = Math.max(1, Math.round(canvas.clientHeight * scale));
     renderer.resize(width, height);
     scratch?.renderer.resize(width, height);
     previewBar.setSize(width, height);
   };
-  const setScale = (scale: number): void => {
-    perf.scale = scale;
+  const setScale = (scale: number | 'auto'): void => {
+    perf.autoScale = scale === 'auto';
+    if (scale !== 'auto') {
+      perf.scale = scale;
+      renderScale = scale;
+    }
+    // Automatic scaling starts from the scale in use and waits for fresh
+    // timings before it moves.
+    autoScale.reset();
     savePerfSettings(perf);
     fitCanvas();
+    perfControls.showScale(renderScale);
   };
+  // While the scale is automatic, move it a step when the frame's cost says
+  // to. A hidden tab draws no frames, so there is nothing to judge.
+  window.setInterval(() => {
+    if (!perf.autoScale || document.hidden) {
+      return;
+    }
+    const next = autoScale.next(renderScale, shown().measure().milliseconds, frameTimer.frameTime);
+    if (next !== renderScale) {
+      renderScale = next;
+      fitCanvas();
+      perfControls.showScale(next);
+    }
+  }, AUTO_SCALE_INTERVAL_MS);
+  const perfControls = createPerfControls({
+    settings: perf,
+    scale: renderScale,
+    onQuality: setQuality,
+    onScale: setScale,
+    onReadout: setReadout,
+  });
 
   // Shortcuts
   const showTab =
@@ -2028,12 +2071,7 @@ function start(): void {
   shortcuts.push({ key: '?', group: 'Help', description: 'Keyboard shortcuts', run: sheet.open });
   installShortcuts(shortcuts);
   shell.actions.prepend(
-    createPerfControls({
-      settings: perf,
-      onQuality: setQuality,
-      onScale: setScale,
-      onReadout: setReadout,
-    }),
+    perfControls.element,
     iconButton({ icon: FileOutput, label: 'Export', shortcut: 'E', onClick: openExport }),
     iconButton({ icon: Keyboard, label: 'Keyboard shortcuts', shortcut: '?', onClick: sheet.open }),
   );

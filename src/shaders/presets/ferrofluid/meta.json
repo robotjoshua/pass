@@ -1,0 +1,61 @@
+{
+  "category": "Fluid Systems",
+  "tier": "common",
+  "presets": [
+    {
+      "name": "Single Pole",
+      "values": {}
+    },
+    {
+      "name": "Minimal",
+      "values": {
+        "uFerrofluidStrength": 0.55,
+        "uFerrofluidReach": 0.4,
+        "uFerrofluidSpacing": 0.26,
+        "uFerrofluidSharpness": 1.6,
+        "uFerrofluidDisorder": 0,
+        "uFerrofluidPulse": 0.15,
+        "uFerrofluidElevation": 0.36,
+        "uFerrofluidDistance": 3.4,
+        "uFerrofluidRipple": 0,
+        "uFerrofluidTipRoundness": 0.6
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uFerrofluidField": 2,
+        "uFerrofluidStrength": 1.1,
+        "uFerrofluidReach": 1.2,
+        "uFerrofluidSpacing": 0.12,
+        "uFerrofluidSharpness": 3,
+        "uFerrofluidDisorder": 0.55,
+        "uFerrofluidPulse": 0.6,
+        "uFerrofluidElevation": 0.66,
+        "uFerrofluidDistance": 3.1,
+        "uFerrofluidSteps": 110,
+        "uFerrofluidRipple": 0.6,
+        "uFerrofluidSwirl": 1.2,
+        "uFerrofluidTipRoundness": 0.1
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uFerrofluidField": 1,
+        "uFerrofluidStrength": 0.75,
+        "uFerrofluidReach": 0.95,
+        "uFerrofluidSpacing": 0.21,
+        "uFerrofluidSharpness": 1.25,
+        "uFerrofluidDisorder": 0.1,
+        "uFerrofluidGloss": 1,
+        "uFerrofluidLightColor": "#fff1dc",
+        "uFerrofluidElevation": 0.42,
+        "uFerrofluidDistance": 3.2,
+        "uFerrofluidRipple": 0.8,
+        "uFerrofluidSwirl": -0.8,
+        "uFerrofluidTipRoundness": 0.75
+      }
+    }
+  ]
+}

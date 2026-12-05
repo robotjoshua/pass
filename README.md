@@ -13,9 +13,11 @@ raw GLSL.
 
 - **A stack and a graph.** Layers with bypass, opacity and blend modes, and
   the same layers as nodes with wires for branching and merging.
-- **35 effects**, each one shader commented line by line: post-processing,
-  distortion, transitions, generative backgrounds, particles, feedback and
-  utility nodes. See them all in [docs/effects.md](docs/effects.md).
+- **52 effects**, each one shader commented line by line: post-processing,
+  distortion, transitions, generative backgrounds, particles, feedback,
+  utility nodes, and seventeen visuals that draw a whole picture of their
+  own, from a ferrofluid to a city at night. See them all in
+  [docs/effects.md](docs/effects.md).
 - **A live editor.** Shaders recompile as you type, errors land on the right
   line, and a failed compile never blanks the preview.
 - **Controls from code.** A comment on a uniform turns it into a slider, a
@@ -597,10 +599,15 @@ the machine, not the work, so they are saved in the browser
   pixel size along each side, and the browser stretches the result. Half the
   scale is a quarter of the pixels. `uResolution` follows the smaller frame,
   so an effect that works in pixels, such as a blur radius, looks coarser.
+  **Auto**, at the top of the menu, lets PASS choose: twice a second it reads
+  the GPU's time for a frame and steps the scale down when a frame costs more
+  than 12 milliseconds, and back up once the larger frame would fit with room
+  to spare ([auto-scale.ts](src/perf/auto-scale.ts)). The button shows the
+  scale in use, as in "Auto 75%".
 
 ## The effect library
 
-PASS ships with 35 effects. Each is a folder in
+PASS ships with 52 effects. Each is a folder in
 [src/shaders/presets/](src/shaders/presets/) holding one shader, commented line
 by line, and a `meta.json` with its category, tier and presets. Adding a folder adds
 an effect; nothing else has to be registered.
@@ -611,15 +618,20 @@ an effect; nothing else has to be registered.
 
 Every effect is pictured in [docs/effects.md](docs/effects.md).
 
-| Category   | Effects                                                                   |
-| ---------- | ------------------------------------------------------------------------- |
-| Post       | Bloom, Blur, Colour Grade, Film Grain, Focus Blur, Fog, Light Leaks       |
-| Distort    | Aberration Rings, Mouse Displacement, Parallax, RGB Split, Ripple         |
-| Generative | Gradient Mesh, Mercury Pool Wave, Microscope Slide, Noise Flow, Wet Slate |
-| Transition | Dissolve, Liquid, Morph, Pixelate, Reveal, Shape Wipe, Warp               |
-| Particles  | Particles                                                                 |
-| Stylize    | CRT, Dither, Halftone                                                     |
-| Feedback   | Trails                                                                    |
+| Category            | Effects                                                                   |
+| ------------------- | ------------------------------------------------------------------------- |
+| Post                | Bloom, Blur, Colour Grade, Film Grain, Focus Blur, Fog, Light Leaks       |
+| Distort             | Aberration Rings, Mouse Displacement, Parallax, RGB Split, Ripple         |
+| Generative          | Gradient Mesh, Mercury Pool Wave, Microscope Slide, Noise Flow, Wet Slate |
+| Biological          | Botanical Fractals, Deep-Sea Organisms, Microscopic Organisms, Radiolaria |
+| Mathematical        | Cymatics, Fingerprints, Gyroid Structures, Orbital Patterns               |
+| Optical             | Crystal Formations, Liquid Interference, Optical Geometry                 |
+| Fluid Systems       | Ferrofluid, Ink Diffusion, River Systems                                  |
+| Image & Environment | Brutalist Architecture, Human Portrait, Neon Cityscape                    |
+| Transition          | Dissolve, Liquid, Morph, Pixelate, Reveal, Shape Wipe, Warp               |
+| Particles           | Particles                                                                 |
+| Stylize             | CRT, Dither, Halftone                                                     |
+| Feedback            | Trails                                                                    |
 
 The six utility nodes are plain effects too, made for wiring in the graph view:
 
@@ -643,6 +655,21 @@ The six utility nodes are plain effects too, made for wiring in the graph view:
 - **Generative effects and Particles** draw their own picture and ignore the
   layer beneath. Set the layer's blend mode to Add or Screen to lay them over
   it.
+- **The visuals** are the seventeen effects in the Biological, Mathematical,
+  Optical, Fluid Systems and Image & Environment categories. Each draws a
+  whole picture of its own and has four presets: one named for its look,
+  which is its default settings, then Minimal, Complex and Experimental, the
+  same shader with other values. A Seed control picks which of the random
+  pictures is drawn, and the same seed always draws the same one. The ones
+  that march rays have a Ray steps control. Ink Diffusion and Orbital
+  Patterns keep their picture from frame to frame, so they build up over the
+  first seconds. Human Portrait prints a bust it sculpts itself, or, with
+  Source set to Picture, whatever its Image input holds: a photograph, the
+  camera, or the layer before it.
+- **Hovering a library row**, or reaching it with the keyboard, shows a still
+  of the effect, what it does and its presets. The still is the effect's
+  picture in [docs/screenshots/](docs/screenshots/), so the library and the
+  docs cannot disagree.
 - **Particles** gather into the bright areas of input B as progress rises. Pick
   the Wordmark sample for B to see them form the word PASS. Until then they
   drift on a flow of swirls: Drift sets how far it carries them, Swirl size

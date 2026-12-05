@@ -1,0 +1,41 @@
+{
+  "category": "Image & Environment",
+  "tier": "common",
+  "presets": [
+    {
+      "name": "Newsprint",
+      "values": {}
+    },
+    {
+      "name": "Minimal",
+      "values": {
+        "uPortraitStyle": 0,
+        "uPortraitCellSize": 10,
+        "uPortraitContrast": 1.8,
+        "uPortraitExposure": -0.35,
+        "uPortraitTurnSpeed": 0.25
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uPortraitStyle": 3,
+        "uPortraitCellSize": 14,
+        "uPortraitColour": 1,
+        "uPortraitSeed": 140,
+        "uPortraitLightDirection": 0.7
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uPortraitStyle": 2,
+        "uPortraitCellSize": 7,
+        "uPortraitInk": "#e9e6dc",
+        "uPortraitPaper": "#0b0c0d",
+        "uPortraitContrast": 1.3,
+        "uPortraitSeed": 203
+      }
+    }
+  ]
+}

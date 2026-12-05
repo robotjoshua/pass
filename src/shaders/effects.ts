@@ -15,6 +15,8 @@ export interface Effect {
   readonly source: string;
   /** Named sets of control values that ship with the effect. */
   readonly presets: readonly Preset[];
+  /** The address of a still of the effect, or null if it has none yet. */
+  readonly picture: string | null;
 }
 
 // Every effect folder holds one shader and a `meta.json`. The shader is a
@@ -31,6 +33,17 @@ const metas = import.meta.glob<unknown>('./presets/*/meta.json', {
   eager: true,
 });
 
+// The stills the library shows are the pictures in `docs/effects.md`: one
+// WebP per effect, named after its folder and drawn by PASS's own renderer.
+// Using the same files keeps the library and the docs from showing two
+// different pictures of one effect. The interface screenshots beside them
+// are left out.
+const PICTURE_FOLDER = '../../docs/screenshots';
+const pictures = import.meta.glob<string>(
+  ['../../docs/screenshots/*.webp', '!../../docs/screenshots/interface*.webp'],
+  { query: '?url', import: 'default', eager: true },
+);
+
 /** Every effect PASS ships with, by name. */
 export const EFFECTS: readonly Effect[] = Object.entries(sources)
   .map(([path, source]): Effect => {
@@ -40,6 +53,7 @@ export const EFFECTS: readonly Effect[] = Object.entries(sources)
       id,
       name: parseShaderHeader(source).name,
       source,
+      picture: pictures[`${PICTURE_FOLDER}/${id}.webp`] ?? null,
       ...parseEffectMeta(id, metas[`${folder}/meta.json`]),
     };
   })

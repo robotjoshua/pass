@@ -25,7 +25,10 @@ export const RENDER_SCALES: readonly number[] = [0.25, 0.5, 0.75, 1];
  */
 export interface PerfSettings {
   quality: Quality;
+  /** The render scale chosen by hand, which is used while `autoScale` is off. */
   scale: number;
+  /** Whether PASS chooses the render scale itself, from how long frames take. */
+  autoScale: boolean;
   readout: ReadoutMode;
 }
 
@@ -36,7 +39,7 @@ const STORAGE_KEY = 'pass.perf';
  * missing or not one of the known choices falls back to its default.
  */
 export function loadPerfSettings(): PerfSettings {
-  const settings: PerfSettings = { quality: 'high', scale: 1, readout: 'frame' };
+  const settings: PerfSettings = { quality: 'high', scale: 1, autoScale: false, readout: 'frame' };
   let stored: unknown = null;
   try {
     stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
@@ -46,11 +49,12 @@ export function loadPerfSettings(): PerfSettings {
   if (!isRecord(stored)) {
     return settings;
   }
-  const { quality, scale, readout } = stored;
+  const { quality, scale, autoScale, readout } = stored;
   if (quality === 'high' || quality === 'low') {
     settings.quality = quality;
   }
   settings.scale = RENDER_SCALES.find((known) => known === scale) ?? settings.scale;
+  settings.autoScale = autoScale === true;
   settings.readout = READOUT_MODES.find((mode) => mode.id === readout)?.id ?? settings.readout;
   return settings;
 }

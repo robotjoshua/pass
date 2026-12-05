@@ -280,6 +280,26 @@ All notable changes to PASS are recorded here. The format follows
   on its own site and refuses one from anywhere else. `npm run build:site`
   builds the gallery and the studio into `site/`, and a GitHub Actions
   workflow publishes it with GitHub Pages.
+- The visuals (stage 36): seventeen effects that draw a whole picture of
+  their own, which makes 52 effects, in five new library categories.
+  Biological has Microscopic Organisms, Deep-Sea Organisms, Botanical
+  Fractals and Radiolaria. Mathematical has Gyroid Structures, Cymatics,
+  Fingerprints and Orbital Patterns. Optical has Liquid Interference, Optical
+  Geometry and Crystal Formations. Fluid Systems has Ferrofluid, Ink
+  Diffusion and River Systems. Image & Environment has Brutalist
+  Architecture, Human Portrait and Neon Cityscape. Each has four presets: one
+  named for its look, then Minimal, Complex and Experimental, the same shader
+  with other values, which makes 68 configurations. A Seed control makes each
+  repeatable, and the ray-marched ones have a Ray steps control.
+  `docs/effects.md` lists every preset and control, and what each visual
+  costs as measured.
+- A still of each effect beside its library row. Hovering a row, or reaching
+  it with the keyboard, shows the effect's picture from `docs/screenshots/`
+  with what it does and its presets.
+- Auto in the Scale menu. PASS reads the GPU's time for a frame twice a
+  second, steps the render scale down when a frame costs more than 12
+  milliseconds, and back up when the larger frame would fit with room to
+  spare. Without a GPU timer it goes by the frame rate.
 
 ### Changed
 

@@ -1,0 +1,54 @@
+{
+  "category": "Mathematical",
+  "tier": "common",
+  "presets": [
+    {
+      "name": "Anodised Plate",
+      "values": {}
+    },
+    {
+      "name": "Minimal",
+      "values": {
+        "uCymaticsFrequency": 2,
+        "uCymaticsGather": 1,
+        "uCymaticsSandAmount": 0.6,
+        "uCymaticsGrainSize": 1.8,
+        "uCymaticsSweep": 0,
+        "uCymaticsAgitation": 0.1,
+        "uCymaticsPlateSize": 0.62,
+        "uCymaticsSandColor": "#1b1c1f",
+        "uCymaticsPlateColor": "#f3f0e9",
+        "uCymaticsGroundColor": "#e2ded5"
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uCymaticsFrequency": 14,
+        "uCymaticsGather": 0.95,
+        "uCymaticsSandAmount": 1,
+        "uCymaticsGrainSize": 1.6,
+        "uCymaticsPlateSize": 1.0,
+        "uCymaticsAgitation": 0.6,
+        "uCymaticsSweep": 0.03
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uCymaticsPlate": 1,
+        "uCymaticsFrequency": 8,
+        "uCymaticsSymmetry": 0.55,
+        "uCymaticsGather": 0.93,
+        "uCymaticsGrainSize": 2.8,
+        "uCymaticsSweep": 0.15,
+        "uCymaticsAgitation": 1,
+        "uCymaticsPlateSize": 1.3,
+        "uCymaticsSandColor": "#f6f1e7",
+        "uCymaticsPlateColor": "#7a3f22",
+        "uCymaticsGroundColor": "#101113",
+        "uCymaticsSandAmount": 0.6
+      }
+    }
+  ]
+}

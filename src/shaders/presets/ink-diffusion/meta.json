@@ -1,0 +1,51 @@
+{
+  "category": "Fluid Systems",
+  "tier": "common",
+  "presets": [
+    { "name": "Indigo in Water", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uInkDroppers": 1,
+        "uInkInterval": 12,
+        "uInkAmount": 0.6,
+        "uInkTurbulence": 0.12,
+        "uInkEddySize": 0.6,
+        "uInkLifetime": 30,
+        "uInkColorA": "#1a1a1c",
+        "uInkColorB": "#1a1a1c"
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uInkDroppers": 6,
+        "uInkInterval": 4,
+        "uInkAmount": 1,
+        "uInkDropSize": 0.03,
+        "uInkPlume": 0.6,
+        "uInkTurbulence": 0.55,
+        "uInkEddySize": 0.22,
+        "uInkLifetime": 70,
+        "uInkColorA": "#16233f",
+        "uInkColorB": "#8a2a1c"
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uInkDroppers": 4,
+        "uInkInterval": 5,
+        "uInkAmount": 0.9,
+        "uInkTurbulence": 0.7,
+        "uInkEddySize": 0.5,
+        "uInkSink": 0,
+        "uInkLifetime": 60,
+        "uInkColorA": "#3df2b0",
+        "uInkColorB": "#2a7bff",
+        "uInkPaperColor": "#03060a",
+        "uInkLuminous": true
+      }
+    }
+  ]
+}

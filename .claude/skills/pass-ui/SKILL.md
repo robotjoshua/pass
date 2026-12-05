@@ -263,6 +263,14 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
   the first category. A click adds the effect after the
   selected layer; a small plus appears at the right of the row in use. The
   library and the stack scroll separately.
+- **Effect preview.** Resting the pointer on a library row for 400ms, or
+  reaching it with the keyboard, shows a card beside the row on a menu's
+  surface: a 240 by 135 still of the effect (its picture from
+  `docs/screenshots/`), its name in medium weight, its `@what` text in 12px
+  muted, and its presets' names in 12px faint, joined by middle dots. It
+  takes no clicks, hides on a press, a key or a scroll, and an effect with
+  no picture yet shows the text alone. The still is content, like the
+  preview; the rows themselves carry no pictures, so the list stays quiet.
 - **Preset menu.** The first row of the Controls tab: the label "Preset" at
   the left and the current preset's name with a chevron at the right. It reads
   "Custom" when the controls match no preset.
@@ -342,7 +350,9 @@ everywhere; content still scrolls.
   Stack menu; saving and opening have no icon buttons of their own. Quality is a text switch
   (High, Low) and render scale a mono value that opens a menu, each after its
   name in the section label style; these sit in a group, 12px clear of the
-  icon buttons.
+  icon buttons. The scale menu lists Auto above a hairline and the fixed
+  scales; while Auto is on the value reads "Auto 75%", with the scale PASS
+  has arrived at.
 - **Left panel**: the inputs, then the stack list, then the effect library,
   the last two split by a draggable divider. An Input section too tall for
   the panel scrolls inside itself, so the stack and the library stay in view. The panel collapses to nothing. It opens 272px wide,

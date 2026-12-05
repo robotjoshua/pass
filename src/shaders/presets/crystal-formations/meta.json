@@ -1,0 +1,51 @@
+{
+  "category": "Optical",
+  "tier": "common",
+  "presets": [
+    {
+      "name": "Thin Section",
+      "values": {}
+    },
+    {
+      "name": "Minimal",
+      "values": {
+        "uCrystalGrainSize": 0.34,
+        "uCrystalThickness": 9,
+        "uCrystalElongation": 0,
+        "uCrystalFans": 0,
+        "uCrystalTwinning": 0.25,
+        "uCrystalZoning": 0.15,
+        "uCrystalImperfections": 0.1,
+        "uCrystalStageSpeed": 3,
+        "uCrystalSeed": 40
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uCrystalGrainSize": 0.11,
+        "uCrystalThickness": 38,
+        "uCrystalElongation": 0.4,
+        "uCrystalFans": 0.45,
+        "uCrystalTwinning": 0.5,
+        "uCrystalZoning": 0.8,
+        "uCrystalImperfections": 0.7,
+        "uCrystalSeed": 205
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uCrystalTintPlate": true,
+        "uCrystalGrainSize": 0.3,
+        "uCrystalThickness": 12,
+        "uCrystalFans": 1,
+        "uCrystalElongation": 0,
+        "uCrystalZoning": 0.6,
+        "uCrystalImperfections": 0.2,
+        "uCrystalStageSpeed": 10,
+        "uCrystalSeed": 77
+      }
+    }
+  ]
+}

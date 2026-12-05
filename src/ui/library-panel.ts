@@ -3,6 +3,7 @@ import type { Category, Tier } from '../presets/effect-meta';
 import { CATEGORIES, TIERS } from '../presets/effect-meta';
 import type { Effect } from '../shaders/effects';
 import { el, icon } from './dom';
+import { createEffectPreview } from './effect-preview';
 
 export interface LibraryPanelOptions {
   readonly effects: readonly Effect[];
@@ -47,8 +48,9 @@ export function groupEffects(effects: readonly Effect[]): EffectGroup[] {
 /**
  * The effect library: every effect PASS ships with, under its category, the
  * essential ones first. A dot in the gutter of each row shows its tier, and a
- * key at the top says what the dots mean. Clicking a row adds the effect to
- * the stack after the selected layer.
+ * key at the top says what the dots mean. Resting on a row shows a still of
+ * the effect beside it, and clicking the row adds the effect to the stack
+ * after the selected layer.
  */
 export function createLibraryPanel(container: HTMLElement, options: LibraryPanelOptions): void {
   const key = el(
@@ -58,6 +60,8 @@ export function createLibraryPanel(container: HTMLElement, options: LibraryPanel
       el('span', { class: 'library__key-item' }, [tierDot(tier), TIER_LABELS[tier]]),
     ),
   );
+
+  const preview = createEffectPreview();
 
   const groups = groupEffects(options.effects).map(({ category, effects }) => {
     const heading = el('h3', { class: 'label library__category', text: category });
@@ -78,6 +82,7 @@ export function createLibraryPanel(container: HTMLElement, options: LibraryPanel
       row.addEventListener('click', () => {
         options.onAdd(effect);
       });
+      preview.attach(row, effect);
       return row;
     });
     return el('div', { class: 'library__group' }, [heading, ...rows]);

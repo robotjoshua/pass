@@ -1,6 +1,6 @@
 # The effects of PASS
 
-PASS ships with 35 effects. Each one is a single shader, commented line by
+PASS ships with 52 effects. Each one is a single shader, commented line by
 line, in its own folder under [src/shaders/presets/](../src/shaders/presets/).
 The description and the interview line under each picture are read from the
 header comment at the top of that shader, which is also what the app's Info
@@ -9,6 +9,42 @@ tab shows.
 Every picture here was drawn by PASS's own renderer at 960 by 540 pixels, on
 the sample pictures that come with it. Unless a note says otherwise, it is the
 effect alone, with its default settings, on the Chart sample.
+
+Seventeen of them are visuals: effects in the Biological, Mathematical,
+Optical, Fluid Systems and Image & Environment categories that draw a whole
+picture of their own, from nothing but the shader. Each visual has four
+presets: one named for its look, which is its default settings, then Minimal,
+Complex and Experimental, which are the same shader with other values. That
+makes 68 configurations from 17 shaders. Where a visual has something random
+in it, a Seed control picks which one, so the same seed always draws the same
+picture. A visual that marches rays has a Ray steps control, its largest cost,
+and one that follows the pointer has a Pointer control that sets how far.
+Under each visual here are its presets and its controls by group.
+
+What each visual costs, measured with PASS's own renderer: the milliseconds
+one layer takes to draw a whole frame of 1920 by 1080 pixels on an NVIDIA
+GeForce RTX 3060, as the median of 40 frames that were each made to finish
+before the clock was read. A frame at 60 a second has 16.7.
+
+| Visual                 | Default | Complex | Low quality |
+| ---------------------- | ------- | ------- | ----------- |
+| Botanical Fractals     | 2.1     | 3.9     | 1.9         |
+| Brutalist Architecture | 3.4     | 3.3     | 1.2         |
+| Crystal Formations     | 2.0     | 2.0     | 1.1         |
+| Cymatics               | 0.6     | 0.6     | 0.6         |
+| Deep-Sea Organisms     | 0.7     | 1.0     | 0.6         |
+| Ferrofluid             | 4.7     | 4.7     | 3.6         |
+| Fingerprints           | 1.3     | 1.7     | 1.0         |
+| Gyroid Structures      | 1.8     | 1.6     | 1.5         |
+| Human Portrait         | 3.6     | 3.6     | 2.2         |
+| Ink Diffusion          | 1.3     | 1.5     | 1.1         |
+| Liquid Interference    | 1.1     | 1.1     | 0.9         |
+| Microscopic Organisms  | 2.0     | 1.3     | 1.1         |
+| Neon Cityscape         | 2.7     | 2.5     | 1.0         |
+| Optical Geometry       | 1.9     | 2.0     | 1.4         |
+| Orbital Patterns       | 0.6     | 0.8     | 0.5         |
+| Radiolaria             | 2.2     | 3.6     | 1.5         |
+| River Systems          | 3.0     | 3.0     | 1.8         |
 
 ## Post
 
@@ -267,6 +303,470 @@ stone and catches soft highlights.
 
 Source: [wet-slate/shader.frag](../src/shaders/presets/wet-slate/shader.frag).
 Written with Claude.
+
+## Biological
+
+Living things drawn from nothing: cells, jellies, plants and glass skeletons.
+
+### Botanical Fractals
+
+![Botanical Fractals](screenshots/botanical-fractals.webp)
+
+Grows branching plants from a single rule and prints them like a cyanotype,
+the blue sun-print of early botany: pale stems and half-transparent leaves on
+a deep blue sheet. The plants can fork like a tree or carry side shoots like a
+fern, unfold generation by generation, and sway.
+
+> The plant is an L-system walked depth-first for every pixel with an explicit
+> stack, pruned by a circle that bounds each branch's descendants, so
+> thousands of branches cost only the few dozen near the pixel.
+
+Source: [botanical-fractals/shader.frag](../src/shaders/presets/botanical-fractals/shader.frag).
+Shown: the Cyanotype Sprig preset, which is the default settings.
+
+Presets: **Cyanotype Sprig** is one alternate-branched sprig with leaves,
+white on blue. **Minimal** is a bare forked tree of six generations.
+**Complex** is three specimens on one sheet, each more irregular.
+**Experimental** is an opposite-branched plant at 80 degrees and nine
+generations with no irregularity, in dark ink on cream paper.
+
+Controls: Form (Habit, Generations, Angle, Taper, Irregularity, Leaf size,
+Specimens, Seed); Motion (Growth, Sway, Pointer); Colour (Sheet, Specimen);
+View (Scale).
+
+### Deep-Sea Organisms
+
+![Deep-Sea Organisms](screenshots/deep-sea-organisms.webp)
+
+Shows jellyfish and comb jellies drifting in black water far below the reach
+of daylight: clear bells whose edges catch a faint light, thin canals inside
+them, trailing tentacles that sway, and points of living light that travel
+along them, with specks of marine snow sinking past at several depths.
+
+> Each bell is an analytic ellipsoid shaded by a Fresnel-style edge term, with
+> canals as lines of longitude and tentacles as swaying curves, layered
+> nearest first so a bell's surface normal can offset the lookup for
+> everything behind it, which fakes refraction without a ray march.
+
+Source: [deep-sea-organisms/shader.frag](../src/shaders/presets/deep-sea-organisms/shader.frag).
+Shown: the Abyssal Drift preset, which is the default settings.
+
+Presets: **Abyssal Drift** is two medusae pulsing in the dark. **Minimal** is
+one medusa with short tentacles, four canals and little light of its own.
+**Complex** is five animals of both species in heavy marine snow.
+**Experimental** is four comb jellies in red with pale blue light, larger in
+the frame and bending the light more.
+
+Controls: Form (Animals, Species, Tentacles, Canals, Seed); Motion (Speed,
+Pulse, Pointer); Light (Luminescence, Marine snow, Refraction); Colour (Body,
+Light); View (Scale).
+
+### Microscopic Organisms
+
+![Microscopic Organisms](screenshots/microscopic-organisms.webp)
+
+Shows a living cell culture as an interference-contrast microscope does: a
+sheet of clear cells that looks carved in relief and lit from one side, each
+with a raised nucleus and grainy contents, the cells slowly shifting against
+their neighbours while a ciliate, a diatom and a few bacteria swim over them.
+
+> Interference contrast displays the directional derivative of optical
+> thickness, so I build a height field from Voronoi cells and signed distance
+> swimmers and shade it by its slope along the shear axis, which gives
+> transparent cells their embossed look.
+
+Source: [microscopic-organisms/shader.frag](../src/shaders/presets/microscopic-organisms/shader.frag).
+Shown: the Interference Contrast preset, which is the default settings.
+
+Presets: **Interference Contrast** is a half-grown colony in grey relief, with
+three swimmers crossing it. **Minimal** is a few large cells at higher
+magnification, unstained, with no swimmers. **Complex** is a nearly confluent
+sheet at low magnification, with six swimmers, dense granules and a light
+stain. **Experimental** is the same culture under fluorescence: blue nuclei
+and green membranes on black.
+
+Controls: Form (Magnification, Confluence, Granules, Swimmers, Seed); Motion
+(Speed, Pointer); Light (Contrast, Relief, Light angle); Colour (Field,
+Nucleus stain, Membrane stain, Stain).
+
+### Radiolaria
+
+![Radiolaria](screenshots/radiolaria.webp)
+
+Draws the glassy skeleton of a radiolarian, a single-celled sea animal, as a
+scanning electron microscope shows it: a hollow ball of silica pierced by a
+honeycomb of holes, with shells nested inside it and long spines, turning
+slowly against a dark ground in grey tones with bright edges.
+
+> The skeleton is a ray-marched distance field in which mirror folds reduce
+> the whole sphere to one wedge of an icosahedron, so a single triangular grid
+> of holes becomes a seamless geodesic lattice, shaded bright at grazing
+> angles like an electron micrograph.
+
+Source: [radiolaria/shader.frag](../src/shaders/presets/radiolaria/shader.frag).
+Shown: the Silica Lattice preset, which is the default settings.
+
+Presets: **Silica Lattice** is two nested icosahedral shells with a spine at
+each corner. **Minimal** is one coarse shell with wide holes and no spines.
+**Complex** is three specimens, each of three fine shells with a spine on
+every node. **Experimental** is a tetrahedral skeleton with wide holes and
+long spines, in a warm tint, seen close.
+
+Controls: Form (Lattice, Hole size, Shells, Symmetry, Spines, Spine length,
+Specimens, Seed); Motion (Tumble, Pointer); Light (Edge light); Colour (Tint);
+View (Distance); Quality (Ray steps).
+
+## Mathematical
+
+Pictures of a formula: an endless surface, standing waves, ridge fields and orbits.
+
+### Cymatics
+
+![Cymatics](screenshots/cymatics.webp)
+
+A vibrating metal plate seen from above, strewn with fine sand that gathers
+into the geometric figures of the plate's resonances and regroups as the
+frequency climbs from one figure to the next.
+
+> Chladni figures are the zero lines of a standing wave, so I evaluate the
+> plate's mode shape per pixel and keep a hashed grain of sand only where its
+> amplitude is near zero.
+
+Source: [cymatics/shader.frag](../src/shaders/presets/cymatics/shader.frag).
+Shown: the Anodised Plate preset, which is the default settings.
+
+Presets: **Anodised Plate** is a square black plate at the seventh resonance.
+**Minimal** is the second resonance on a small white plate with dark sand,
+held still. **Complex** is the fourteenth resonance across a larger plate, in
+finer sand. **Experimental** is a round copper plate with a lopsided figure,
+sweeping through its frequencies.
+
+Controls: Form (Plate, Frequency, Symmetry, Plate size, Seed); Sand (Amount,
+Grain size, Gather); Motion (Sweep, Agitation, Pointer); Colour (Sand, Plate,
+Ground).
+
+### Fingerprints
+
+![Fingerprints](screenshots/fingerprints.webp)
+
+Inked fingerprints on a record card: ridges that sweep around a core as a
+loop, a whorl or an arch, with the forks, dead ends and uneven pressure of a
+real print, slowly rearranging themselves.
+
+> The ridges are Gabor noise steered by an orientation field: small striped
+> kernels aligned to a direction map built from the print's cores and deltas,
+> summed and thresholded, so the forks and endings appear wherever the kernels
+> disagree.
+
+Source: [fingerprints/shader.frag](../src/shaders/presets/fingerprints/shader.frag).
+Shown: the Record Card preset, which is the default settings.
+
+Presets: **Record Card** is one loop, inked on a record card. **Minimal** is a
+faint grey arch with few minutiae, on plain paper. **Complex** is a card of
+ten heavily inked whorls. **Experimental** is a whorl at 2.6 times the size,
+pale green on black, its ridges slowly changing.
+
+Controls: Form (Pattern, Prints, Ridges, Minutiae, Distortion, Seed); Ink
+(Weight, Pressure); Motion (Evolve); View (Zoom, Pointer, Card lines); Colour
+(Ink, Paper).
+
+### Gyroid Structures
+
+![Gyroid Structures](screenshots/gyroid-structures.webp)
+
+Flies slowly along a passage of a gyroid, an endless curved wall that divides
+space into two tangled networks of tunnels, shown as a lattice of bone-like
+struts or as a thin sheet, lit and fogged like a material-science render of
+printed ceramic.
+
+> A gyroid is one line of trigonometry, so I ray march it as a distance
+> estimate: the formula's value over the largest slope it can have is a safe
+> step, and the same formula gives the normal, the shadow, the ambient
+> occlusion and the pores.
+
+Source: [gyroid-structures/shader.frag](../src/shaders/presets/gyroid-structures/shader.frag).
+Shown: the Sintered Lattice preset, which is the default settings.
+
+Presets: **Sintered Lattice** is thin walls lit warm in dark fog. **Minimal**
+is thinner walls in pale plaster and light fog, with no layer lines.
+**Complex** is thick walls with a second, finer gyroid cut through them as a
+lattice. **Experimental** is the surface morphed all the way to Schwarz P, in
+red with strong layer lines.
+
+Controls: Form (Wall, Opening, Morph, Lattice); Motion (Speed); View (Lens,
+Pointer); Light (Fog, Shade, Layer lines); Colour (Surface, Fog, Light);
+Quality (Ray steps).
+
+### Orbital Patterns
+
+![Orbital Patterns](screenshots/orbital-patterns.webp)
+
+Bodies circle a centre on Kepler's ellipses and leave hairline trails that
+build up into rosettes, like a long exposure on an astronomical plate; lines
+strung between neighbouring bodies weave the figures their periods make
+together.
+
+> Orbit trails are temporal accumulation: each frame adds one line segment per
+> body to a feedback buffer that decays by a half-life scaled with the frame
+> time, so the picture is the same at any frame rate.
+
+Source: [orbital-patterns/shader.frag](../src/shaders/presets/orbital-patterns/shader.frag).
+Shown: the Plate Exposure preset, 30 seconds after the stack starts, because
+the trails build up over time.
+
+Presets: **Plate Exposure** is four bodies leaving their trails, as on a long
+exposure. **Minimal** is two circular orbits joined by faint chords.
+**Complex** is five eccentric, precessing orbits with chords between them.
+**Experimental** is five bodies seen from the first of them, which turns their
+paths into loops, on long warm trails.
+
+Controls: Form (Bodies, Period ratio, Eccentricity, Precession, Seed); View
+(Seen from, Tilt); Motion (Speed, Trail life); Lines (Chords, Weight); Colour
+(Trails, Chords, Background).
+
+## Optical
+
+What light does in a thin film, in glass and in a crystal.
+
+### Crystal Formations
+
+![Crystal Formations](screenshots/crystal-formations.webp)
+
+Makes a slice of rock seen through a polarising microscope: a mosaic of
+angular crystal grains in greys, straw yellows, purples and blues, striped and
+fanned inside, each going dark in turn as the stage rotates.
+
+> Interference colour in a crystal is the retardation between its two rays:
+> thickness times birefringence sets a phase per wavelength, the crossed
+> polarisers pass sin squared of half that phase, and the grain's angle to
+> them scales it, which is why each grain goes dark four times a turn.
+
+Source: [crystal-formations/shader.frag](../src/shaders/presets/crystal-formations/shader.frag).
+Shown: the Thin Section preset, which is the default settings.
+
+Presets: **Thin Section** is grains between crossed polarisers on a slowly
+turning stage. **Minimal** is large grains in a thin section, which shows
+greys and pale first-order colours. **Complex** is small grains in a thick
+section, with fans, twinning and strong zoning. **Experimental** is radiating
+fans with the tint plate in, the stage turning twice as fast.
+
+Controls: Form (Grain size, Elongation, Fans, Twinning, Zoning, Imperfections,
+Seed); Light (Thickness, Stage turn, Uncross, Tint plate); Colour (Lamp);
+Motion (Stage speed, Pointer).
+
+### Liquid Interference
+
+![Liquid Interference](screenshots/liquid-interference.webp)
+
+Makes a soap film photographed against black: bands of colour that drain
+downward, fold into slow swirls and thin out to a true black at the top, lit
+by one soft lamp.
+
+> Thin-film colour is two reflections interfering: the path difference 2 n d
+> cos(theta) sets a phase per wavelength, and averaging the fringe over each
+> colour band gives Newton's series, from black film through silver to fading
+> pinks and greens.
+
+Source: [liquid-interference/shader.frag](../src/shaders/presets/liquid-interference/shader.frag).
+Shown: the Soap Film preset, which is the default settings.
+
+Presets: **Soap Film** is a draining soap film under a wide lamp. **Minimal**
+is a thin, calm film with a few broad bands. **Complex** is a finer, turbulent
+film seen at a steeper angle. **Experimental** is a film on a dense backing
+with an index of 1.9, where the thinnest film is bright and the colours are
+the opposite ones.
+
+Controls: Form (Scale, Thickness, Drainage, Turbulence, Streaks, Seed); Motion
+(Flow, Pointer); Light (Index, View angle, Backing, Lamp spread, Exposure);
+Colour (Lamp, Backdrop).
+
+### Optical Geometry
+
+![Optical Geometry](screenshots/optical-geometry.webp)
+
+Makes a studio still life of glass and chrome solids that hover over a dark
+polished floor, lit by one soft box and one thin strip light, with coloured
+fringes where the glass bends the light.
+
+> Sphere tracing a signed distance field, with Snell's law at both faces of
+> the glass, a different refractive index per colour channel on the way out
+> for dispersion, Schlick's Fresnel term to split reflection from refraction,
+> and Beer-Lambert absorption along the path inside.
+
+Source: [optical-geometry/shader.frag](../src/shaders/presets/optical-geometry/shader.frag).
+Shown: the Studio Glass preset, which is the default settings.
+
+Presets: **Studio Glass** is three solids of different shapes, glass with some
+chrome, over a faint grid. **Minimal** is one glass sphere on a pale backdrop.
+**Complex** is four solids, half of them chrome, with strong dispersion.
+**Experimental** is four octahedra with the index of diamond and full
+dispersion over a bright grid, with the camera orbiting fast.
+
+Controls: Form (Shape, Solids, Seed); Motion (Speed, Orbit, Pointer); Light
+(Index, Dispersion, Chrome, Floor lines); Colour (Glass, Lamp, Backdrop); View
+(Distance); Quality (Ray steps).
+
+## Fluid Systems
+
+Liquids, and the shapes they take and cut.
+
+### Ferrofluid
+
+![Ferrofluid](screenshots/ferrofluid.webp)
+
+A pool of black magnetic liquid under studio lamps. Where a magnet sits
+beneath it the surface rises into a tight cluster of glossy spikes, which
+swell, sink and move with the field and the pointer.
+
+> Ferrofluid is a ray-marched height field of cones on a hexagonal grid, their
+> heights set by a magnetic field's falloff, shaded as a black mirror whose
+> only colour is the lamps it reflects.
+
+Source: [ferrofluid/shader.frag](../src/shaders/presets/ferrofluid/shader.frag).
+Shown: the Single Pole preset, which is the default settings.
+
+Presets: **Single Pole** is spikes over one pole of a magnet. **Minimal** is a
+small, tidy mound of rounded spikes with no disorder. **Complex** is fine,
+sharp spikes over two poles, swirled and rippling. **Experimental** is a ring
+magnet under a liquid as bright as chrome, lit by warm lamps.
+
+Controls: Form (Magnet, Strength, Reach, Spacing, Sharpness, Tip, Disorder,
+Seed); Motion (Speed, Pulse, Swirl, Ripple, Pointer); Light (Gloss, Liquid,
+Lamps); View (Elevation, Distance); Quality (Ray steps).
+
+### Ink Diffusion
+
+![Ink Diffusion](screenshots/ink-diffusion.webp)
+
+Drops of ink fall into still water, seen from the side. Each one sinks as a
+plume that rolls into a mushroom head, and the slow currents then pull it out
+into fine folded veils before it thins away.
+
+> Ink diffusion carries last frame's picture backward along a flow that is the
+> curl of a stream function, so the flow has no sources or sinks and the ink
+> folds into thin sheets the way real dye does.
+
+Source: [ink-diffusion/shader.frag](../src/shaders/presets/ink-diffusion/shader.frag).
+Shown: the Indigo in Water preset, 25 seconds after the stack starts, because
+the ink builds up over time.
+
+Presets: **Indigo in Water** is three droppers of indigo in still water.
+**Minimal** is one dropper of black ink in calm water. **Complex** is six
+droppers of two inks, indigo and rust, in turbulent water. **Experimental** is
+luminous green and blue ink on black, which does not sink.
+
+Controls: Ink (Droppers, Interval, Amount, Drop size, Lifetime, Seed); Flow
+(Speed, Plume, Sink, Turbulence, Eddy size, Softness, Pointer); Colour (First
+ink, Second ink, Water, Luminous).
+
+### River Systems
+
+![River Systems](screenshots/river-systems.webp)
+
+Makes an aerial survey of a river valley: a main river winding along the
+frame, trees of tributaries joining it from ridged, gullied hills, drawn as a
+shaded relief map with muted tints, contour lines and one colour of water.
+
+> The drainage network is a random forest: every point of a jittered grid
+> links to one lower neighbour, so paths can only merge downhill, and the
+> terrain is the distance field of that network, which makes each stream a
+> valley by construction.
+
+Source: [river-systems/shader.frag](../src/shaders/presets/river-systems/shader.frag).
+Shown: the Valley Survey preset, which is the default settings.
+
+Presets: **Valley Survey** is a valley with one main river and its
+tributaries. **Minimal** is low relief and one meandering river, drawn pale
+with contour lines. **Complex** is a finer, deeply eroded country with a dense
+network, braided channels and high water. **Experimental** is fully braided
+rivers in strong relief, lit from the other side, in red earth.
+
+Controls: Form (Scale, Relief, Erosion, Branching, Meander, Braiding, Water
+level, Seed); Light (Sun, Contours); Motion (Drift, Pointer); Colour (Lowland,
+Upland, Water).
+
+## Image & Environment
+
+A building, a face and a city, built in the shader and then photographed, printed or broadcast.
+
+### Brutalist Architecture
+
+![Brutalist Architecture](screenshots/brutalist-architecture.webp)
+
+Draws a monumental concrete building under a hard low sun: a long podium, a
+slab of deep window recesses hanging over it, a finned tower, a broad stair
+and one small figure for scale, as a black-and-white photograph that can turn
+into an architect's line drawing or a blueprint.
+
+> The building is a signed distance field of carved boxes, ray marched once
+> into a small G-buffer of tone, normal and depth, so a second draw can find
+> edges by comparing neighbouring pixels and turn the photograph into a line
+> drawing.
+
+Source: [brutalist-architecture/shader.frag](../src/shaders/presets/brutalist-architecture/shader.frag).
+Shown: the Low Sun preset, which is the default settings.
+
+Presets: **Low Sun** is a block under a low sun, with deep shadows.
+**Minimal** is fewer bays and shallow recesses under a high sun, in heavy
+haze. **Complex** is dense repetition and deep recesses in raking light, with
+ink linework over the photograph. **Experimental** is the same building as a
+hatched line drawing, in pale ink on blue.
+
+Controls: Form (Repetition, Recess depth, Seed); Light (Sun direction, Sun
+height, Shadow depth, Haze); Style (Linework, Line weight, Drawing); Colour
+(Ink, Paper); View (Camera drift); Quality (Ray steps).
+
+### Human Portrait
+
+![Human Portrait](screenshots/human-portrait.webp)
+
+Turns a portrait into computational print: a dot screen, a one-bit dither,
+rows of typed characters or dabs of paint. The sitter is a sculpted head and
+shoulders that turns slowly under studio light, or any picture or camera wired
+to the input.
+
+> The portrait is rendered once into a texture and a second draw resamples it
+> at cell centres, so every print style is the same idea: quantise position
+> into cells, then spend each cell's ink in proportion to its tone.
+
+Source: [human-portrait/shader.frag](../src/shaders/presets/human-portrait/shader.frag).
+Shown: the Newsprint preset, which is the default settings.
+
+Presets: **Newsprint** is the bust printed as a halftone. **Minimal** is a
+hard one-bit dither. **Complex** is colour pointillism of another face, lit
+from the other side. **Experimental** is ASCII characters, light on black, of
+a third face.
+
+Controls: Form (Source, Seed); Style (Style, Cell size); Colour (Colour, Ink,
+Paper); Light (Exposure, Contrast, Light direction); Motion (Turn speed,
+Pointer); Quality (Ray steps).
+
+### Neon Cityscape
+
+![Neon Cityscape](screenshots/neon-cityscape.webp)
+
+Draws a dense city at night across wet ground: layers of dark buildings with
+lit windows, neon signs glowing in the haze and their stretched reflections in
+the street, seen through an old camera and a worn tape, with colour fringes,
+scanlines and tracking noise.
+
+> The city is procedural layers of hashed cells with distance field signs,
+> rendered once to a texture, so the wet ground and the tape can each be a
+> cheap second draw that reads that texture many times instead of drawing the
+> city again.
+
+Source: [neon-cityscape/shader.frag](../src/shaders/presets/neon-cityscape/shader.frag).
+Shown: the Late Broadcast preset, which is the default settings.
+
+Presets: **Late Broadcast** is a wet street at night, as if taped off air.
+**Minimal** is a sparse skyline with few signs in heavy haze, with no rain and
+a clean picture. **Complex** is a dense city with many signs, rain and a
+street fully wet. **Experimental** is pink, blue and white signs through
+strong colour separation, a screen pattern and tape wear.
+
+Controls: Form (Density, Signs, Seed); Colour (Sign A, Sign B, Sign C); Light
+(Haze, Wet ground, Rain); Motion (Camera drift, Pointer); Style (Separation,
+Screen, Tape wear).
 
 ## Transition
 

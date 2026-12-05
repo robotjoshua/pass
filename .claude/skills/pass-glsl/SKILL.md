@@ -491,9 +491,12 @@ void main() {
 }
 ```
 
-- `category` is one of `Post`, `Distort`, `Generative`, `Transition`,
-  `Particles`, `Stylize`, `Feedback`, `Utility`. Utility is for nodes made to
-  be wired to other nodes in the graph view, such as Mix and Math.
+- `category` is one of `Post`, `Distort`, `Generative`, `Biological`,
+  `Mathematical`, `Optical`, `Fluid Systems`, `Image & Environment`,
+  `Transition`, `Particles`, `Stylize`, `Feedback`, `Utility`. Utility is for
+  nodes made to be wired to other nodes in the graph view, such as Mix and
+  Math. The five after Generative hold the visuals: whole pictures made by
+  one shader, grouped by subject (see "Visuals").
 - `tier` is `essential`, `common` or `specialist`: how much the effect
   matters, which orders it within its category in the library and colours its
   dot. Essential is where most work starts, specialist a narrow job. Keep
@@ -508,6 +511,47 @@ void main() {
   and the preset menu lists it in place of a generic "Default".
 - Name presets for the look they give (`Fine 35mm`), not their settings
   (`Low grain`), and keep the names plain: no jokes, no exclamation marks.
+
+## Visuals
+
+A visual is an effect that draws a whole, art-directed picture by itself: a
+ferrofluid, a Chladni plate, a thin section under polarisers. It follows
+every rule above, and a few of its own:
+
+- **Four presets, named the same way.** The first names the default look and
+  has empty `values`; then `Minimal` (restrained, with room around it),
+  `Complex` (layered and dense) and `Experimental` (a reading that pushes
+  the shader somewhere unexpected). The three variations are settings of one
+  shader, never a second copy of it.
+- **Uniform names carry the effect's word** (`uGyroidThickness`), since a
+  stack may hold several visuals and an export names a property after its
+  uniform.
+- **A seed where the picture has an arrangement.** `uniform int uXxxSeed;`
+  with `label="Seed"` picks another arrangement of the same look, and the
+  same seed always gives the same picture.
+- **Ray steps are a control.** A ray-marched visual has
+  `uniform int uXxxSteps;` in a `Quality` group as its loop limit, lowered
+  again at low quality, so its cost can be set to the machine.
+- **The pointer rests at the centre.** `uMouse` is (0.5, 0.5) until the
+  pointer enters the preview, and in a still or an export it stays there, so
+  that must be the resting look. A response to the pointer is gentle and
+  scaled by a `Pointer` control that 0 switches off.
+- **A scene that is filtered afterwards is two draws.** Brutalist
+  Architecture and Human Portrait use `@iterate 1`: the first draw renders
+  the scene into the pass's own texture, with whatever the second draw
+  needs in its four channels, and the result draw reads it as often as its
+  filter requires. Marching the scene again for every tap of a filter would
+  cost many times more. Neon Cityscape uses `@iterate 2`, with the wet
+  ground's reflection as a draw of its own between the city and the tape.
+- **A simulation keeps its state in the picture.** Ink Diffusion and Orbital
+  Patterns read `uFeedback`. What a feedback effect writes is both what is
+  shown and what it remembers, so the state has to be the picture itself.
+  PASS starts the memory with an alpha of 0; writing 1 marks a pixel as
+  known.
+- **The docs picture is the library's still.** `docs/screenshots/<id>.webp`
+  is what the library shows beside the effect's row, so it is drawn at the
+  moment the visual looks like itself. Say under it in `docs/effects.md`
+  when that is not two seconds in.
 
 ## Building on someone else's shader
 

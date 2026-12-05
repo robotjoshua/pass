@@ -1,0 +1,40 @@
+{
+  "category": "Biological",
+  "tier": "common",
+  "presets": [
+    {
+      "name": "Interference Contrast",
+      "values": {}
+    },
+    {
+      "name": "Minimal",
+      "values": {
+        "uMicroscopicConfluence": 0.3,
+        "uMicroscopicMagnification": 1.5,
+        "uMicroscopicSwimmers": 0,
+        "uMicroscopicGranularity": 0.2,
+        "uMicroscopicStain": 0
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uMicroscopicConfluence": 0.9,
+        "uMicroscopicMagnification": 0.7,
+        "uMicroscopicSwimmers": 6,
+        "uMicroscopicGranularity": 0.9,
+        "uMicroscopicRelief": 1.4,
+        "uMicroscopicStain": 0.4
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uMicroscopicContrast": 2,
+        "uMicroscopicStain": 1,
+        "uMicroscopicConfluence": 0.8,
+        "uMicroscopicGranularity": 0.8
+      }
+    }
+  ]
+}
