@@ -181,6 +181,8 @@ export interface ExportModel {
   readonly audio: AudioSettings;
   /** The controls that follow the sound. */
   readonly drives: readonly ExportDrive[];
+  /** Whether a layer's shader reads the sound itself, through `uSound`. */
+  readonly hearsSound: boolean;
   /** The shots and transitions to play, or null for a stack whose transitions follow `progress`. */
   readonly timeline: ExportTimeline | null;
 }
@@ -341,6 +343,7 @@ export function buildExportModel(stack: StackDocument, settings: ExportSettings)
     progress: settings.progress,
     audio: { sensitivity: settings.audio.sensitivity, smoothing: settings.audio.smoothing },
     drives,
+    hearsSound: used.some((layer) => /\buSound\b/.test(layer.source)),
     timeline: exportTimeline(stack, used, sliderOf),
   };
 }

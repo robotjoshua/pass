@@ -567,6 +567,7 @@ export class EffectPass {
 
     gl.uniform2f(effect.uniforms.uMouse, frame.mouseX, frame.mouseY);
     gl.uniform1f(effect.uniforms.uProgress, this.progress ?? frame.progress);
+    gl.uniform4fv(effect.uniforms.uSound, frame.sound);
     gl.uniform1i(effect.uniforms.uOutput, output);
 
     for (const uniform of this.boundUniforms) {
@@ -922,6 +923,7 @@ function lookUpBuiltins(
     uDelta: locate('uDelta'),
     uMouse: locate('uMouse'),
     uProgress: locate('uProgress'),
+    uSound: locate('uSound'),
     uOutput: locate('uOutput'),
     uParticleCount: locate('uParticleCount'),
     uState: locate('uState'),

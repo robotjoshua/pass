@@ -238,6 +238,7 @@ export class PassEffect {
         uDelta: { value: 0 },
         uMouse: { value: this.mouse },
         uProgress: { value: 0 },
+        uSound: { value: new THREE.Vector4() },
         uOutput: { value: 0 },
         uParticleCount: { value: layer.particles },
         uState: { value: null },
@@ -686,6 +687,9 @@ export class PassEffect {
         ? timeline.moment.progress
         : 0;
     uniforms.uOutput.value = step.output;
+    // The sound as every shader hears it: level, bass, mid and treble.
+    const sound = this.audio.values;
+    uniforms.uSound.value.set(sound.level, sound.bass, sound.mid, sound.treble);
 
     if (layer.pyramid) {
       const { down, up } = layer.pyramid;

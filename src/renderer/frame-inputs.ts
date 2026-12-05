@@ -8,6 +8,11 @@ export interface FrameInputs {
   mouseY: number;
   /** Transition progress, 0–1. */
   progress: number;
+  /**
+   * The sound input measured into its four bands, 0–1 each, in the order
+   * level, bass, mid, treble, for `uSound`. All 0 with no sound.
+   */
+  readonly sound: Float32Array;
 }
 
 /** What the first frame is taken to have lasted: one frame at 60 a second. */

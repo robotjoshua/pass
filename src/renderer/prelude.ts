@@ -31,6 +31,7 @@ export type BuiltinUniform =
   | 'uDelta'
   | 'uMouse'
   | 'uProgress'
+  | 'uSound'
   | 'uOutput'
   | 'uParticleCount'
   | 'uState'
@@ -134,6 +135,7 @@ uniform float uTime;            // seconds since the stack started
 uniform float uDelta;           // seconds since the frame before this one
 uniform vec2 uMouse;            // pointer position, 0-1, origin bottom-left
 uniform float uProgress;        // transition progress, 0-1
+uniform vec4 uSound;            // the sound input: level, bass, mid and treble, 0-1, all 0 without one
 uniform int uOutput;            // which of the node's outputs is being drawn, from 0`;
   const ending = particles
     ? `

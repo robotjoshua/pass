@@ -127,7 +127,14 @@ export class TrialRenderer {
     // each moment. The canvas is read in the same task as the draw, before
     // the browser clears it for the next frame.
     const pictures: string[] = [];
-    const frame = { time: 0, mouseX: TRIAL_MOUSE, mouseY: TRIAL_MOUSE, progress: TRIAL_PROGRESS };
+    // A trial hears no sound.
+    const frame = {
+      time: 0,
+      mouseX: TRIAL_MOUSE,
+      mouseY: TRIAL_MOUSE,
+      progress: TRIAL_PROGRESS,
+      sound: new Float32Array(4),
+    };
     let drawn = 0;
     for (const moment of TRIAL_MOMENTS) {
       const frames = Math.round(moment * TRIAL_FRAME_RATE);
@@ -182,7 +189,14 @@ export async function drawDocsPicture(source: string): Promise<string> {
       throw new Error('The shader does not compile.');
     }
     renderer.setUniforms(TRIAL_LAYER, resolveBindings(parseUniforms(source), new Map()));
-    const frame = { time: 0, mouseX: TRIAL_MOUSE, mouseY: TRIAL_MOUSE, progress: TRIAL_PROGRESS };
+    // A trial hears no sound.
+    const frame = {
+      time: 0,
+      mouseX: TRIAL_MOUSE,
+      mouseY: TRIAL_MOUSE,
+      progress: TRIAL_PROGRESS,
+      sound: new Float32Array(4),
+    };
     // Every frame up to the moment is drawn, so effects that build up over
     // time look as they would live. The vector samples are drawn at the
     // picture's size, which is what `update` is told.

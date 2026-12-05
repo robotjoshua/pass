@@ -4,7 +4,9 @@ import { isRecord } from './json-values';
  * The library's categories, in the order the library lists them. The five
  * after Generative hold the procedural visuals, grouped by subject: each is
  * a whole picture made by one shader, where a Generative effect is a
- * texture or a surface to build on.
+ * texture or a surface to build on. The five after those hold the emergent
+ * systems: simulations and phenomena that keep state, read the past or hand
+ * fields on to the layers after them.
  */
 export const CATEGORIES = [
   'Post',
@@ -15,6 +17,11 @@ export const CATEGORIES = [
   'Optical',
   'Fluid Systems',
   'Image & Environment',
+  'Living Systems',
+  'Optical Phenomena',
+  'Time & Memory',
+  'Mathematical Anomalies',
+  'Physical Transformations',
   'Transition',
   'Particles',
   'Stylize',

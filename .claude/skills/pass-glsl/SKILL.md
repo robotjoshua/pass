@@ -36,7 +36,8 @@ prelude is:
 ```glsl
 #version 300 es
 precision highp float;
-#define PASS_QUALITY 1          // 1 = high, 0 = low
+#define PASS_QUALITY 1          // 0 = low, 1 = medium, high or ultra
+#define PASS_LEVEL 2            // 0 = low, 1 = medium, 2 = high, 3 = ultra
 uniform sampler2D uInput;       // the picture wired to the node's Image input
 uniform sampler2D uInputB;      // the picture wired to its B input, for transitions
 uniform sampler2D uDepth;       // the depth map wired to its Depth input: 0 nearest, 1 farthest
@@ -48,16 +49,42 @@ uniform int uLevel;             // pyramid effects: how many times the frame has
 uniform sampler2D uIterated;    // iterate effects: the picture the draw before this one made
 uniform int uIteration;         // iterate effects: which draw this is, from 0, and uIterations for the result
 uniform int uIterations;        // iterate effects: how many draws come before the result
+uniform highp sampler2DArray uHistory; // history effects: the Image input's past frames, one a layer
+uniform int uHistoryHead;       // history effects: the layer that holds this frame's picture
+uniform int uHistoryFrames;     // history effects: how many layers hold a picture so far
 uniform vec2 uResolution;       // render target size in pixels
 uniform float uTime;            // seconds since the stack started
 uniform float uDelta;           // seconds since the frame before this one
 uniform vec2 uMouse;            // pointer position, 0-1, origin bottom-left
 uniform float uProgress;        // transition progress, 0-1
+uniform vec4 uSound;            // the sound input: level, bass, mid and treble, 0-1, all 0 without one
 uniform int uOutput;            // which of the node's outputs is being drawn, from 0
 in vec2 vUv;                    // 0-1 across the frame, origin bottom-left
-out vec4 fragColor;             // the colour this pass writes
+out vec4 fragColor;             // the colour this pass writes, or the next state in a step
 #line 1
 ```
+
+A shader with a `@simulate` tag gets three more lines after the history
+ones (see "Simulations"):
+
+```glsl
+uniform sampler2D uState;       // simulations: the state after the last step, at the state's own size
+uniform sampler2D uState2;      // simulations: the second state, for a shader that keeps two
+uniform int uStep;              // simulations: which step this draw is, from 0, or -1 for the picture
+```
+
+and one that also mentions `uState2` declares its two outputs with
+locations instead of the last `out` line:
+
+```glsl
+layout(location = 0) out vec4 fragColor;  // the colour this pass writes, or the next state in a step
+layout(location = 1) out vec4 fragState2; // simulations: the next second state, in a step
+```
+
+Quality has four levels. `PASS_QUALITY` is 0 only at Low, so the many
+shaders written for two levels keep working; `PASS_LEVEL` counts all four,
+for a shader whose cost can scale in more steps (ray steps, octaves, the
+size of a neighbourhood).
 
 `#line 1` resets the compiler's line counter so error line numbers match the
 editor. When changing the prelude, change it in one place in the renderer
@@ -80,6 +107,12 @@ PASS detects what a pass needs from its source. A feedback buffer is allocated
 only if the shader mentions `uFeedback`, the second input is bound only if it
 mentions `uInputB`, and the depth input only if it mentions `uDepth`. Nothing
 has to be declared in `meta.json`.
+
+`uSound` is the sound input (a file, the microphone or a tab) measured into
+four bands, the same four a slider can be driven by: level, bass, mid and
+treble, each 0-1 and smoothed. Without a sound it is all 0, so an effect
+that listens must look right in silence, usually by falling back to an
+oscillator of its own while `dot(uSound, vec4(1.0))` is near 0.
 
 ## Pyramid effects
 
@@ -165,6 +198,112 @@ a pyramid (a shader with both tags is a pyramid), and costs N draws more
 than an ordinary effect: N full frames at high quality, N quarter frames at
 low.
 
+## Simulations
+
+An effect whose picture grows over time (an ecosystem, a fluid, a crack
+spreading) keeps a state of its own and steps it at a fixed rate. Its
+header carries, after `@interview`:
+
+```glsl
+ * @simulate 4 0.5
+```
+
+The first number is how many steps the state takes for each sixtieth of a
+second (at most 16), the second, optional, is the state's size as a share of
+the frame each way (0.125 to 1, default 1). At Low and Medium quality the
+state is halved again each way. The state is half floats (`RGBA16F`) where
+the browser allows, so it holds signed values and values above 1.
+
+PASS then draws the shader in two kinds of draw:
+
+| Draw        | `uStep`   | Draws into        | `uState`            | `uResolution` | `uTime`             | `uDelta`       |
+| ----------- | --------- | ----------------- | ------------------- | ------------- | ------------------- | -------------- |
+| A step      | 0, 1, 2 … | the next state    | the state before it | the state's   | steps × step length | step length    |
+| The picture | -1        | the node's output | the latest state    | the frame's   | the stack's time    | frame's length |
+
+So `main` branches three ways:
+
+```glsl
+if (uStep == 0) { fragColor = /* the starting state */; return; }
+if (uStep > 0)  { fragColor = /* the next state, from uState */; return; }
+fragColor = /* the picture, drawn from the latest state */;
+```
+
+- **Time is fixed ticks.** A frame runs as many ticks of 1/60 s as the time
+  that passed holds, at most four, so a simulation behaves the same at 30,
+  60 and 144 frames a second and slows down rather than exploding on a slow
+  machine. Integrate with `uDelta` in a step: it is the step's length,
+  1/(60 × N) seconds, every time. Never use the frame's delta for state.
+- **Step 0 is the starting state** and is drawn on the first frame, after a
+  restart (the R key, or Restart under the preview) and on a new seed. It
+  is drawn even while time is held, so a restart always shows where the
+  system starts. Seed it from `uInput`, a hash of the position and the
+  effect's seed: never from `uState`, which holds whatever came before.
+- **Steps do not see the frame's pixels.** `uResolution` in a step is the
+  state's size. Read a neighbour with `texelFetch(uState, pixel + offset, 0)`
+  or with `texture(uState, vUv + offset / uResolution)`; the edges clamp.
+  Write the step in frame units (frame heights, seconds), so the system
+  looks the same at any state size and quality.
+- **The picture is pure.** The picture draw only reads the state, so a node
+  that simulates can have several outputs: each is a picture draw with its
+  own `uOutput`, and the steps run once a frame whatever their number.
+- **Wired inputs are bound in every draw**, so a step can read `uInput` (food,
+  obstacles, a target), a field from a layer before it, `uMouse` and
+  `uSound`.
+- **Two states** if four channels are not enough: mention `uState2` and write
+  `fragState2` beside `fragColor` in every step. Both are drawn by the same
+  draw, so they cost one draw a step.
+- **The state survives a resize** and a change to the shader: it is stretched
+  into the new size, so tuning a constant does not start the system again.
+  The R key does.
+- **Guard against NaN and infinity.** One bad value spreads through a whole
+  state in a few hundred steps. Keep divisors away from 0 and clamp what can
+  grow (`clamp(next, -limit, limit)`).
+
+A simulation that also mentions `uFeedback` keeps that too, but then has a
+single output; use the state instead where you can.
+
+## Particle simulations
+
+A particle effect (`shader.vert`, `@particles N`) can carry `@simulate K`
+too. Each point then has a state of its own, a `vec4`, kept in a buffer on
+the GPU and stepped with transform feedback: no picture is drawn in a step,
+the vertex shader runs once per point and what it writes to `vState` becomes
+that point's state for the next step. The prelude adds:
+
+```glsl
+uniform int uStep;              // simulations: which step this draw is, from 0, or -1 to draw the points
+in vec4 aState;                 // simulations: this point's state after the last step
+out vec4 vState;                // simulations: this point's next state, written in a step draw
+```
+
+`main` branches the same three ways: at `uStep == 0` write the starting
+state from `gl_VertexID` and a hash; at `uStep > 0` integrate `aState` by
+`uDelta` and write `vState`; at `uStep == -1` place the point from `aState`
+and set `gl_Position`, `gl_PointSize` and `vColor`. This is how a chaotic
+system is drawn honestly: each point integrates its own trajectory rather
+than being placed by a formula of the time. Keep the state bounded (wrap or
+respawn points that leave) and finite. The three.js export cannot run
+transform feedback, so a stack with a particle simulation exports to the
+other formats only; the Export dialog says so.
+
+## Kept frames
+
+An effect that reads the past (echoes, slit scans, time offsets) asks for
+the Image input's last frames:
+
+```glsl
+ * @history 16
+```
+
+PASS then keeps that many frames (at most 32) in `uHistory`, a texture
+array used as a ring, at half the frame's size each way (a quarter at Low
+and Medium) in 8 bits. A frame is kept only when time moves on, so a held
+preview does not fill the ring with copies. `#include "history.glsl"` gives
+`pastFrame(uv, framesAgo)`, which reads the input as it was that many frames
+ago, blending between frames for a fractional number and never reading
+further back than has been kept. A history pass always has the Image input.
+
 ## Sockets
 
 Every effect is a node in the graph view, and its sockets are read from the
@@ -194,6 +333,31 @@ shader too (`src/stack/sockets.ts`), so there is still one source of truth.
 
 - **An input with no wire reads black.** If black would break the effect, add
   a `bool` uniform that turns the input on, as Mix does with its mask.
+- **Fields.** A sampler can read a field, a picture that carries a quantity
+  instead of a colour, by naming its kind:
+
+  ```glsl
+  uniform sampler2D uFlow; // @ui field="velocity" required
+  ```
+
+  The kinds and their contracts are in `src/stack/fields.ts`: Velocity (rg
+  in frame heights a second), Density, Temperature (0 room, 0.25 melts, 0.5
+  boils, 0.75 ionises), Pressure (signed), Nutrients (1 untouched, 0 used),
+  Stress (1 breaks), Depth, Age (seconds), Mask, Energy, and Memory (rgb a
+  picture, alpha its strength). The socket is labelled with the field's
+  name unless `label` says otherwise. A field input is wired like Depth: to
+  the nearest output of the same kind before the layer, or left unwired,
+  when it reads 0, which every contract makes mean "none". `required` says
+  the effect needs it to do its work, and the Info tab says so when it is
+  not wired. A wire from an output of one kind to an input of another is
+  refused; a picture output can be wired into a field input by hand.
+
+- **Field outputs** are named after the field: `@outputs Image, Density,
+Velocity` makes output 1 the Density field and output 2 the Velocity
+  field. Write each to its contract, in red (and green for Velocity), so
+  any later layer can read it; the field view under the preview draws them
+  so a person can check. When the node is bypassed, a field output passes
+  on the input of the same kind, or nothing.
 - **Outputs.** A node has one output, Image, unless the header names several
   after `@interview`:
 
@@ -388,8 +552,10 @@ point as a soft round dot, clears the target to black and adds the points
 together. The layer's blend mode composites the result, so the shader never
 reads `uInput` to do that itself.
 
-Particles are stateless: nothing is stored between frames, so a particle's
-position must be computed from its index, the time and the uniforms alone.
+Without `@simulate` particles are stateless: nothing is stored between
+frames, so a particle's position must be computed from its index, the time
+and the uniforms alone (see "Particle simulations" for points that keep a
+state).
 Read textures with `textureLod(sampler, uv, 0.0)`, because a vertex shader has
 no automatic choice of texture size. Everything else in this file (header,
 annotations, comments, quality define, naming) applies unchanged.
@@ -493,7 +659,10 @@ void main() {
 
 - `category` is one of `Post`, `Distort`, `Generative`, `Biological`,
   `Mathematical`, `Optical`, `Fluid Systems`, `Image & Environment`,
-  `Transition`, `Particles`, `Stylize`, `Feedback`, `Utility`. Utility is for
+  `Living Systems`, `Optical Phenomena`, `Time & Memory`, `Mathematical
+Anomalies`, `Physical Transformations`, `Transition`, `Particles`,
+  `Stylize`, `Feedback`, `Utility`. The five after Image & Environment hold
+  the emergent systems (see "Emergent systems"). Utility is for
   nodes made to be wired to other nodes in the graph view, such as Mix and
   Math. The five after Generative hold the visuals: whole pictures made by
   one shader, grouped by subject (see "Visuals").
@@ -553,6 +722,30 @@ every rule above, and a few of its own:
   moment the visual looks like itself. Say under it in `docs/effects.md`
   when that is not two seconds in.
 
+## Emergent systems
+
+The emergent systems are visuals (every rule of "Visuals" applies) that
+keep state, read the past or hand fields on. On top of those rules:
+
+- **Simulate with `@simulate`, not `uFeedback`.** A state stepped at a fixed
+  tick is frame-rate independent, restarts cleanly and can have several
+  outputs; a feedback picture is none of those.
+- **Hand on what you compute.** A system that has a density, a velocity or a
+  temperature declares it as an output (`@outputs Image, Density`) so a
+  later layer can read it, and a system that responds to one declares a
+  field input for it, so systems wire together in the graph.
+- **Name the science honestly.** `@how` says which model is used and where
+  it is a simplification: a lattice Physarum, a single-scattering sky, a
+  wave packet that is not a solution of the full Schrödinger equation.
+- **Calm, legible, recognisable when held.** Hold the preview (Space) at any
+  moment: the frame must read as the system it is, with structure and not
+  noise. No rainbow ramps, no neon, no bloom-for-the-sake-of-it, no
+  flickering faster than a slow breath.
+- **Every control does something visible** within a few seconds, at the
+  default values of the others, and its range stays stable at both ends.
+- **A seed** (`uXxxSeed`, an `int`) changes the arrangement and is read only
+  in step 0, so the New seed button grows a new system.
+
 ## Building on someone else's shader
 
 Copy or adapt code only from sources under MIT, BSD, ISC, Apache-2.0, zlib,
@@ -577,7 +770,9 @@ non-commercial (the Shadertoy default), or from code with no licence. Then:
 - Added to a chain from the library, with all its inputs on the same picture,
   the node still shows something sensible.
 - Every statement has a plain-English comment and every constant is explained.
-- It compiles at both quality levels, and the Compiled view shows nothing the
-  editor and the prelude do not account for.
+- It compiles at all four quality levels, and the Compiled view shows nothing
+  the editor and the prelude do not account for.
+- A simulation starts again cleanly on Restart, holds still while time is
+  held, and stays finite after minutes of running.
 - `meta.json` has a valid category and two or three presets whose keys match
   real uniforms.

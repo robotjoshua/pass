@@ -18,7 +18,12 @@ export function exportPlayerFile(
 ): ExportFile {
   const file = {
     format: PLAYER_FORMAT,
-    version: PLAYER_VERSION,
+    // A stack that simulates, keeps frames or listens needs a version 2
+    // player; any other plays on a player of either version.
+    version:
+      model.layers.some((layer) => layer.simulate > 0 || layer.history > 0) || model.hearsSound
+        ? PLAYER_VERSION
+        : 1,
     stack: model,
     media: { a: media.a, b: media.b, depth: media.depth },
     shots: media.shots,

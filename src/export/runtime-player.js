@@ -461,6 +461,7 @@ function createPassPlayer(canvas, stack) {
           uDelta: locate('uDelta'),
           uMouse: locate('uMouse'),
           uProgress: locate('uProgress'),
+          uSound: locate('uSound'),
           uOutput: locate('uOutput'),
           uParticleCount: locate('uParticleCount'),
           uState: locate('uState'),
@@ -677,6 +678,9 @@ function createPassPlayer(canvas, stack) {
 
     gl.uniform2f(layer.uMouse, mouseX, mouseY);
     gl.uniform1f(layer.uProgress, progressOf(step.layer));
+    // The sound as every shader hears it: level, bass, mid and treble.
+    const sound = audio.values;
+    gl.uniform4f(layer.uSound, sound.level, sound.bass, sound.mid, sound.treble);
     gl.uniform1i(layer.uOutput, step.output);
     layer.uniforms.forEach(applyUniform);
 

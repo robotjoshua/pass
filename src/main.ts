@@ -233,7 +233,13 @@ function start(): void {
   installTooltips();
 
   // One object reused every frame, so the render loop allocates nothing.
-  const frame: FrameInputs = { time: 0, mouseX: 0.5, mouseY: 0.5, progress: 0 };
+  const frame: FrameInputs = {
+    time: 0,
+    mouseX: 0.5,
+    mouseY: 0.5,
+    progress: 0,
+    sound: new Float32Array(4),
+  };
   /** Where the Progress slider is, which transitions follow while no timeline plays. */
   let sliderProgress = 0;
   /**
@@ -2398,6 +2404,11 @@ function start(): void {
     }
     frame.time = stackTime;
     bands.update(seconds);
+    // Every shader hears the sound through `uSound`, in the bands' order.
+    frame.sound[0] = bands.values.level;
+    frame.sound[1] = bands.values.bass;
+    frame.sound[2] = bands.values.mid;
+    frame.sound[3] = bands.values.treble;
     // A shape key that follows the sound is set before its model is posed.
     for (const shape of drivenShapes) {
       shape.input.driveShape(
