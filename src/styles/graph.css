@@ -131,8 +131,8 @@
   border-color: var(--color-text-faint);
 }
 
-/* The selected node is lifted and outlined in grey. The accent stays on the
-   same layer's row in the stack, so it is not spent twice. */
+/* The selected node is lifted and outlined in grey. Its step rule does not
+   change: the selection is marked once, on the layer's row in the stack. */
 
 .node.is-selected,
 .node.is-held {

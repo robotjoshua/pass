@@ -954,8 +954,8 @@ rest of the app needs.
   for the wires, one under the nodes and one over them for the wires of the
   node in hand, and it draws from the stack without keeping a copy of it.
 
-The chrome is grey apart from one accent for focus and controls in use, and
-five step colours, one for each step a picture takes to the screen: Load,
+The chrome is grey, with white as the accent for focus and controls in use.
+Its only hues are five step colours, one for each step a picture takes to the screen: Load,
 Upload, Fit, Effects and Output. They are small markers only
 ([pipeline-step.ts](src/ui/pipeline-step.ts)). Load marks the Input section
 and the letters A, B and D; Fit marks the current fit in an input's menu;

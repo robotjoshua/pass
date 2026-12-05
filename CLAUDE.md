@@ -17,8 +17,9 @@ visuals.
   the `<pass-effect>` element.
 - **Design.** Clean, calm, professional, nothing cheesy. The effects are the
   star and the interface stays quiet. No neon, UI gradients, glassmorphism,
-  heavy shadows, emojis, novelty styling or playful copy. One accent colour
-  for focus and controls in use, and five step colours that code the
+  heavy shadows, emojis, novelty styling or playful copy. One neutral accent
+  (white) for focus and controls in use, and five step colours, the only
+  hues in the chrome, that code the
   interface by the steps of the render pipeline (Load, Upload, Fit, Effects,
   Output), used only as small markers: a dot, a thin rule, a letter, a wire,
   never a fill. Colours, type, spacing and motion come from

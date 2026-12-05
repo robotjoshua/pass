@@ -20,9 +20,10 @@
   --color-selection: #2c2c31;
   --color-scrim: rgb(11 11 12 / 0.72);
 
-  /* The accent, for focus and controls in use. See the pass-ui skill for where
-     it may appear. */
-  --color-accent: #6b8afd;
+  /* The accent, for focus and controls in use. It is neutral, the one step
+     brighter than the text, so the only hues in the chrome are the pipeline
+     steps below. See the pass-ui skill for where it may appear. */
+  --color-accent: #ffffff;
 
   /* The five steps of the render pipeline, each a marker colour: a picture is
      loaded into an input, uploaded to the GPU, fitted to the frame, run through
@@ -36,7 +37,7 @@
   --color-step-output: #de8fa0;
 
   /* How much a library effect matters: essential, common, specialist. Three
-     hues the accent and the steps leave free (coral, green, magenta), so a
+     hues the steps leave free (coral, green, magenta), so a
      tier is never read as a step. Each is also a little darker than the one
      before, so the order survives for someone who cannot tell the hues
      apart. Marks only, like the step colours; all are 5:1 or more against

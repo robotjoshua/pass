@@ -88,13 +88,18 @@ const theme = EditorView.theme(
 
 /**
  * Syntax colours. Greys carry almost everything: comments recede, keywords
- * and types stand forward. Numbers alone take the accent, because they are
- * the values an author tunes.
+ * and types stand forward. Numbers alone take the accent, in medium weight,
+ * because they are the values an author tunes. The accent is a neutral only
+ * a step brighter than the keywords, so the weight is what sets them apart.
  */
 const highlighting = HighlightStyle.define([
   { tag: [tags.comment, tags.meta], color: 'var(--color-text-muted)' },
   { tag: [tags.keyword, tags.typeName, tags.atom], color: 'var(--color-text)' },
-  { tag: tags.number, color: 'var(--color-accent)' },
+  {
+    tag: tags.number,
+    color: 'var(--color-accent)',
+    fontWeight: 'var(--weight-medium)',
+  },
 ]);
 
 /** GLSL highlighting and the PASS editor look, shared by every code view. */
