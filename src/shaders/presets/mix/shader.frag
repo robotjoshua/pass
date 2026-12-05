@@ -7,7 +7,7 @@
  *       out what the two make together, for example by adding or multiplying
  *       them. The factor then fades from the first picture to that result,
  *       and when the mask is in use its brightness scales the factor pixel by
- *       pixel.
+ *       pixel. With Clamp on, the result is clipped to black and white.
  * @interview A mix node is one lerp: combine the two inputs with a blend
  *            formula, then fade from the first input to that result by a
  *            factor that comes from a slider or from a mask texture.
@@ -27,6 +27,11 @@ uniform sampler2D uMask; // @ui label="Mask"
 // once a picture made for the job is wired to it.
 uniform bool uUseMask; // @ui label="Use mask" default=false
 
+// Whether to clip the result to black and white. Off to begin with, so light
+// brighter than white reaches the next node: PASS keeps such values between
+// nodes where the browser allows.
+uniform bool uClamp; // @ui label="Clamp" default=false
+
 // How much each channel adds to perceived brightness. Eyes are most
 // sensitive to green and least to blue; these are the standard weights for
 // screens.
@@ -43,9 +48,11 @@ vec3 combine(vec3 first, vec3 second) {
     return first * second;
   }
   // Screen: multiply the two negatives and turn the result back, which
-  // always brightens.
+  // always brightens. A negative only exists between black and white, so
+  // both are clipped to that range first; above white the formula would
+  // darken.
   if (uMode == 3) {
-    return 1.0 - (1.0 - first) * (1.0 - second);
+    return 1.0 - (1.0 - clamp(first, 0.0, 1.0)) * (1.0 - clamp(second, 0.0, 1.0));
   }
   // Difference: how far apart the two are, so matching areas go black.
   if (uMode == 4) {
@@ -81,6 +88,12 @@ void main() {
   // Fade from the first picture to the combined result.
   vec3 color = mix(first, combine(first, second), factor);
 
-  // Keep the result in the displayable range and write it, fully opaque.
-  fragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+  // With Clamp on, clip the result to black and white, the range a screen
+  // shows.
+  if (uClamp) {
+    color = clamp(color, 0.0, 1.0);
+  }
+
+  // Write the result, fully opaque.
+  fragColor = vec4(color, 1.0);
 }
