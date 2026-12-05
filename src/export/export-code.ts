@@ -7,6 +7,7 @@ import { buildExportModel } from './export-model';
 import type { ExportFile } from './export-text';
 import { exportGlsl } from './glsl';
 import { snapshotMedia, snapshotPixels } from './media-snapshot';
+import { exportPlayerFile } from './player-file';
 import { exportThreeModule } from './three-module';
 import { exportWebComponent } from './web-component';
 import type { ExportMedia } from './web-page';
@@ -15,7 +16,7 @@ import { exportWebPage } from './web-page';
 const SLOTS: readonly InputSlot[] = ['a', 'b', 'depth'];
 
 /** The kinds of code PASS writes. */
-export type CodeFormat = 'page' | 'component' | 'three' | 'glsl';
+export type CodeFormat = 'page' | 'component' | 'player' | 'three' | 'glsl';
 
 /** Everything an export is made from, as the preview has it now. */
 export interface ExportSource {
@@ -95,5 +96,12 @@ export function exportCode(format: CodeFormat, source: ExportSource): ExportFile
         )
       : [],
   };
-  return format === 'page' ? exportWebPage(model, media) : exportWebComponent(model, media);
+  switch (format) {
+    case 'page':
+      return exportWebPage(model, media);
+    case 'component':
+      return exportWebComponent(model, media);
+    case 'player':
+      return exportPlayerFile(model, media);
+  }
 }

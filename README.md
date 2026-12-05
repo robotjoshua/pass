@@ -732,6 +732,7 @@ can be copied or downloaded, and every export runs as it is, with no edits.
 | ------------- | -------------------------- | ---------------------------------------------------------------- |
 | Web page      | `pass-effect.html`         | One file that plays the stack with plain WebGL2 and no libraries |
 | Web component | `pass-effect.js`           | A script that defines the `<pass-effect>` element                |
+| Player file   | `effect.pass-player.json`  | The stack and its pictures, for the PASS Player package          |
 | Three.js      | `pass-effect.three.js`     | An ES module with a `PassEffect` class for a three.js renderer   |
 | GLSL          | `<effect>.frag` or `.vert` | The selected layer's shader, exactly as it is sent to the GPU    |
 | PNG           | `pass-frame.png`           | The current frame at the preview's pixel size                    |
@@ -786,6 +787,20 @@ travels as the frame the preview showed when you exported. Give a shot a
 video again with `player.setShot(index, video)` (or `setShots` with a
 `THREE.VideoTexture`) and it follows the timeline as it does in PASS. WebM
 records the whole timeline from its start, however long it is.
+
+A Player file is played by the PASS Player, a package in
+[player/](player/README.md) that is built from the same runtime as the page
+and the element, so all three draw the same pixels. The file holds data and no
+code, so the player on a site can be updated apart from the effects it plays:
+
+```html
+<script type="module">
+  import '@robotjoshua/pass-player';
+</script>
+<pass-player src="effect.pass-player.json" grain-amount="0.2"></pass-player>
+```
+
+`npm run build:player` builds it into `player/dist`.
 
 A 3D model travels as a still: the page and the element carry the frame the
 preview is showing when you export, at the preview's size, and it stands
@@ -1084,6 +1099,7 @@ src/
   ui/              layout, panels, stack list, preset browser, info panel
   assist/          Claude writing effects: the prompt, the write-and-try loop, the trial renderer
   styles/          design tokens (CSS variables) and base styles
+player/            the PASS Player package: plays Player files exported from PASS
 docs/              architecture notes + screenshots of each effect
 ```
 

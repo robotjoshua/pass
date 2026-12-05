@@ -3,16 +3,17 @@ import prettier from 'eslint-config-prettier';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'eslint.config.js'] },
+  { ignores: ['dist', 'player/dist', 'eslint.config.js'] },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   ...tseslint.configs.stylisticTypeChecked,
   {
     languageOptions: {
       parserOptions: {
-        // The app and the Node-side config files have a tsconfig each, so
-        // each file is checked against the one that includes it.
-        project: ['./tsconfig.json', './tsconfig.node.json'],
+        // The app, the Node-side config files and the PASS Player package
+        // have a tsconfig each, so each file is checked against the one
+        // that includes it.
+        project: ['./tsconfig.json', './tsconfig.node.json', './player/tsconfig.json'],
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -51,11 +52,13 @@ export default tseslint.config(
             '__PASS_MEDIA__',
             '__PASS_SHOTS__',
             '__PASS_STACK__',
-            // Defined in runtime-audio.js, runtime-player.js and
-            // runtime-timeline.js, which are inlined beside their users.
+            // Defined in runtime-audio.js, runtime-player.js,
+            // runtime-timeline.js and runtime-values.js, which are inlined
+            // beside their users.
             'createPassAudio',
             'createPassPlayer',
             'createPassTimeline',
+            'parseValue',
           ].map((name) => [name, 'readonly']),
         ),
       },
@@ -64,7 +67,10 @@ export default tseslint.config(
       ...tseslint.configs.disableTypeChecked.rules,
       '@typescript-eslint/no-unused-vars': [
         'error',
-        { varsIgnorePattern: '^createPass(Audio|Player|Timeline)$', argsIgnorePattern: '^_' },
+        {
+          varsIgnorePattern: '^(createPass(Audio|Player|Timeline)|parseValue)$',
+          argsIgnorePattern: '^_',
+        },
       ],
       'no-redeclare': ['error', { builtinGlobals: false }],
     },

@@ -1,0 +1,33 @@
+{
+  "name": "@robotjoshua/pass-player",
+  "version": "0.1.0",
+  "description": "Plays effects exported from PASS as Player files, with plain WebGL2 and no dependencies.",
+  "type": "module",
+  "license": "MIT",
+  "author": "robotjoshua",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/robotjoshua/pass.git",
+    "directory": "player"
+  },
+  "keywords": [
+    "webgl2",
+    "shader",
+    "post-processing",
+    "transition",
+    "web-component"
+  ],
+  "sideEffects": true,
+  "exports": {
+    ".": {
+      "types": "./dist/pass-player.d.ts",
+      "import": "./dist/pass-player.js"
+    }
+  },
+  "types": "./dist/pass-player.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ]
+}

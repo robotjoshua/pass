@@ -1,4 +1,5 @@
-import type { ExportModel, ExportUniform } from './export-model';
+import { controlAttributes, controlTable } from './control-attributes';
+import type { ExportModel } from './export-model';
 import type { ExportFile } from './export-text';
 import {
   blockComment,
@@ -14,40 +15,8 @@ import audioSource from './runtime-audio.js?raw';
 import componentTemplate from './runtime-component.js?raw';
 import playerSource from './runtime-player.js?raw';
 import timelineSource from './runtime-timeline.js?raw';
+import valuesSource from './runtime-values.js?raw';
 import type { ExportMedia } from './web-page';
-
-/** Attribute names the element or HTML itself already gives a meaning. */
-const RESERVED = [
-  'src',
-  'src-b',
-  'src-depth',
-  'progress',
-  'id',
-  'class',
-  'style',
-  'title',
-  'hidden',
-  'slot',
-];
-
-/**
- * The attribute a control is set by: its key without the leading `u`, in
- * kebab case, so `uGrainAmount` becomes `grain-amount`.
- */
-function attributeFor(key: string, taken: ReadonlySet<string>): string {
-  const bare = /^u[A-Z]/.test(key) ? key.slice(1) : key;
-  let name = bare
-    .replace(/[^A-Za-z0-9]+/g, '-')
-    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
-    .toLowerCase();
-  if (RESERVED.includes(name)) {
-    name = `effect-${name}`;
-  }
-  while (taken.has(name)) {
-    name += '-';
-  }
-  return name;
-}
 
 /**
  * Export a stack as a script that defines the `<pass-effect>` element. The
@@ -55,17 +24,7 @@ function attributeFor(key: string, taken: ReadonlySet<string>): string {
  * shows the stack as soon as it is on a page; attributes then change it.
  */
 export function exportWebComponent(model: ExportModel, media: ExportMedia): ExportFile {
-  const attributes = new Map<ExportUniform, string>();
-  const taken = new Set<string>();
-  for (const uniform of model.layers.flatMap((layer) => layer.uniforms)) {
-    const attribute = attributeFor(uniform.key, taken);
-    taken.add(attribute);
-    attributes.set(uniform, attribute);
-  }
-  const controls: Record<string, unknown> = {};
-  for (const [uniform, attribute] of attributes) {
-    controls[attribute] = { key: uniform.key, type: uniform.type, value: uniform.value };
-  }
+  const attributes = controlAttributes(model);
 
   const notes = blockComment([
     ...describeLayers(model),
@@ -102,7 +61,8 @@ export function exportWebComponent(model: ExportModel, media: ExportMedia): Expo
     STACK: { literal: model },
     MEDIA: { literal: { a: media.a, b: media.b, depth: media.depth } },
     SHOTS: { literal: media.shots },
-    CONTROLS: { literal: controls },
+    CONTROLS: { literal: controlTable(attributes) },
+    VALUES: { code: valuesSource },
     AUDIO: { code: audioSource },
     // The timeline's code goes in only for a stack that has one.
     TIMELINE: { code: model.timeline ? timelineSource : '' },
