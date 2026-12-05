@@ -66,6 +66,8 @@ author tests by hand.
 32. Saved stacks: the Stack menu and the stack's name in the top bar, a
     folder of stacks on disk with an Open dialog, explicit saving with an
     Edited marker, and the inputs saved with the stack
+33. Colour fields: a solid colour, or a linear or radial gradient blended in
+    OKLab, as input A or B
 
 Stage 8 was added on 2026-12-03 at the author's request. The decisions behind
 it:

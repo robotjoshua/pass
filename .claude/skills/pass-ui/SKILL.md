@@ -225,7 +225,11 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
   A 12px chevron in the row's gutter, exactly under the section's chevron,
   folds the settings away and turns sideways when they are shut; it shows
   only on a row with settings, and the fold is remembered with the layout.
-  A text row is named by its first line. A 3D model
+  A text row is named by its first line. A colour field row is named by
+  its style ("Solid colour", "Linear gradient", "Radial gradient"), reads
+  "Colour", and shows a Style choice row, then its colours as swatches named
+  for where they go (Colour; Start and End; Centre and Edge), then an Angle
+  slider for a linear gradient. Like text, it has no fit items. A 3D model
   row reads "Model" and shows its camera: Spin, Rotate, Tilt, Distance, Lens
   and Light as sliders, then a Background swatch, and for a model with
   animations an Animation choice row (the clips, with "None" first) and a
