@@ -300,19 +300,26 @@ comparing the pixels.
 
 ## Where things are saved
 
-| What                                    | Where                                  | Code                                                |
-| --------------------------------------- | -------------------------------------- | --------------------------------------------------- |
-| The stack you are working on            | `localStorage`, key `pass.stack`       | [stack-storage.ts](../src/presets/stack-storage.ts) |
-| A stack you save or open                | A JSON file, validated when it is read | [stack-file.ts](../src/presets/stack-file.ts)       |
-| Panel sizes, open sections, the tab     | `localStorage`, key `pass.layout`      | [layout-store.ts](../src/ui/layout-store.ts)        |
-| Quality, render scale, the readout mode | `localStorage`, key `pass.perf`        | [perf-settings.ts](../src/perf/perf-settings.ts)    |
+| What                                    | Where                                    | Code                                                |
+| --------------------------------------- | ---------------------------------------- | --------------------------------------------------- |
+| The stack you are working on            | `localStorage`, key `pass.stack`         | [stack-storage.ts](../src/presets/stack-storage.ts) |
+| Which saved stack it is, and if edited  | `localStorage`, key `pass.stack-session` | [stack-storage.ts](../src/presets/stack-storage.ts) |
+| Saved stacks (Chrome and Edge)          | A folder on disk, one folder a stack     | [stack-folder.ts](../src/presets/stack-folder.ts)   |
+| The stacks folder, between visits       | IndexedDB `pass`, store `handles`        | [stack-folder.ts](../src/presets/stack-folder.ts)   |
+| A stack you import or export            | A JSON file, validated when it is read   | [stack-file.ts](../src/presets/stack-file.ts)       |
+| Panel sizes, open sections, the tab     | `localStorage`, key `pass.layout`        | [layout-store.ts](../src/ui/layout-store.ts)        |
+| Quality, render scale, the readout mode | `localStorage`, key `pass.perf`          | [perf-settings.ts](../src/perf/perf-settings.ts)    |
 
 Everything read back from storage or from a file is checked before it is
 used. Settings that belong to the machine, such as quality, are never written
 into a stack file. Which sliders follow the sound is part of the stack and is
-saved with it. The sound itself, and its Sensitivity and Smoothing, belong to
-the session and are not saved; an export writes the two settings in. The
-timeline is part of the stack. A sample shot is saved by its address, which
+saved with it. So are the inputs ([saved-inputs.ts](../src/presets/saved-inputs.ts)):
+a sample by its address, which must be one of PASS's own, text with its
+settings, a model's camera, fits, which end of the depth map is near, and
+the sound with its Sensitivity and Smoothing. A stack's folder keeps copies
+of the user's own pictures, models and fonts, by a name that cannot reach
+outside the folder; a video, a sound file and the live sources are kept by
+name and asked for again. The timeline is part of the stack. A sample shot is saved by its address, which
 must be one of PASS's own samples when it is read back; a shot from a file
 keeps only its name, and waits for the file to be chosen again.
 
