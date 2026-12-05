@@ -68,6 +68,8 @@ author tests by hand.
     Edited marker, and the inputs saved with the stack
 33. Colour fields: a solid colour, or a linear or radial gradient blended in
     OKLab, as input A or B
+34. The PASS Player: a Player file export, and a package in `player/` that
+    plays it with the exports' own runtime, as `<pass-player>` or on a canvas
 
 Stage 8 was added on 2026-12-03 at the author's request. The decisions behind
 it:
@@ -157,6 +159,13 @@ look for it:
 | `ui/`       | Layout and panels; composes the modules above              |
 | `assist/`   | Claude writing effects: prompt, loop, trial renderer       |
 | `styles/`   | Tokens and base CSS                                        |
+
+`player/`, beside `src/`, is the PASS Player package. It has its own
+`tsconfig.json` and Vite build, and imports nothing from the app except the
+runtime files in `src/export/`, which its build joins into one module. A change
+to a `runtime-*.js` file changes the exports and the package together, so test
+both. The Player file format lives in `player/src/player-format.ts`; raise
+`PLAYER_VERSION` when a file written now would not play on an older player.
 
 Two boundaries keep the codebase explainable:
 

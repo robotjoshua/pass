@@ -288,8 +288,21 @@ the stack has a timeline: it times and eases it the way `timeline.ts` does,
 number for number, and the player hands each layer its progress from it and
 sets each keyed control from `valueOf(track)` before the sound moves it. The
 export model writes the timeline as holds, and for each transition the place
-of its layer in the plan, its length and its curve. An exporter reads these files as
-text and fills in the data. The export code is
+of its layer in the plan, its length and its curve.
+[runtime-values.js](../src/export/runtime-values.js) reads a control's value
+from an attribute, for the element and the package below. An exporter reads
+these files as text and fills in the data.
+
+The Player file ([player-file.ts](../src/export/player-file.ts)) is the same
+data with no code at all, and the PASS Player package in
+[player/](../player/README.md) plays it. Its build joins the runtime files
+into one module, `virtual:pass-runtime`, in
+[player/vite.config.ts](../player/vite.config.ts), so the package and the
+exports draw with the very same code and cannot drift apart. The package adds
+only what a site needs around it: reading and checking the file, a frame loop
+that keeps the canvas sharp, and the `<pass-player>` element. The file says
+which version it is ([player-format.ts](../player/src/player-format.ts)), and
+a player refuses a file newer than it reads rather than drawing it wrong. The export code is
 loaded the first time the Export dialog is opened, so it costs nothing at
 start-up.
 

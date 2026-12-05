@@ -264,6 +264,12 @@ All notable changes to PASS are recorded here. The format follows
   colour, or a linear or radial gradient between two colours, with an Angle
   for the linear one. Gradients blend in OKLab so their middle stays clear.
   The field is drawn at the frame's size and saved with the stack.
+- The PASS Player (stage 34). Export has a Player file row, which writes the
+  stack and its pictures as `effect.pass-player.json`, and the new package in
+  `player/` plays it: `<pass-player src>` with an attribute for every
+  control, or `createPlayer(canvas, file)`. It is built from the same runtime
+  files as the Web page and Web component exports and draws the same pixels.
+  `npm run build:player` builds it.
 
 ### Changed
 
