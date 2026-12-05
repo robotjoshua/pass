@@ -97,6 +97,33 @@ export interface TextInput extends MediaBase {
   setSettings(settings: TextSettings): void;
 }
 
+/**
+ * How a colour field is painted: one flat colour, a blend along a straight
+ * line, or a blend outward from the middle of the frame.
+ */
+export type ColorFieldStyle = 'solid' | 'linear' | 'radial';
+
+/** The settings of a colour field. */
+export interface ColorFieldSettings {
+  readonly style: ColorFieldStyle;
+  /** The solid colour, or where a gradient starts, as `#rrggbb`. */
+  readonly from: string;
+  /** Where a gradient ends, as `#rrggbb`. A solid field does not use it. */
+  readonly to: string;
+  /**
+   * Which way a linear gradient runs, in degrees counted anticlockwise from
+   * pointing right: 0 runs left to right, 90 bottom to top.
+   */
+  readonly angle: number;
+}
+
+/** A flat colour or a gradient, drawn at the size of the frame. */
+export interface ColorFieldInput extends MediaBase {
+  readonly kind: 'color-field';
+  readonly settings: ColorFieldSettings;
+  setSettings(settings: ColorFieldSettings): void;
+}
+
 /** How a 3D model is looked at. Angles are in degrees. */
 export interface ModelSettings {
   /** How fast the camera circles the model, in degrees a second. 0 holds it still. */
@@ -170,7 +197,7 @@ export interface ModelInput extends SourceBase {
 }
 
 /** A source with an element the renderer copies pixels from. */
-export type PixelInput = PictureInput | SequenceInput | TextInput;
+export type PixelInput = PictureInput | SequenceInput | TextInput | ColorFieldInput;
 
 /**
  * The depth map of the 3D model in input A or B, for the depth input. It

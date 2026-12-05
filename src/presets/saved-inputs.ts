@@ -3,7 +3,9 @@ import type { AudioSettings } from '../media/audio-bands';
 import { DEFAULT_AUDIO } from '../media/audio-bands';
 import type { AudioInput } from '../media/audio-input';
 import type { Drive } from '../media/audio-drive';
+import { DEFAULT_COLOR_FIELD } from '../media/color-field-input';
 import type {
+  ColorFieldSettings,
   DepthWhite,
   FitMode,
   InputSlot,
@@ -21,7 +23,8 @@ import { DEFAULT_TEXT, fontFile, textFonts } from '../media/text-input';
 import { isRecord, readDrives, readNumber } from './json-values';
 
 /**
- * Where a saved input's media came from. Samples and text come back exactly.
+ * Where a saved input's media came from. Samples, text and colour fields
+ * come back exactly.
  * Files come back if the stack's folder kept them (`stored`), and otherwise
  * are asked for again by name, as are the camera and the screen, which need
  * the user's permission each time.
@@ -31,6 +34,7 @@ export type InputRecord =
   | { readonly kind: 'files'; readonly names: readonly string[]; readonly stored: boolean }
   /** `font` names a font file kept with the stack, or is null for one PASS ships with. */
   | { readonly kind: 'text'; readonly settings: TextSettings; readonly font: string | null }
+  | { readonly kind: 'color-field'; readonly settings: ColorFieldSettings }
   | { readonly kind: 'webcam' }
   | { readonly kind: 'screen' }
   | { readonly kind: 'model-depth'; readonly of: 'a' | 'b' };
@@ -93,7 +97,7 @@ const FRAME_RATE = { min: 1, max: 60 };
 /**
  * The ranges the settings' sliders allow, so a value read back is one a hand
  * could have set. They match the sliders in `ui/text-options.ts`,
- * `ui/model-options.ts` and `ui/audio-row.ts`.
+ * `ui/color-field-options.ts`, `ui/model-options.ts` and `ui/audio-row.ts`.
  */
 const TEXT_RANGES = {
   weight: { min: 100, max: 900 },
@@ -101,6 +105,7 @@ const TEXT_RANGES = {
   tracking: { min: -0.1, max: 0.5 },
   leading: { min: 0.7, max: 2 },
 } as const;
+const ANGLE_RANGE = { min: 0, max: 360 } as const;
 const MODEL_RANGES = {
   spin: { min: -180, max: 180 },
   speed: { min: 0, max: 2 },
@@ -161,6 +166,11 @@ function recordOrigin(origin: InputOrigin, input: MediaInput | null): InputRecor
       const settings = input?.kind === 'text' ? input.settings : DEFAULT_TEXT;
       return { kind: 'text', settings, font: fontFile(settings.family)?.name ?? null };
     }
+    case 'color-field':
+      return {
+        kind: 'color-field',
+        settings: input?.kind === 'color-field' ? input.settings : DEFAULT_COLOR_FIELD,
+      };
   }
 }
 
@@ -246,6 +256,8 @@ function writeSource(source: InputRecord): unknown {
       return { files: source.names, stored: source.stored };
     case 'text':
       return { text: source.settings, font: source.font };
+    case 'color-field':
+      return { colorField: source.settings };
     case 'webcam':
     case 'screen':
       return { live: source.kind };
@@ -325,6 +337,10 @@ function readSource(value: unknown, slot: InputSlot): InputRecord | null {
       font: isFileName(value.font) ? value.font : null,
     };
   }
+  // A colour field fills A or B; it says nothing about distance.
+  if (slot !== 'depth' && isRecord(value.colorField)) {
+    return { kind: 'color-field', settings: readColorField(value.colorField) };
+  }
   if (value.live === 'webcam' || value.live === 'screen') {
     return { kind: value.live };
   }
@@ -365,6 +381,18 @@ function readText(value: Record<string, unknown>): TextSettings {
         : DEFAULT_TEXT.align,
     color: readColor(value.color, DEFAULT_TEXT.color),
     background: readColor(value.background, DEFAULT_TEXT.background),
+  };
+}
+
+function readColorField(value: Record<string, unknown>): ColorFieldSettings {
+  return {
+    style:
+      value.style === 'solid' || value.style === 'linear' || value.style === 'radial'
+        ? value.style
+        : DEFAULT_COLOR_FIELD.style,
+    from: readColor(value.from, DEFAULT_COLOR_FIELD.from),
+    to: readColor(value.to, DEFAULT_COLOR_FIELD.to),
+    angle: readNumber(value.angle, ANGLE_RANGE.min, ANGLE_RANGE.max, DEFAULT_COLOR_FIELD.angle),
   };
 }
 
