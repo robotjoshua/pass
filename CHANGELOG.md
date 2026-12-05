@@ -245,8 +245,27 @@ All notable changes to PASS are recorded here. The format follows
   more a frame.
 - A Clamp switch on Math and Mix, as in Blender: on, the node clips its
   result to black and white.
+- Saved stacks (stage 32). The stack's name sits in the top bar after the
+  wordmark, with a muted "Edited" while it has unsaved changes, and opens
+  the Stack menu: New stack, Save, Save as, Rename, Duplicate, Open, and
+  Import and Export of a single file. In Chrome and Edge stacks are kept in
+  a folder on disk that you choose, one folder for each stack with its
+  file, a still of the preview and copies of its own pictures, models and
+  fonts. The Open dialog lists them with their stills and can search,
+  rename, duplicate and delete. Saving is explicit, and New or Open asks
+  before unsaved changes are lost. Other browsers save and open one file.
+- A stack is saved with its inputs: samples, text and its settings, a
+  model's camera and the drives on it, a sequence's frame rate, fits,
+  white-is-near, and the sound with its Sensitivity and Smoothing. A video,
+  a sound file and the live sources are named to choose again when the
+  stack opens, and kept in it until they are.
+- Ctrl+Shift+S saves the stack under a new name.
 
 ### Changed
+
+- The Open and Save buttons in the top bar are gone: the stack's name opens
+  the Stack menu, and Ctrl+O and Ctrl+S still work.
+- A reload brings back the inputs as they were, not only the stack.
 
 - Math and Mix no longer clip their result unless Clamp is on, so a value
   outside 0 to 1 reaches the next node, which can bring it back. Mix's

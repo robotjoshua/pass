@@ -5,13 +5,15 @@ export interface TextFont {
   readonly label: string;
   /** The CSS `font-family` value that selects it. */
   readonly family: string;
+  /** The file it was loaded from, or null for a font PASS ships with. */
+  readonly file: File | null;
 }
 
 /** The fonts PASS ships with, followed by any the user has loaded. */
 const fonts: TextFont[] = [
-  { label: 'Inter', family: "'Inter Variable', sans-serif" },
-  { label: 'JetBrains Mono', family: "'JetBrains Mono Variable', monospace" },
-  { label: 'Serif', family: "Georgia, 'Times New Roman', serif" },
+  { label: 'Inter', family: "'Inter Variable', sans-serif", file: null },
+  { label: 'JetBrains Mono', family: "'JetBrains Mono Variable', monospace", file: null },
+  { label: 'Serif', family: "Georgia, 'Times New Roman', serif", file: null },
 ];
 
 /** Every font on offer, in menu order. */
@@ -31,9 +33,14 @@ export async function loadFontFile(file: File): Promise<TextFont> {
   const face = new FontFace(name, await file.arrayBuffer());
   await face.load();
   document.fonts.add(face);
-  const font = { label, family: `'${name}'` };
+  const font = { label, family: `'${name}'`, file };
   fonts.push(font);
   return font;
+}
+
+/** The file a font family was loaded from, or null for one PASS ships with or does not know. */
+export function fontFile(family: string): File | null {
+  return fonts.find((font) => font.family === family)?.file ?? null;
 }
 
 /** The text a new text input starts with. */

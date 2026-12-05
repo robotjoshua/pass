@@ -63,6 +63,9 @@ author tests by hand.
 30. Keys on controls: sliders animated along the timeline, eased key to key
 31. 16-bit pictures between passes, where the browser can draw into half
     floats, and a Clamp switch on Math and Mix
+32. Saved stacks: the Stack menu and the stack's name in the top bar, a
+    folder of stacks on disk with an Open dialog, explicit saving with an
+    Edited marker, and the inputs saved with the stack
 
 Stage 8 was added on 2026-12-03 at the author's request. The decisions behind
 it:

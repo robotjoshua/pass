@@ -267,9 +267,9 @@ controls.
   loudest pushes it up by half its range, and a negative amount pulls it
   down. A light mark on the slider's track shows where it is now. A 3D
   model's camera sliders and shape keys can follow the sound in the same
-  way, from the rows under them. Those drives belong to the model while it
-  is loaded and are not saved in a stack file, which never carries media. An
-  export shows a model as a still, so they do not travel in one either.
+  way, from the rows under them. Those drives are saved with the stack, with
+  the rest of the model's camera. An export shows a model as a still, so
+  they do not travel in one.
 - **Sensitivity and Smoothing** sit under the row. Sensitivity scales every
   measurement, for quiet or loud material. Smoothing sets how slowly a
   measurement falls back after a peak, from a flicker to a slow swell; it
@@ -652,10 +652,51 @@ The six utility nodes are plain effects too, made for wiring in the graph view:
 
 ### Saving a stack
 
-The stack is saved in the browser half a second after it last changed, so a
-reload continues where you left off. Save stack (`Ctrl` `S`) downloads it as a
-JSON file and Open stack (`Ctrl` `O`) reads one back; dropping the file on the
-preview works too. Opening a stack replaces the current one.
+The stack's name sits in the top bar after the wordmark, with a muted
+"Edited" while it has changes that are not saved. A click on the name opens
+the Stack menu: New stack, Save (`Ctrl` `S`), Save as… (`Ctrl` `Shift` `S`),
+Rename…, Duplicate, Open… (`Ctrl` `O`), and Import file… and Export file… for
+a single JSON file. Saving is always something you do: nothing is written to
+the folder on its own, and New, Open or a dropped stack file asks first when
+the stack has unsaved changes.
+
+In Chrome and Edge, stacks are kept in a folder on your disk, which PASS asks
+for the first time you save or open one
+([stack-folder.ts](src/presets/stack-folder.ts)). Each stack is a folder of
+its own, named after it:
+
+```
+Glow title/
+  stack.pass.json   the stack and its inputs
+  preview.webp      a still of the preview when it was saved
+  media/a/…         copies of the pictures and models its inputs use
+  media/fonts/…     copies of the font files its text is set in
+```
+
+so a stack can be copied, sent or put under version control as it is. Open…
+lists the stacks, most recently saved first, each with its still, its name,
+and how many layers it has and when it was saved. Type to narrow the list;
+a click or `Enter` opens one. Rename, Duplicate and Delete show on the row
+under the pointer, and Delete asks once more in the row. The browser
+remembers the folder but asks again after a visit ends before PASS may use
+it; until then the Stack menu offers Reconnect, which loads the pictures the
+stack keeps there. In other browsers Save and Open work with a single file
+through a download and a file picker.
+
+A stack is saved with its inputs
+([saved-inputs.ts](src/presets/saved-inputs.ts)): the samples and text in A,
+B and D, with every text setting, a model's camera and the sliders and shape
+keys that follow the sound, a sequence's frame rate, how each picture is
+fitted, which end of the depth map is near, and the sound with its
+Sensitivity and Smoothing. Your own pictures, models and font files are
+copied into the stack's folder, up to 25 MB each. A video, a sound file, the
+camera, the screen and the microphone are not copied: when the stack opens,
+the line under the preview names each one to choose again, and saving
+before you do keeps them in the stack as they were.
+
+The stack you are working on is also kept in the browser half a second
+after it last changed, with which saved stack it is and whether it had been
+edited, so a reload continues where you left off.
 
 A saved stack carries each layer's full shader source along with its bypass,
 opacity, blend mode, control values, the controls that follow the sound,
@@ -988,26 +1029,27 @@ Every colour, size and duration comes from
 
 ### Keyboard shortcuts
 
-| Key         | Action                      |
-| ----------- | --------------------------- |
-| `[`         | Toggle left panel           |
-| `]`         | Toggle right panel          |
-| `N`         | Toggle the graph view       |
-| `Home`      | Fit the graph in view       |
-| `Shift` `A` | Add a node in the graph     |
-| `T`         | Toggle the timeline         |
-| `K`         | Play or pause the timeline  |
-| `S`         | Show the stack or scratch   |
-| `P`         | Change the readout          |
-| `1` `2` `3` | Show Controls, Code or Info |
-| `Ctrl` `.`  | Toggle overlay mode         |
-| `H`         | Bypass the selected layer   |
-| `Shift` `D` | Duplicate it                |
-| `X`         | Delete it (`Delete` also)   |
-| `Ctrl` `O`  | Open a saved stack          |
-| `Ctrl` `S`  | Save the stack as a file    |
-| `E`         | Export                      |
-| `?`         | Show the shortcut sheet     |
+| Key                | Action                      |
+| ------------------ | --------------------------- |
+| `[`                | Toggle left panel           |
+| `]`                | Toggle right panel          |
+| `N`                | Toggle the graph view       |
+| `Home`             | Fit the graph in view       |
+| `Shift` `A`        | Add a node in the graph     |
+| `T`                | Toggle the timeline         |
+| `K`                | Play or pause the timeline  |
+| `S`                | Show the stack or scratch   |
+| `P`                | Change the readout          |
+| `1` `2` `3`        | Show Controls, Code or Info |
+| `Ctrl` `.`         | Toggle overlay mode         |
+| `H`                | Bypass the selected layer   |
+| `Shift` `D`        | Duplicate it                |
+| `X`                | Delete it (`Delete` also)   |
+| `Ctrl` `O`         | Open a saved stack          |
+| `Ctrl` `S`         | Save the stack              |
+| `Ctrl` `Shift` `S` | Save the stack as a new one |
+| `E`                | Export                      |
+| `?`                | Show the shortcut sheet     |
 
 Sliders and the opacity number: drag to set, hold Shift for fine adjustment,
 double-click to reset. Drag a layer by the handle at its left edge to reorder

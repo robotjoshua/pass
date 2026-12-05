@@ -1,4 +1,4 @@
-import { FileOutput, FolderOpen, Keyboard, Save } from 'lucide';
+import { FileOutput, Keyboard } from 'lucide';
 import { createControlsPanel } from './controls/controls-panel';
 import { parseUniforms } from './controls/uniform-parser';
 import type { UniformSpec } from './controls/uniform-spec';
@@ -30,19 +30,21 @@ import type { CameraControl } from './media/model-camera';
 import { CAMERA_SLIDERS } from './media/model-camera';
 import { shapeRange } from './media/model-shapes';
 import { DEPTH_SAMPLES, MODEL_SAMPLES, SAMPLES } from './media/samples';
-import { createTextInput, DEFAULT_TEXT } from './media/text-input';
+import { createTextInput, DEFAULT_TEXT, loadFontFile } from './media/text-input';
 import { TimelinePlayer } from './media/timeline-player';
 import { FrameTimer } from './perf/frame-timer';
 import type { ReadoutMode } from './perf/perf-settings';
 import { READOUT_MODES, loadPerfSettings, savePerfSettings } from './perf/perf-settings';
+import type { SavedInputs, SlotRecord, SoundRecord } from './presets/saved-inputs';
 import {
-  STACK_FILE_TYPES,
-  downloadStack,
-  isStackFile,
-  readStackFile,
-  recallStack,
-  rememberStack,
-} from './presets/stack-storage';
+  STARTING_INPUTS,
+  fontPath,
+  inputFiles,
+  mediaPath,
+  recordSlot,
+  recordSound,
+} from './presets/saved-inputs';
+import { isStackFile, recallSession, recallStack, rememberStack } from './presets/stack-storage';
 import type { FrameInputs } from './renderer/frame-inputs';
 import type { Quality } from './renderer/prelude';
 import { startRenderLoop } from './renderer/render-loop';
@@ -80,7 +82,6 @@ import { createAudioRow } from './ui/audio-row';
 import { createCodePanel } from './ui/code-panel';
 import { emptyState, iconButton } from './ui/dom';
 import type { ExportDialog } from './ui/export-dialog';
-import { chooseFile } from './ui/file-picker';
 import { renderInfoPanel } from './ui/info-panel';
 import type { ShotOnShow } from './ui/input-panel';
 import { createInputPanel } from './ui/input-panel';
@@ -95,6 +96,9 @@ import { createShortcutSheet } from './ui/shortcut-sheet';
 import type { Shortcut } from './ui/shortcuts';
 import { formatModifier, installShortcuts } from './ui/shortcuts';
 import { createStackPanel } from './ui/stack-panel';
+import type { KeptFiles, MissingInputs, WorkingStack } from './ui/stack-menu';
+import { createStackMenu } from './ui/stack-menu';
+import { capturePreviewStill } from './ui/preview-still';
 import type { KeyView, ShotChoice } from './ui/timeline-strip';
 import { createTimelineStrip } from './ui/timeline-strip';
 import { installTooltips } from './ui/tooltip';
@@ -105,6 +109,10 @@ const SHOT_FILE_TYPES = 'image/*,video/*';
 /** The inputs that can hold a 3D model. */
 const MODEL_SLOTS = ['a', 'b'] as const;
 
+/** Every media input, and the letter each is known by in a message. */
+const INPUT_SLOTS = ['a', 'b', 'depth'] as const;
+const SLOT_LETTERS: Readonly<Record<InputSlot, string>> = { a: 'A', b: 'B', depth: 'D' };
+
 /** Why there is no scratch, when the browser will not give PASS a second WebGL2 context. */
 const SCRATCH_REFUSED = 'The scratch needs a second WebGL2 context, which the browser refused.';
 
@@ -113,6 +121,13 @@ const COMPILE_DELAY_MS = 300;
 
 /** How long the stack must be left alone before it is saved in the browser. */
 const REMEMBER_DELAY_MS = 500;
+
+/**
+ * How long changes must pause before the stack is compared with its saved
+ * copy, which writes it out in full, so dragging a slider does not do that
+ * every frame.
+ */
+const CHECK_DELAY_MS = 150;
 
 /**
  * How often the performance readout is brought up to date. Figures that
@@ -274,8 +289,19 @@ function start(): void {
   );
   /** Whether the timeline has the inputs and the transitions' progress. */
   let timelineActive = false;
+  /**
+   * An input an opened stack used that could not be brought back, such as a
+   * video or the camera, kept as it was saved until something else fills
+   * its slot, so saving the stack again does not lose it.
+   */
+  const missing: Record<InputSlot, SlotRecord | null> = { a: null, b: null, depth: null };
+  /** The sound an opened stack used that could not be started, kept the same way. */
+  let missingSound: SoundRecord | null = null;
+  /** Set while an opened stack's inputs load, which must not lend a model's depth on their own. */
+  let restoring = false;
   const inputs = new MediaInputs(
     (slot, input) => {
+      missing[slot] = null;
       // While a timeline plays, A and B show its shots, and what is chosen
       // for them waits until it stops.
       if (slot === 'depth' || !timelineActive) {
@@ -287,6 +313,7 @@ function start(): void {
         followModelDepth(slot, input);
       }
       collectModelDrives();
+      inputsChanged();
     },
     (message) => {
       previewBar.setStatus(message);
@@ -298,9 +325,15 @@ function start(): void {
    * it at once. When that model goes, its depth goes with it.
    */
   const followModelDepth = (slot: 'a' | 'b', input: MediaInput | null): void => {
+    if (restoring) {
+      return;
+    }
     const depth = inputs.get('depth');
     if (input?.kind === 'model' && depth === null) {
-      void inputs.load('depth', Promise.resolve(createModelDepthInput(slot)));
+      void inputs.load('depth', Promise.resolve(createModelDepthInput(slot)), {
+        kind: 'model-depth',
+        of: slot,
+      });
     } else if (input?.kind !== 'model' && depth?.kind === 'model-depth' && depth.of === slot) {
       inputs.clear('depth');
     }
@@ -311,42 +344,49 @@ function start(): void {
     modelSamples: MODEL_SAMPLES,
     depthSamples: DEPTH_SAMPLES,
     onPickSample: (slot, sample) => {
-      void inputs.load(slot, loadMediaFromUrl(sample.url, sample.label));
+      void inputs.load(slot, loadMediaFromUrl(sample.url, sample.label), {
+        kind: 'sample',
+        sample,
+      });
     },
     onPickFiles: (slot, files) => {
       if (slot === 'depth' && files.some(isModelFile)) {
         previewBar.setStatus('A 3D model cannot be a depth map.');
         return;
       }
-      void inputs.load(slot, loadMediaFromFiles(files));
+      void inputs.load(slot, loadMediaFromFiles(files), { kind: 'files', files });
     },
     onPickText: (slot) => {
-      void inputs.load(slot, Promise.resolve(createTextInput(texts[slot] ?? DEFAULT_TEXT)));
+      void inputs.load(slot, Promise.resolve(createTextInput(texts[slot] ?? DEFAULT_TEXT)), {
+        kind: 'text',
+      });
     },
     onPickWebcam: (slot) => {
-      void inputs.load(slot, loadWebcam());
+      void inputs.load(slot, loadWebcam(), { kind: 'webcam' });
     },
     onPickScreen: (slot) => {
-      void inputs.load(slot, loadScreen());
+      void inputs.load(slot, loadScreen(), { kind: 'screen' });
     },
     onFit: (slot, fit) => {
-      fits[slot] = fit;
-      renderer.setInputFit(slot, fit);
-      scratch?.renderer.setInputFit(slot, fit);
+      setFit(slot, fit);
+      inputsChanged();
     },
     onPickModelDepth: (of) => {
-      void inputs.load('depth', Promise.resolve(createModelDepthInput(of)));
+      void inputs.load('depth', Promise.resolve(createModelDepthInput(of)), {
+        kind: 'model-depth',
+        of,
+      });
     },
     onClear: (slot) => {
       inputs.clear(slot);
     },
     onDepthWhite: (white) => {
-      depthWhite = white;
-      renderer.setDepthWhite(white);
-      scratch?.renderer.setDepthWhite(white);
+      setDepthWhite(white);
+      inputsChanged();
     },
     onTextChange: (slot, settings) => {
       texts[slot] = settings;
+      inputsChanged();
     },
     onModelDrivable: (driveSet) => {
       collectModelDrives();
@@ -384,10 +424,12 @@ function start(): void {
   };
   const sound = new AudioSource(
     (input) => {
+      missingSound = null;
       bands.connect(input?.analyser ?? null);
       audioRow.setInput(input);
       previewBar.setStatus('');
       showSound();
+      inputsChanged();
     },
     (message) => {
       previewBar.setStatus(message);
@@ -408,12 +450,199 @@ function start(): void {
     },
     onSettings: (settings) => {
       bands.settings = settings;
+      inputsChanged();
     },
     onMuted: (muted) => {
       sound.setMuted(muted);
     },
     folds: shell.folds,
   });
+  const setFit = (slot: InputSlot, fit: FitMode): void => {
+    fits[slot] = fit;
+    renderer.setInputFit(slot, fit);
+    scratch?.renderer.setInputFit(slot, fit);
+  };
+  const setDepthWhite = (white: DepthWhite): void => {
+    depthWhite = white;
+    renderer.setDepthWhite(white);
+    scratch?.renderer.setDepthWhite(white);
+  };
+  /** Something under Input changed, which the saved stack may differ by. */
+  const inputsChanged = (): void => {
+    rememberSoon();
+    checkSoon();
+  };
+  // A model's camera, a sequence's frame rate and the like are changed in
+  // controls under their rows, which tell no one; any change in the section
+  // is checked instead.
+  for (const type of ['input', 'change']) {
+    inputSection.addEventListener(type, inputsChanged);
+  }
+
+  // Saved stacks
+  /** Everything under Input as a stack saves it. */
+  const savedInputs = (): SavedInputs => {
+    const slot = (each: InputSlot): SlotRecord => {
+      const origin = inputs.origin(each);
+      const kept = missing[each];
+      return origin === null && kept
+        ? { ...kept, fit: fits[each] }
+        : recordSlot(origin, inputs.get(each), fits[each]);
+    };
+    return {
+      slots: { a: slot('a'), b: slot('b'), depth: slot('depth') },
+      white: depthWhite,
+      sound: recordSound(sound.input) ?? missingSound,
+      audio: bands.settings,
+    };
+  };
+  const workingStack = (): WorkingStack => {
+    const textOf = (slot: InputSlot): TextSettings | null => {
+      const input = inputs.get(slot);
+      return input?.kind === 'text' ? input.settings : null;
+    };
+    return {
+      stack,
+      inputs: savedInputs(),
+      files: inputFiles(
+        { a: inputs.origin('a'), b: inputs.origin('b'), depth: inputs.origin('depth') },
+        { a: textOf('a'), b: textOf('b'), depth: textOf('depth') },
+      ),
+    };
+  };
+  /**
+   * Fill one input as a saved stack has it. Resolves with what could not be
+   * brought back, to be asked for again, or null when it all came back.
+   */
+  const restoreSlot = async (
+    slot: InputSlot,
+    record: SlotRecord,
+    kept: KeptFiles | null,
+  ): Promise<{ readonly name: string; readonly kept: boolean } | null> => {
+    const { source } = record;
+    const letter = SLOT_LETTERS[slot];
+    // The settings of a model or a sequence go on before it reaches the
+    // panel, so its controls show them from the start.
+    const settle = (input: MediaInput): MediaInput => {
+      if (input.kind === 'model' && record.model) {
+        input.setSettings(record.model);
+      } else if (input.kind === 'sequence' && record.frameRate !== null) {
+        input.setFrameRate(record.frameRate);
+      }
+      return input;
+    };
+    switch (source?.kind) {
+      case undefined:
+        return null;
+      case 'sample':
+        await inputs.load(
+          slot,
+          loadMediaFromUrl(source.sample.url, source.sample.label).then(settle),
+          source,
+        );
+        return null;
+      case 'files': {
+        const found =
+          source.stored && kept
+            ? await Promise.all(source.names.map((name) => kept(mediaPath(slot, name))))
+            : [];
+        const files = found.filter((file): file is File => file !== null);
+        if (files.length === source.names.length) {
+          await inputs.load(slot, loadMediaFromFiles(files).then(settle), { kind: 'files', files });
+          return null;
+        }
+        missing[slot] = record;
+        const [first] = source.names;
+        const named =
+          source.names.length === 1 && first !== undefined
+            ? first
+            : `${String(source.names.length)} files`;
+        return { name: `${named} for ${letter}`, kept: source.stored };
+      }
+      case 'text': {
+        const fontFile = source.font !== null && kept ? await kept(fontPath(source.font)) : null;
+        const font = fontFile && (await loadFontFile(fontFile).catch(() => null));
+        const settings = font ? { ...source.settings, family: font.family } : source.settings;
+        texts[slot] = settings;
+        await inputs.load(slot, Promise.resolve(createTextInput(settings)), { kind: 'text' });
+        return source.font !== null && !font
+          ? { name: `the font ${source.font} for ${letter}`, kept: true }
+          : null;
+      }
+      case 'webcam':
+      case 'screen':
+        missing[slot] = record;
+        return {
+          name: `the ${source.kind === 'webcam' ? 'camera' : 'screen'} for ${letter}`,
+          kept: false,
+        };
+      case 'model-depth':
+        await inputs.load(slot, Promise.resolve(createModelDepthInput(source.of)), source);
+        return null;
+    }
+  };
+  /**
+   * Put the inputs back as a saved stack has them, and resolve once they
+   * have loaded with what could not be brought back. The camera, the screen
+   * and the microphone ask the user each time, and a sound may play only
+   * after a click, so those are asked for again.
+   */
+  const applyInputs = async (
+    saved: SavedInputs,
+    kept: KeptFiles | null,
+    fromClick: boolean,
+  ): Promise<MissingInputs> => {
+    for (const slot of INPUT_SLOTS) {
+      setFit(slot, saved.slots[slot].fit);
+      inputPanel.setFit(slot, saved.slots[slot].fit);
+    }
+    setDepthWhite(saved.white);
+    inputPanel.setDepthWhite(saved.white);
+    bands.settings = saved.audio;
+    audioRow.setSettings(saved.audio);
+    restoring = true;
+    try {
+      for (const slot of INPUT_SLOTS) {
+        inputs.clear(slot);
+      }
+      sound.clear();
+      const record = saved.sound;
+      const listening =
+        record?.kind === 'beat' && fromClick ? sound.load(loadBeat()) : Promise.resolve();
+      if (record && !(record.kind === 'beat' && fromClick)) {
+        missingSound = record;
+      }
+      const results = await Promise.all(
+        INPUT_SLOTS.map((slot) => restoreSlot(slot, saved.slots[slot], kept)),
+      );
+      await listening;
+      const names = results.flatMap((result) => (result ? [result.name] : []));
+      if (missingSound) {
+        names.push(
+          missingSound.kind === 'file'
+            ? `${missingSound.name} for the sound`
+            : `the ${missingSound.kind === 'beat' ? 'Beat' : 'microphone'} for the sound`,
+        );
+      }
+      return { names, kept: results.some((result) => result?.kept === true) };
+    } finally {
+      restoring = false;
+    }
+  };
+  /** Load the files an opened stack keeps that could not be read before. */
+  const loadMissing = async (kept: KeptFiles): Promise<MissingInputs> => {
+    const results = await Promise.all(
+      INPUT_SLOTS.map((slot) => {
+        const record = missing[slot];
+        return record?.source?.kind === 'files' && record.source.stored
+          ? restoreSlot(slot, record, kept)
+          : Promise.resolve(null);
+      }),
+    );
+    const names = results.flatMap((result) => (result ? [result.name] : []));
+    return { names, kept: results.some((result) => result?.kept === true) };
+  };
+
   /** Every slider in the stack that follows the sound. Rebuilt when one changes, never in a frame. */
   let driven: DrivenControl[] = [];
   /**
@@ -711,7 +940,7 @@ function start(): void {
             // layer is recorded as the library effect, and the stack stored,
             // before they are written. A save that fails takes it back.
             stack.link(layer.id, entry.id);
-            rememberStack(stack);
+            rememberNow();
             onStatus(`Saving ${entry.id}`);
             try {
               const notes = await writeToLibrary({
@@ -729,7 +958,7 @@ function start(): void {
               ].join(' ');
             } catch (error) {
               stack.link(layer.id, null);
-              rememberStack(stack);
+              rememberNow();
               throw error;
             }
           },
@@ -971,12 +1200,17 @@ function start(): void {
 
   // The stack is kept in the browser as it changes, so a reload continues
   // where the last visit left off.
-  const rememberSoon = debounce(() => {
-    rememberStack(stack);
-  }, REMEMBER_DELAY_MS);
+  const rememberNow = (): void => {
+    rememberStack(stack, savedInputs(), stackMenu.session());
+  };
+  const rememberSoon = debounce(rememberNow, REMEMBER_DELAY_MS);
+  const checkSoon = debounce(() => {
+    stackMenu.check();
+  }, CHECK_DELAY_MS);
 
   stack.subscribe((change) => {
     rememberSoon();
+    checkSoon();
     // A change to which layers there are, or which one is selected, is
     // work on the stack, so the preview shows the stack again.
     if (change.kind === 'layers' || change.kind === 'selection') {
@@ -1428,33 +1662,36 @@ function start(): void {
     timelineStrip.setShown(open);
   });
 
+  // The stack's name in the top bar, and the Stack menu it opens.
+  const stackMenu = createStackMenu({
+    container: shell.start,
+    current: workingStack,
+    load: (saved, kept, fromClick) => {
+      stack.load(saved.stack);
+      // A stack saved without its inputs opens over what they hold.
+      return saved.inputs
+        ? applyInputs(saved.inputs, kept, fromClick)
+        : Promise.resolve({ names: [], kept: false });
+    },
+    loadMissing,
+    still: () =>
+      capturePreviewStill(shell.canvas, () => {
+        renderer.render(frame);
+      }),
+    onSession: rememberSoon,
+    onStatus: (message) => {
+      previewBar.setStatus(message);
+    },
+  });
+
   // Start from the last visit's stack, or from one effect on a first visit.
   const recalled = recallStack();
   const firstEffect = findEffect(FIRST_EFFECT_ID);
   if (recalled) {
-    stack.load(recalled);
+    stack.load(recalled.stack);
   } else if (firstEffect) {
     stack.add(firstEffect.id, firstEffect.source);
   }
-
-  /** Replace the stack with one read from a file, if the file holds one. */
-  const openStack = async (file: File): Promise<void> => {
-    const saved = await readStackFile(file);
-    if (saved) {
-      stack.load(saved);
-      previewBar.setStatus('');
-    } else {
-      previewBar.setStatus(`${file.name} is not a PASS stack.`);
-    }
-  };
-  const chooseStack = (): void => {
-    chooseFile(STACK_FILE_TYPES, (file) => {
-      void openStack(file);
-    });
-  };
-  const saveStack = (): void => {
-    downloadStack(stack);
-  };
 
   // Export
   /**
@@ -1721,8 +1958,16 @@ function start(): void {
     },
     { key: 'x', group: 'Selected layer', description: 'Delete', run: removeSelected },
     { key: 'Delete', group: 'Selected layer', description: 'Delete', run: removeSelected },
-    { key: 'o', modifier: true, group: 'Stack', description: 'Open stack', run: chooseStack },
-    { key: 's', modifier: true, group: 'Stack', description: 'Save stack', run: saveStack },
+    { key: 'o', modifier: true, group: 'Stack', description: 'Open stack', run: stackMenu.open },
+    { key: 's', modifier: true, group: 'Stack', description: 'Save stack', run: stackMenu.save },
+    {
+      key: 's',
+      modifier: true,
+      shift: true,
+      group: 'Stack',
+      description: 'Save stack as',
+      run: stackMenu.saveAs,
+    },
     { key: 'e', group: 'Stack', description: 'Export', run: openExport },
     { key: 'k', group: 'Timeline', description: 'Play or pause', run: togglePlay },
   ];
@@ -1730,7 +1975,6 @@ function start(): void {
   // Added after the sheet exists, because this shortcut opens the sheet itself.
   shortcuts.push({ key: '?', group: 'Help', description: 'Keyboard shortcuts', run: sheet.open });
   installShortcuts(shortcuts);
-  const modifier = formatModifier();
   shell.actions.prepend(
     createPerfControls({
       settings: perf,
@@ -1738,23 +1982,16 @@ function start(): void {
       onScale: setScale,
       onReadout: setReadout,
     }),
-    iconButton({
-      icon: FolderOpen,
-      label: 'Open stack',
-      shortcut: `${modifier}+O`,
-      onClick: chooseStack,
-    }),
-    iconButton({ icon: Save, label: 'Save stack', shortcut: `${modifier}+S`, onClick: saveStack }),
     iconButton({ icon: FileOutput, label: 'Export', shortcut: 'E', onClick: openExport }),
     iconButton({ icon: Keyboard, label: 'Keyboard shortcuts', shortcut: '?', onClick: sheet.open }),
   );
 
-  // Preview
-  const [sampleA, sampleB] = SAMPLES;
-  if (sampleA && sampleB) {
-    void inputs.load('a', loadMediaFromUrl(sampleA.url, sampleA.label));
-    void inputs.load('b', loadMediaFromUrl(sampleB.url, sampleB.label));
-  }
+  // Preview. The inputs come back as the last visit left them, or the first
+  // two samples on a first visit.
+  void stackMenu.resume(
+    (kept) => applyInputs(recalled?.inputs ?? STARTING_INPUTS, kept, false),
+    recallSession(),
+  );
 
   const resizes = new ResizeObserver(fitCanvas);
   resizes.observe(shell.canvas);
@@ -1795,11 +2032,11 @@ function start(): void {
   watchFileDrops(shell.stage, (files) => {
     const [file] = files;
     if (files.length === 1 && file && isStackFile(file)) {
-      void openStack(file);
+      stackMenu.openFile(file);
     } else if (files.length === 1 && file?.type.startsWith('audio/')) {
       void sound.load(loadAudioFile(file));
     } else {
-      void inputs.load('a', loadMediaFromFiles(files));
+      void inputs.load('a', loadMediaFromFiles(files), { kind: 'files', files });
     }
   });
 

@@ -286,6 +286,16 @@
   border-color: var(--color-text-faint);
 }
 
+/* A field of one line, such as a name or a search. */
+.text-field--line {
+  height: var(--size-row);
+  line-height: normal;
+}
+
+.text-field::placeholder {
+  color: var(--color-text-faint);
+}
+
 /* Control row: a label on the left and its value on the right */
 
 .control {
@@ -591,6 +601,21 @@
   color: var(--step);
 }
 
+.menu__item:disabled {
+  color: var(--color-text-faint);
+  pointer-events: none;
+}
+
+.menu__shortcut {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.menu__item:disabled > .menu__shortcut {
+  color: var(--color-text-faint);
+}
+
 .menu__separator {
   height: 1px;
   margin: var(--space-1) 0;
@@ -654,6 +679,10 @@
   color: var(--color-text);
 }
 
+.dialog--wide {
+  width: var(--size-dialog-wide);
+}
+
 .dialog::backdrop {
   background: rgb(0 0 0 / 0.5);
 }
@@ -680,6 +709,27 @@
   gap: var(--space-4);
   padding: var(--space-4);
   overflow-y: auto;
+}
+
+/* One line under a field or a list: why a name cannot be used, or why a list is empty. */
+.dialog__note {
+  min-height: var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.dialog__note:empty {
+  display: none;
+}
+
+.dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.dialog__spacer {
+  flex: 1;
 }
 
 .shortcut-group {
@@ -732,6 +782,132 @@
 .button:disabled {
   color: var(--color-text-faint);
   pointer-events: none;
+}
+
+/* The one main action of a dialog, filled with the accent. */
+.button--primary {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-bg);
+  font-weight: var(--weight-medium);
+}
+
+.button--primary:hover {
+  background: var(--color-text-soft);
+  border-color: var(--color-text-soft);
+}
+
+.button--primary:active {
+  background: var(--color-text-muted);
+  border-color: var(--color-text-muted);
+}
+
+.button--primary:focus-visible {
+  outline-offset: 1px;
+}
+
+.button--primary:disabled {
+  border-color: var(--color-border);
+  background: none;
+}
+
+/* Open dialog: the saved stacks */
+
+.stacks {
+  display: flex;
+  flex-direction: column;
+  max-height: var(--size-stacks-list);
+  margin: 0 calc(var(--space-2) * -1);
+  overflow-y: auto;
+}
+
+.stacks__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-control);
+  cursor: default;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.stacks__row:hover,
+.stacks__row:focus-visible,
+.stacks__row.is-asking {
+  background: var(--color-hover);
+}
+
+.stacks__still {
+  flex: none;
+  width: var(--size-still-width);
+  height: var(--size-still-height);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-bg);
+}
+
+.stacks__still img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.stacks__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: calc(var(--space-1) / 2);
+  min-width: 0;
+}
+
+.stacks__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stacks__meta {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Rename, Duplicate and Delete show on the row in use only. */
+.stacks__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.stacks__row:hover .stacks__actions,
+.stacks__row:focus-within .stacks__actions,
+.stacks__row.is-asking .stacks__actions {
+  opacity: 1;
+}
+
+.stacks__ask {
+  margin-right: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.stacks__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.stacks__folder {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Export dialog */

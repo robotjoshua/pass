@@ -31,6 +31,8 @@ export interface AudioRow {
   setInput(input: AudioInput | null): void;
   /** Move the row's meter to the sound's loudness, 0–1. */
   setLevel(level: number): void;
+  /** Show how the sound is measured, as an opened stack sets it. */
+  setSettings(settings: AudioSettings): void;
 }
 
 /**
@@ -147,15 +149,24 @@ export function createAudioRow(container: HTMLElement, options: AudioRowOptions)
     return el('div', { class: 'input-options' }, rows);
   };
 
+  /** Show the sound in use, and build its controls from the settings as they stand. */
+  const show = (): void => {
+    const label = current?.label ?? 'None';
+    name.textContent = label;
+    element.setAttribute('aria-label', `Audio input: ${label}`);
+    fold.hidden = current === null;
+    controls.hidden = current === null || options.folds.isFolded(FOLD_ID);
+    controls.replaceChildren(...(current ? [createControls(current)] : []));
+  };
+
   return {
     setInput: (input) => {
       current = input;
-      const label = input?.label ?? 'None';
-      name.textContent = label;
-      element.setAttribute('aria-label', `Audio input: ${label}`);
-      fold.hidden = input === null;
-      controls.hidden = input === null || options.folds.isFolded(FOLD_ID);
-      controls.replaceChildren(...(input ? [createControls(input)] : []));
+      show();
+    },
+    setSettings: (next) => {
+      settings = next;
+      show();
     },
     setLevel: (level) => {
       // Two decimals is finer than the meter is wide, and writing the style

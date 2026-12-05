@@ -24,6 +24,53 @@
   letter-spacing: 0.08em;
 }
 
+/* The wordmark and the stack's name, which opens the Stack menu. */
+
+.top-bar__start {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.stack-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: var(--size-stack-title);
+  height: var(--size-control);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-control);
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.stack-title:hover {
+  background: var(--color-hover);
+}
+
+.stack-title:active,
+.stack-title[aria-expanded='true'] {
+  background: var(--color-active);
+}
+
+.stack-title__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stack-title__edited {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.stack-title__chevron {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
 .top-bar__actions {
   display: flex;
   align-items: center;

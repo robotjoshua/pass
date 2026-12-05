@@ -1,6 +1,4 @@
 import { parseUniforms } from '../controls/uniform-parser';
-import { AUDIO_BANDS } from '../media/audio-bands';
-import type { Drive } from '../media/audio-drive';
 import type { InputSlot } from '../media/media-input';
 import { SAMPLES } from '../media/samples';
 import type { BlendMode, FixedNode, Layer, Point, Source, StackDocument } from '../stack/layer';
@@ -17,7 +15,9 @@ import {
   KEY_TIME,
 } from '../stack/timeline';
 import type { JsonValue } from './json-values';
-import { bindingsFromJson, isRecord, jsonFromBinding } from './json-values';
+import type { SavedInputs } from './saved-inputs';
+import { readInputs, writeInputs } from './saved-inputs';
+import { bindingsFromJson, isRecord, jsonFromBinding, readDrives, readNumber } from './json-values';
 
 /** Marks a JSON file as a PASS stack, so other JSON is turned away politely. */
 const FORMAT = 'pass-stack';
@@ -37,11 +37,19 @@ type SavedSource =
 
 const FIXED_NODES: readonly FixedNode[] = ['a', 'b', 'depth', 'output'];
 
+/** A stack as it is read back: its layers and wires, and its inputs if it was saved with them. */
+export interface SavedStack {
+  readonly stack: StackDocument;
+  readonly inputs: SavedInputs | null;
+}
+
 /**
  * Write a stack as JSON text. Each layer carries its full shader source, so a
  * saved stack still opens after the library changes, and keeps any edits.
+ * The inputs are written too when they are given; a stack saved without them
+ * opens over whatever the inputs hold.
  */
-export function serializeStack(stack: StackDocument): string {
+export function serializeStack(stack: StackDocument, inputs: SavedInputs | null = null): string {
   return JSON.stringify(
     {
       format: FORMAT,
@@ -71,9 +79,43 @@ export function serializeStack(stack: StackDocument): string {
         source: layer.source,
       })),
       timeline: writeTimeline(stack.timeline),
+      inputs: inputs && writeInputs(inputs),
     },
     null,
     2,
+  );
+}
+
+/**
+ * A text that is the same for two stacks exactly when saving them would
+ * write the same thing, which is how PASS tells that a stack has been edited
+ * since it was saved. Opening a stack gives its layers new ids, so the ids
+ * are numbered afresh, in order, before it is written.
+ */
+export function stackFingerprint(stack: StackDocument, inputs: SavedInputs | null): string {
+  const ids = new Map(stack.layers.map((layer, index) => [layer.id, `layer-${String(index)}`]));
+  const id = (old: string): string => ids.get(old) ?? old;
+  const source = (wire: Source): Source =>
+    wire.kind === 'layer' ? { ...wire, id: id(wire.id) } : wire;
+  return serializeStack(
+    {
+      ...stack,
+      layers: stack.layers.map((layer) => ({
+        ...layer,
+        id: id(layer.id),
+        inputs: new Map([...layer.inputs].map(([input, wire]) => [input, source(wire)])),
+      })),
+      output: stack.output && source(stack.output),
+      timeline: {
+        ...stack.timeline,
+        transitions: stack.timeline.transitions.map((transition) => ({
+          ...transition,
+          layerId: transition.layerId === null ? null : id(transition.layerId),
+        })),
+        tracks: stack.timeline.tracks.map((track) => ({ ...track, layerId: id(track.layerId) })),
+      },
+    },
+    inputs,
   );
 }
 
@@ -82,7 +124,7 @@ export function serializeStack(stack: StackDocument): string {
  * nothing in it is trusted: the result is null if it is not a PASS stack, and
  * any layer, wire or setting that is malformed is dropped or given its default.
  */
-export function parseStack(text: string): StackDocument | null {
+export function parseStack(text: string): SavedStack | null {
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -122,26 +164,31 @@ export function parseStack(text: string): StackDocument | null {
       // say what each one must be.
       values: bindingsFromJson(parseUniforms(source), isRecord(values) ? values : {}),
       drives: readDrives(drives),
-      inputs: readInputs(inputs),
+      inputs: readWires(inputs),
       position: readPoint(position),
     });
   }
 
   if (version === CHAIN_VERSION) {
-    return chain(layers);
+    return { stack: chain(layers), inputs: null };
   }
   // A stack saved before the timeline has none, and reads as an empty one.
   const nodes = isRecord(data.nodes) ? data.nodes : {};
   return {
-    layers,
-    output: readSource(data.output),
-    fixed: {
-      a: readPoint(nodes.a),
-      b: readPoint(nodes.b),
-      depth: readPoint(nodes.depth),
-      output: readPoint(nodes.output),
+    stack: {
+      layers,
+      output: readSource(data.output),
+      fixed: {
+        a: readPoint(nodes.a),
+        b: readPoint(nodes.b),
+        depth: readPoint(nodes.depth),
+        output: readPoint(nodes.output),
+      },
+      timeline: readTimeline(data.timeline),
     },
-    timeline: readTimeline(data.timeline),
+    // A stack saved before its inputs were has none, and opens over what
+    // the inputs hold.
+    inputs: readInputs(data.inputs),
   };
 }
 
@@ -193,7 +240,7 @@ function readSource(value: unknown): Source | null {
   return null;
 }
 
-function readInputs(value: unknown): Map<string, Source> {
+function readWires(value: unknown): Map<string, Source> {
   const inputs = new Map<string, Source>();
   for (const [input, saved] of Object.entries(isRecord(value) ? value : {})) {
     const source = readSource(saved);
@@ -202,18 +249,6 @@ function readInputs(value: unknown): Map<string, Source> {
     }
   }
   return inputs;
-}
-
-function readDrives(value: unknown): Map<string, Drive> {
-  const drives = new Map<string, Drive>();
-  for (const [name, saved] of Object.entries(isRecord(value) ? value : {})) {
-    const band = isRecord(saved) && AUDIO_BANDS.find((each) => each.id === saved.band)?.id;
-    const amount = isRecord(saved) ? saved.amount : null;
-    if (band && typeof amount === 'number' && Number.isFinite(amount)) {
-      drives.set(name, { band, amount: Math.min(1, Math.max(-1, amount)) });
-    }
-  }
-  return drives;
 }
 
 function writePoint(point: Point | null): readonly [number, number] | null {
@@ -261,13 +296,6 @@ function writeTimeline(timeline: Timeline): unknown {
       })),
     })),
   };
-}
-
-/** A number from a file, held inside a range, or the fallback if it is not a number. */
-function readNumber(value: unknown, min: number, max: number, fallback: number): number {
-  return typeof value === 'number' && Number.isFinite(value)
-    ? Math.min(max, Math.max(min, value))
-    : fallback;
 }
 
 /**

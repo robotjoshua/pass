@@ -177,6 +177,20 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
   primary one, so none takes the accent. A button confirms in place ("Copied")
   rather than with a toast. What cannot be done is disabled and explained in
   one line at the top, with an icon and medium weight, not colour.
+  A dialog that asks one thing (a name, what to do with unsaved changes)
+  ends in a row of buttons at the right: bordered ones, then the one action
+  it exists for, filled with the accent (`.button--primary`, dark text),
+  last. A choice that throws work away ("Don't save") stands apart at the
+  left. A name field is a one-line text field; the reason a name cannot be
+  used shows in one muted line under it, and the main button stays disabled
+  until it can.
+- **Open dialog.** 560px wide: a search field, then the saved stacks, most
+  recent first, each a row with a 64 by 36 still of its preview in a
+  hairline frame, its name, and a muted line ("3 layers · saved 14:05").
+  Rename, Duplicate and Delete are icon buttons that show on the row under
+  the pointer or in focus. Delete asks in the row itself, in medium weight
+  ("Delete for good?") with Cancel and Delete, never with colour. The folder
+  is named in a muted line at the foot, beside Change folder….
 - **Sliders.** A 2px track in `--color-border`, filled to the value. The fill
   is `--color-text-muted` at rest and takes the accent only while the slider
   is hovered, focused or dragged, so a panel of ten sliders does not spend the
@@ -297,6 +311,10 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
 - **Menus and popovers.** `--color-panel`, a hairline border, 6px radius, and
   one soft shadow (`0 8px 24px rgb(0 0 0 / 0.4)`). This is the only shadow in
   the app, and it exists so a floating surface separates from the panel behind.
+  An item that is an action, not a choice, has no check; its shortcut sits
+  at the right in 12px mono `--color-text-muted`. An action that cannot be
+  taken now is shown in `--color-text-faint` and skipped by the keyboard,
+  rather than hidden, so the menu keeps its shape.
 - **Tooltips.** 12px text on `--color-active`, shown after a 400ms delay, with
   the shortcut in mono where one exists.
 - **Shortcut sheet.** One row per action. An action with two keys shows both
@@ -311,9 +329,13 @@ everywhere; content still scrolls.
 
 ## Layout
 
-- **Top bar** (40px): the PASS wordmark at the left; quality, render scale,
-  export and settings at the right. The wordmark is text in Inter, weight 600,
-  with slight letter-spacing. No logo mark beside it. Quality is a text switch
+- **Top bar** (40px): the PASS wordmark at the left, then 12px on the
+  stack's name; quality, render scale, export and settings at the right. The
+  wordmark is text in Inter, weight 600, with slight letter-spacing. No logo
+  mark beside it. The stack's name is a ghost button in 13px `--color-text`,
+  at most 240px wide with an ellipsis, followed by a muted 12px "Edited"
+  while the stack has unsaved changes, and a 12px chevron. It opens the
+  Stack menu; saving and opening have no icon buttons of their own. Quality is a text switch
   (High, Low) and render scale a mono value that opens a menu, each after its
   name in the section label style; these sit in a group, 12px clear of the
   icon buttons.
