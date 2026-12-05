@@ -59,3 +59,32 @@ export function snapshotPixels(picture: InputPixels | null): string | null {
   context.putImageData(image, 0, 0);
   return canvas.toDataURL('image/png');
 }
+
+/** The widest a Player file's poster is: a gallery card's width on a dense screen. */
+const POSTER_WIDTH = 960;
+
+/** How much the WebP encoder may lose in a poster, which stands in for the effect only until it plays. */
+const POSTER_QUALITY = 0.85;
+
+/**
+ * A still of what the preview shows, as a WebP data URL, for a Player file's
+ * poster. `draw` renders a frame first: a WebGL canvas forgets its picture
+ * once the browser has put it on the screen, so the copy is taken in the
+ * same turn. Null if there is no frame yet.
+ */
+export function snapshotFrame(canvas: HTMLCanvasElement, draw: () => void): string | null {
+  if (canvas.width === 0 || canvas.height === 0) {
+    return null;
+  }
+  const scale = Math.min(1, POSTER_WIDTH / canvas.width);
+  const copy = document.createElement('canvas');
+  copy.width = Math.max(1, Math.round(canvas.width * scale));
+  copy.height = Math.max(1, Math.round(canvas.height * scale));
+  const context = copy.getContext('2d');
+  if (!context) {
+    return null;
+  }
+  draw();
+  context.drawImage(canvas, 0, 0, copy.width, copy.height);
+  return copy.toDataURL('image/webp', POSTER_QUALITY);
+}

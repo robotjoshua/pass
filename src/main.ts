@@ -1742,12 +1742,17 @@ function start(): void {
    * never exports does not pay for them.
    */
   const loadExportDialog = async (): Promise<ExportDialog> => {
-    const [{ createExportDialog }, { exportCode }, { captureFrame, recordCanvas, recordingType }] =
-      await Promise.all([
-        import('./ui/export-dialog'),
-        import('./export/export-code'),
-        import('./export/capture'),
-      ]);
+    const [
+      { createExportDialog },
+      { exportCode },
+      { captureFrame, recordCanvas, recordingType },
+      { snapshotFrame },
+    ] = await Promise.all([
+      import('./ui/export-dialog'),
+      import('./export/export-code'),
+      import('./export/capture'),
+      import('./export/media-snapshot'),
+    ]);
     return createExportDialog({
       status: () => {
         const broken = stack.layers.find(
@@ -1781,6 +1786,10 @@ function start(): void {
           media: { a: inputs.get('a'), b: inputs.get('b'), depth: inputs.get('depth') },
           shots: stack.timeline.shots.map((_, index) => timelinePlayer.inputOf(index)),
           readInput: (slot) => renderer.readInput(slot),
+          readFrame: () =>
+            snapshotFrame(shell.canvas, () => {
+              renderer.render(frame);
+            }),
         }),
       frame: () =>
         captureFrame(shell.canvas, () => {

@@ -48,6 +48,12 @@ export interface PlayerFile {
   readonly shots: readonly (string | null)[];
   /** Each control by the attribute that sets it on `<pass-player>`, such as `grain-amount`. */
   readonly controls: Readonly<Record<string, PlayerControl>>;
+  /**
+   * A still of the stack as PASS showed it when it was exported, as an
+   * image's URL, for a page to show where the stack is not playing. Null in
+   * a file written without one.
+   */
+  readonly poster: string | null;
 }
 
 /** A stack playing on a canvas. */
