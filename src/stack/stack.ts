@@ -59,9 +59,10 @@ export interface Stack extends StackDocument {
   /**
    * Add a layer and select it. It is wired in after the selected layer, so
    * everything that read that layer's picture now reads the new one; with
-   * nothing selected it goes on the end, in front of the output.
+   * nothing selected it goes on the end, in front of the output. A position
+   * puts its node at that point in the graph; without one the graph places it.
    */
-  readonly add: (effectId: string | null, source: string) => void;
+  readonly add: (effectId: string | null, source: string, position?: Point) => void;
   /** Copy a layer, with its settings and values, and wire the copy in after it. */
   readonly duplicate: (id: string) => void;
   /**
@@ -396,7 +397,7 @@ export function createStack(): Stack {
       selectedId = layers[0]?.id ?? null;
       settle();
     },
-    add: (effectId, source) => {
+    add: (effectId, source, position) => {
       const selected = find(selectedId ?? '');
       // The picture the new layer works on: the selected layer's, or the one
       // on its way to the output.
@@ -424,7 +425,7 @@ export function createStack(): Stack {
         values: new Map(),
         drives: new Map(),
         inputs,
-        position: null,
+        position: position ?? null,
       });
       if (selected) {
         // Everything that read the selected layer's picture reads the new one.

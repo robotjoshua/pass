@@ -74,6 +74,10 @@
   --size-node: 160px;
   --size-socket: 8px;
   --size-wire: 1.5px;
+  --size-wire-lit: 2px;
+  --size-graph-grid: 24px;
+  --size-add-menu: 224px;
+  --size-add-menu-list: 320px;
   --size-outline: 2px;
   --size-track: 2px;
   --size-step-dot: 6px;

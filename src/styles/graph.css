@@ -17,22 +17,58 @@
 .graph {
   overflow: hidden;
   touch-action: none;
+  /* A faint dot grid, which pans and zooms with the nodes so the canvas shows
+     it is moving even where there are no nodes. The view sets the spacing and
+     the offset. */
+  background-image: radial-gradient(circle at center, var(--color-border) 1px, transparent 1px);
+  background-size: var(--grid-size) var(--grid-size);
+  background-position: var(--grid-x) var(--grid-y);
 }
 
 .graph.is-panning {
   cursor: grabbing;
 }
 
+.graph.is-wiring {
+  cursor: crosshair;
+}
+
 /* Everything in the graph hangs off this point, which moves when the view is
-   panned. It has no size of its own. */
+   panned and scales when it is zoomed. It has no size of its own. */
 
 .graph__content {
   position: absolute;
-  top: var(--space-4);
-  left: var(--space-4);
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
 }
 
-/* Wires are drawn under the nodes, so a socket always sits on top of its wire. */
+/* Fitting the graph in view eases into place, the grid with it. */
+
+.graph.is-gliding {
+  transition:
+    background-size var(--duration-base) var(--ease-out),
+    background-position var(--duration-base) var(--ease-out);
+}
+
+.graph.is-gliding .graph__content {
+  transition: transform var(--duration-base) var(--ease-out);
+}
+
+/* With no layers yet, one line says how to start. */
+
+.graph__hint {
+  position: absolute;
+  bottom: var(--space-3);
+  left: var(--space-3);
+  color: var(--color-text-faint);
+  font-size: var(--text-sm);
+  pointer-events: none;
+}
+
+/* Wires are drawn under the nodes, so a socket always sits on top of its wire.
+   The wires of the node in hand, under the pointer or selected are drawn again
+   over the nodes, so one that runs behind other nodes can be followed. */
 
 .graph__wires {
   position: absolute;
@@ -44,10 +80,17 @@
   pointer-events: none;
 }
 
+/* A wire keeps its width at any zoom. */
+
 .wire {
   fill: none;
   stroke: var(--color-text-faint);
   stroke-width: var(--size-wire);
+  vector-effect: non-scaling-stroke;
+}
+
+.wire.is-lit {
+  stroke-width: var(--size-wire-lit);
 }
 
 /* A wire carries the picture its source made, so it takes the colour of the
@@ -63,6 +106,12 @@
   stroke: var(--color-text-muted);
 }
 
+/* The line across a bypassed node, from the input to the output it passes on. */
+
+.wire--through {
+  stroke: var(--color-text-faint);
+}
+
 /* Node: a title, then one row for each output and each input. A 2px rule on
    its left edge marks the step of the pipeline it stands for: Load for the
    inputs, Effects for a layer, Output for the output. */
@@ -75,14 +124,20 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
   box-shadow: inset var(--size-step-rule) 0 0 var(--step);
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.node:hover {
+  border-color: var(--color-text-faint);
 }
 
 /* The selected node is lifted and outlined in grey. The accent stays on the
    same layer's row in the stack, so it is not spent twice. */
 
-.node.is-selected {
+.node.is-selected,
+.node.is-held {
   background: var(--color-active);
-  border-color: var(--color-text-faint);
+  border-color: var(--color-text-muted);
 }
 
 .node__title {
@@ -96,9 +151,18 @@
   font-weight: var(--weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: grab;
 }
 
-.node.is-bypassed .node__title {
+.node.is-held .node__title {
+  cursor: grabbing;
+}
+
+/* A bypassed node is dimmed throughout, and a line across it shows the
+   picture going straight through. */
+
+.node.is-bypassed .node__title,
+.node.is-bypassed .node__row {
   color: var(--color-text-faint);
 }
 
@@ -137,6 +201,7 @@
   border: 1px solid var(--color-text-faint);
   border-radius: 50%;
   transform: translateY(-50%);
+  transition: transform var(--duration-fast) var(--ease-out);
 }
 
 .node__row--input .node__socket {
@@ -162,4 +227,43 @@
 .node__row:hover .node__socket,
 .node__row.is-target .node__socket {
   border-color: var(--color-text);
+  transform: translateY(-50%) scale(1.25);
+}
+
+/* Add menu: a search field over the effects, under their categories. */
+
+.add-menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: var(--size-add-menu);
+}
+
+.add-menu__search {
+  height: var(--size-control);
+  font-size: var(--text-sm);
+}
+
+.add-menu__list {
+  max-height: var(--size-add-menu-list);
+  overflow-y: auto;
+}
+
+.add-menu__heading {
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  color: var(--color-text-faint);
+}
+
+.add-menu__item {
+  font-size: var(--text-sm);
+}
+
+.add-menu__item.is-current {
+  background: var(--color-hover);
+}
+
+.add-menu__none {
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-text-faint);
+  font-size: var(--text-sm);
 }

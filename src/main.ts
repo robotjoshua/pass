@@ -47,10 +47,11 @@ import type { FrameInputs } from './renderer/frame-inputs';
 import type { Quality } from './renderer/prelude';
 import { startRenderLoop } from './renderer/render-loop';
 import { Renderer } from './renderer/renderer';
+import type { Effect } from './shaders/effects';
 import { EFFECTS, FIRST_EFFECT_ID, findEffect } from './shaders/effects';
 import type { ShaderHeader } from './shaders/shader-header';
 import { parseShaderHeader } from './shaders/shader-header';
-import type { Layer } from './stack/layer';
+import type { Layer, Point } from './stack/layer';
 import { DEPTH_INPUT, SECOND_INPUT, parseSockets } from './stack/sockets';
 import { createStack } from './stack/stack';
 import type { Key, Shot, ShotSource, Timeline } from './stack/timeline';
@@ -84,7 +85,7 @@ import { renderInfoPanel } from './ui/info-panel';
 import type { ShotOnShow } from './ui/input-panel';
 import { createInputPanel } from './ui/input-panel';
 import type { PreviewView, RightTab } from './ui/layout-store';
-import { createLibraryPanel } from './ui/library-panel';
+import { createLibraryPanel, groupEffects } from './ui/library-panel';
 import { createPerfControls } from './ui/perf-controls';
 import { createPerfReadout } from './ui/perf-readout';
 import { createPreviewBar } from './ui/preview-bar';
@@ -458,22 +459,40 @@ function start(): void {
     },
     onRemove: stack.remove,
   });
+  /**
+   * Add an effect from the library or the graph's add menu, at a point in the
+   * graph if one is given.
+   */
+  const addEffect = (effect: Effect, position?: Point): void => {
+    stack.add(effect.id, effect.source, position);
+    // A depth effect shows next to nothing without a depth map, so say why.
+    const readsDepth = parseSockets(effect.source).inputs.some(
+      (input) => input.name === DEPTH_INPUT,
+    );
+    if (readsDepth && inputs.get('depth') === null) {
+      previewBar.setStatus(`${effect.name} needs a depth map in input D.`);
+    }
+  };
+  const effectGroups = groupEffects(EFFECTS);
   createLibraryPanel(shell.addSection('library', 'Library', 'sized').body, {
     effects: EFFECTS,
     onAdd: (effect) => {
-      stack.add(effect.id, effect.source);
-      // A depth effect shows next to nothing without a depth map, so say why.
-      const readsDepth = parseSockets(effect.source).inputs.some(
-        (input) => input.name === DEPTH_INPUT,
-      );
-      if (readsDepth && inputs.get('depth') === null) {
-        previewBar.setStatus(`${effect.name} needs a depth map in input D.`);
-      }
+      addEffect(effect);
     },
   });
 
   // Under the preview
   const graphView = createGraphView(shell.graph, {
+    addable: effectGroups.map(({ category, effects }) => ({
+      title: category,
+      choices: effects.map(({ id, name }) => ({ id, name })),
+    })),
+    onAdd: (id, position) => {
+      const effect = findEffect(id);
+      if (effect) {
+        addEffect(effect, position);
+      }
+    },
     onSelect: selectLayer,
     onMove: stack.setPositions,
     onConnect: (to, from) => {
@@ -1633,6 +1652,25 @@ function start(): void {
     { key: '[', group: 'Layout', description: 'Toggle left panel', run: shell.toggleLeft },
     { key: ']', group: 'Layout', description: 'Toggle right panel', run: shell.toggleRight },
     { key: 'n', group: 'Layout', description: 'Toggle graph', run: shell.toggleGraph },
+    {
+      key: 'Home',
+      group: 'Graph',
+      description: 'Fit the graph in view',
+      run: graphView.frame,
+    },
+    {
+      key: 'a',
+      shift: true,
+      group: 'Graph',
+      description: 'Add a node',
+      run: () => {
+        // The menu opens over the graph, so the graph opens first.
+        if (!shell.graphOpen()) {
+          shell.toggleGraph();
+        }
+        graphView.openAddMenu();
+      },
+    },
     { key: 't', group: 'Layout', description: 'Toggle timeline', run: shell.toggleTimeline },
     {
       key: 's',
