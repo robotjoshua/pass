@@ -1,0 +1,45 @@
+{
+  "category": "Biological",
+  "tier": "common",
+  "presets": [
+    {
+      "name": "Abyssal Drift",
+      "values": {}
+    },
+    {
+      "name": "Minimal",
+      "values": {
+        "uDeepSeaAnimals": 1,
+        "uDeepSeaTentacles": 0.5,
+        "uDeepSeaCanals": 4,
+        "uDeepSeaLuminescence": 0.4,
+        "uDeepSeaSnow": 0.15
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uDeepSeaAnimals": 5,
+        "uDeepSeaSpecies": 2,
+        "uDeepSeaTentacles": 1.3,
+        "uDeepSeaCanals": 12,
+        "uDeepSeaLuminescence": 1.3,
+        "uDeepSeaSnow": 0.7
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uDeepSeaAnimals": 4,
+        "uDeepSeaSpecies": 1,
+        "uDeepSeaCanals": 12,
+        "uDeepSeaLuminescence": 1.6,
+        "uDeepSeaRefraction": 1,
+        "uDeepSeaBodyColor": "#ff6a52",
+        "uDeepSeaLightColor": "#7fd0ff",
+        "uDeepSeaScale": 1.25,
+        "uDeepSeaSeed": 11
+      }
+    }
+  ]
+}

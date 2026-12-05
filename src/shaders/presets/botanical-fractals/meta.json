@@ -1,0 +1,45 @@
+{
+  "category": "Biological",
+  "tier": "common",
+  "presets": [
+    {
+      "name": "Cyanotype Sprig",
+      "values": {}
+    },
+    {
+      "name": "Minimal",
+      "values": {
+        "uBotanicalHabit": 0,
+        "uBotanicalGenerations": 6,
+        "uBotanicalAngle": 24,
+        "uBotanicalTaper": 0.7,
+        "uBotanicalIrregularity": 0.1,
+        "uBotanicalLeafSize": 0,
+        "uBotanicalScale": 0.8
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uBotanicalSpecimens": 3,
+        "uBotanicalIrregularity": 0.5,
+        "uBotanicalAngle": 42,
+        "uBotanicalTaper": 0.76
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uBotanicalHabit": 2,
+        "uBotanicalAngle": 80,
+        "uBotanicalTaper": 0.85,
+        "uBotanicalIrregularity": 0,
+        "uBotanicalGenerations": 9,
+        "uBotanicalLeafSize": 0.2,
+        "uBotanicalSway": 0.1,
+        "uBotanicalFieldColor": "#e9e2d2",
+        "uBotanicalSpecimenColor": "#2a2620"
+      }
+    }
+  ]
+}

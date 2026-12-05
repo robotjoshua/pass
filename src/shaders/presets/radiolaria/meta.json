@@ -1,0 +1,41 @@
+{
+  "category": "Biological",
+  "tier": "common",
+  "presets": [
+    { "name": "Silica Lattice", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uRadiolariaShells": 1,
+        "uRadiolariaSpines": 0,
+        "uRadiolariaLattice": 3,
+        "uRadiolariaHoleSize": 0.82,
+        "uRadiolariaDistance": 6
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uRadiolariaShells": 3,
+        "uRadiolariaLattice": 6,
+        "uRadiolariaSpines": 4,
+        "uRadiolariaSpecimens": 3,
+        "uRadiolariaSpineLength": 0.8,
+        "uRadiolariaDistance": 5.6
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uRadiolariaSymmetry": 2,
+        "uRadiolariaLattice": 4,
+        "uRadiolariaShells": 3,
+        "uRadiolariaSpines": 4,
+        "uRadiolariaSpineLength": 1.5,
+        "uRadiolariaHoleSize": 0.9,
+        "uRadiolariaDistance": 4.4,
+        "uRadiolariaTint": "#ead9b8"
+      }
+    }
+  ]
+}
