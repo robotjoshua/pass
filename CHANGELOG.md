@@ -298,6 +298,15 @@ All notable changes to PASS are recorded here. The format follows
   precision, which gave every cell a hard edge that snapped from place to
   place. Cells now have the soft edge and membrane ring the other organisms
   have.
+- Microscope Slide's organisms no longer jump to another place and back,
+  which showed in the preview and in an exported page, most of all with both
+  open. Each organism's random numbers come from hashing the exact bits of
+  its seed, and the seed was worked out with a multiply and an add that a
+  GPU may fuse into one step or round twice, so one compiled copy of the
+  shader could get a seed one bit apart and deal that organism out
+  somewhere else. Seeds and the offsets added before a hash are now whole
+  numbers and eighths, which need no rounding, so every copy gets the same
+  bits. The organisms each Slide number deals out have changed as a result.
 - Dither averages each block instead of reading the pixel at its middle, so
   a thin line moving through the picture shifts a block's shade a little at
   a time instead of making whole rows of blocks flip at once.

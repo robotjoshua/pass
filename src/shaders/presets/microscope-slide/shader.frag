@@ -127,8 +127,25 @@ const float CILIA_COUNT = 96.0;
 // A random number 0-1 for an organism's seed and a "salt" that picks which
 // of its properties it decides.
 float random(float seed, float salt) {
-  // The shared hash gives the same number for the same seed every frame.
+  // The shared hash reads the exact bits of the seed, so the same seed gives
+  // the same number every frame, but a seed one rounding step out gives a
+  // completely different one. Every seed and salt is therefore a number the
+  // GPU holds exactly (see organismSeed), so no rounding can creep in.
   return hash(vec2(seed, salt));
+}
+
+// An organism's seed, from the slide number and its place in the list. The
+// hash reads its exact bits, so it must come out the same however the GPU
+// works it out: a GPU may fuse the multiply and the add into one step, or
+// round them separately, and the two disagree in the last bit for most
+// numbers, which made organisms jump to a new random place on some frames.
+// Whole numbers and eighths this small are held exactly, so nothing is
+// rounded and every way gives the same bits. The slide's whole number times
+// 16, plus 1.625 (13 eighths) per organism, never gives two organisms the
+// same seed, and its eighths keep two bacterial clumps from sharing a grid.
+float organismSeed(int slide, int index) {
+  // Exact whole and eighth numbers in, exact seed out.
+  return float(slide) * 16.0 + float(index) * 1.625;
 }
 
 // Turn a vector around by an angle in radians, anticlockwise.
@@ -537,9 +554,11 @@ void drawBacteria(vec2 local, float size, float seed, float time, float softness
       // Which grid square is being checked.
       vec2 square = base + vec2(float(column), float(row));
 
-      // Two random numbers for the cell that lives there.
+      // Two random numbers for the cell that lives there. The offsets are in
+      // eighths, which add to the square and seed exactly, so the hash sees
+      // the same bits whichever sum the GPU works out first.
       float pick = hash(square + seed);
-      float pickTwo = hash(square + seed + 31.7);
+      float pickTwo = hash(square + seed + 31.75);
 
       // Brownian jiggle: each cell wobbles at its own rates.
       vec2 jiggle = 0.07 * vec2(sin(time * (1.3 + pick * 2.1) + pick * 40.0),
@@ -565,7 +584,7 @@ void drawBacteria(vec2 local, float size, float seed, float time, float softness
 
       // Keep cells inside the outline, packed densely in the middle and
       // thinning out toward the rim.
-      float keep = step(length(siteLocal), outline * (0.45 + 0.55 * hash(square + seed + 63.1)));
+      float keep = step(length(siteLocal), outline * (0.45 + 0.55 * hash(square + seed + 63.125)));
 
       // Measure along the cell's own axis, each turned its own way and slowly tumbling.
       vec2 alongCell = turn((grid - site) * spacing, -pick * TAU - time * 0.1 * (pickTwo - 0.5));
@@ -943,16 +962,18 @@ void drawParticles(vec2 point, vec2 drift, float time, float pixel, inout vec3 t
     // Only a few squares hold a speck: more with higher density.
     float present = step(hash(cell + layerIndex * 57.0), uParticleDensity * 0.25);
 
-    // A random number for this speck's jiggle.
-    float jitterSeed = hash(cell + 5.1 + layerIndex);
+    // A random number for this speck's jiggle. This offset and the ones
+    // below are in eighths, so they add to the whole-numbered square exactly
+    // and the hash always sees the same bits.
+    float jitterSeed = hash(cell + 5.125 + layerIndex);
 
     // Where the speck sits, plus a tiny Brownian jiggle.
-    vec2 site = 0.5 + (vec2(hash(cell + 11.3 + layerIndex), hash(cell + 23.9 + layerIndex)) - 0.5) * 0.3 +
+    vec2 site = 0.5 + (vec2(hash(cell + 11.25 + layerIndex), hash(cell + 23.875 + layerIndex)) - 0.5) * 0.3 +
                 0.04 * vec2(sin(time * (2.0 + jitterSeed * 3.0) + jitterSeed * 60.0),
                             cos(time * (2.5 + jitterSeed * 2.0) + jitterSeed * 31.0));
 
     // Its size, in grid squares: mostly tiny, a few larger flecks.
-    float sizePick = hash(cell + 41.7 + layerIndex);
+    float sizePick = hash(cell + 41.625 + layerIndex);
     float radius = 0.025 + 0.07 * sizePick * sizePick;
 
     // Its edge blur, capped so it never reaches the edge of its square.
@@ -989,8 +1010,13 @@ void main() {
   // The organisms' own clock, sped up or slowed by Speed.
   float time = uTime * uLifeSpeed;
 
-  // A number that deals out a different slide for each Slide value.
-  float seedBase = uVariation * 13.37;
+  // The slide number as a whole number, even if a key or the sound input
+  // sends it something in between.
+  int slide = int(floor(uVariation + 0.5));
+
+  // The seed of the first organism, which also shifts the water's shimmer
+  // and haze, so each slide has its own.
+  float seedBase = organismSeed(slide, 0);
 
   // How far the water has carried everything by now.
   vec2 drift = CURRENT_DIRECTION * uCurrentStrength * time * 0.025;
@@ -1020,16 +1046,13 @@ void main() {
   vec2 centres[MAX_ORGANISMS];
   float headings[MAX_ORGANISMS];
 
-  // Which kind the first organism is, shuffled by the Slide number.
-  int variationShift = int(uVariation);
-
   for (int index = 0; index < MAX_ORGANISMS; index++) {
     // Organisms take turns being amoeba (0), ciliate (1), bacteria (2),
-    // diatom (3) and euglena (4).
-    int kind = (index + variationShift) % KIND_COUNT;
+    // diatom (3) and euglena (4), the first kind shuffled by the slide number.
+    int kind = (index + slide) % KIND_COUNT;
 
     // Each organism's own seed.
-    float seed = seedBase + float(index) * 7.31;
+    float seed = organismSeed(slide, index);
 
     // Where it is and where it faces.
     vec2 centre;
@@ -1055,8 +1078,8 @@ void main() {
     if (index >= uOrganismCount) break;
 
     // The same kind and seed as in the first loop.
-    int kind = (index + variationShift) % KIND_COUNT;
-    float seed = seedBase + float(index) * 7.31;
+    int kind = (index + slide) % KIND_COUNT;
+    float seed = organismSeed(slide, index);
 
     // A random number for its size.
     float sizePick = random(seed, 9.0);
