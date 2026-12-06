@@ -47,6 +47,25 @@ in its area:
 - `pass-glsl`: the shader header, `@ui` uniform annotations, built-in uniforms,
   the injected prelude and the commenting rule.
 
+Eight discipline skills sit on top of those three, one for each role the
+emergent systems need. Load the ones that match the work:
+
+- `pass-shader-engineering`: choosing the kind of pass, state layout,
+  portability and the shader review checklist.
+- `pass-computational-math`: integrators, stability limits, operators,
+  hashing, geometry and half-float precision.
+- `pass-simulation`: building, seeding, balancing and long-run testing of
+  simulations and particle systems.
+- `pass-optics`: refraction, dispersion, interference, caustics, schlieren,
+  scattering and lensing in linear light.
+- `pass-generative-art`: turning state into a picture, palettes, scale of
+  detail, seeds and the four preset roles.
+- `pass-art-direction`: the house aesthetic, reviewing renders, naming and
+  composing stacks that interact.
+- `pass-gpu-performance`: honest timing, the cost model, quality levels and
+  memory budgets.
+- `pass-qa`: the validation suite, the manual test pass and honest reports.
+
 ## Structure
 
 ```
@@ -71,6 +90,7 @@ src/
 player/            the PASS Player package: plays Player files exported from PASS
 gallery/           the gallery: pieces made in PASS, played by the PASS Player
 .github/           the workflow that publishes the gallery and the studio with GitHub Pages
+scripts/           the validation suite: draws every effect and composition and checks it
 docs/              architecture notes + screenshots of each effect
 ```
 
@@ -83,6 +103,8 @@ adding it.
 - `npm run build`: typecheck, then build to `dist/`.
 - `npm run check`: typecheck, lint and format check.
 - `npm run format`: format with Prettier.
+- `npm run validate`: with the dev server running, draw and check every effect,
+  preset and composition, and write the docs pictures.
 
 ## Process
 
