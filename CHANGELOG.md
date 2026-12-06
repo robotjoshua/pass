@@ -453,6 +453,10 @@ All notable changes to PASS are recorded here. The format follows
   however small the file says it is. It was stretched from its own size.
 - The input menu's "Choose file" is "Choose files", and a drop takes several
   files at once.
+- The Pages workflow builds on Node 24 with the current versions of its
+  actions (checkout 7, setup-node 7, configure-pages 6,
+  upload-pages-artifact 5, deploy-pages 5), which run on Node 24 rather
+  than the deprecated Node 20.
 
 ### Fixed
 
