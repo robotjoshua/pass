@@ -48,6 +48,8 @@ import {
   recordSound,
 } from './presets/saved-inputs';
 import { fetchLinkedStack } from './presets/stack-link';
+import { buildComposition } from './presets/composition-stack';
+import { COMPOSITIONS, compositionStill } from './presets/compositions';
 import { isStackFile, recallSession, recallStack, rememberStack } from './presets/stack-storage';
 import type { FrameInputs } from './renderer/frame-inputs';
 import { TICK } from './renderer/frame-inputs';
@@ -109,6 +111,7 @@ import { formatModifier, installShortcuts } from './ui/shortcuts';
 import { createStackPanel } from './ui/stack-panel';
 import type { KeptFiles, MissingInputs, WorkingStack } from './ui/stack-menu';
 import { createStackMenu } from './ui/stack-menu';
+import { openCompositionsDialog } from './ui/compositions-dialog';
 import { capturePreviewStill } from './ui/preview-still';
 import type { KeyView, ShotChoice } from './ui/timeline-strip';
 import { createTimelineStrip } from './ui/timeline-strip';
@@ -1962,6 +1965,21 @@ function start(): void {
     onSession: rememberSoon,
     onStatus: (message) => {
       previewBar.setStatus(message);
+    },
+    onCompositions: () => {
+      openCompositionsDialog({
+        compositions: COMPOSITIONS,
+        still: compositionStill,
+        onOpen: (composition) => {
+          // A composition names library effects, so one the library has
+          // lost is reported rather than opened half-built.
+          try {
+            stackMenu.openBuilt(buildComposition(composition, EFFECTS), composition.name);
+          } catch (error) {
+            previewBar.setStatus(error instanceof Error ? error.message : String(error));
+          }
+        },
+      });
     },
   });
 
