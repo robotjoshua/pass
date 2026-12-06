@@ -1,0 +1,42 @@
+{
+  "category": "Optical Phenomena",
+  "tier": "common",
+  "presets": [
+    { "name": "Double Slit", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uQuantumSlits": 1,
+        "uQuantumSlitWidth": 0.04,
+        "uQuantumSourceHeight": 0.25,
+        "uQuantumPhase": 0,
+        "uQuantumDetector": 0.45
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uQuantumSlits": 4,
+        "uQuantumSlitWidth": 0.03,
+        "uQuantumSlitSpacing": 0.1,
+        "uQuantumSource": 1,
+        "uQuantumSourceHeight": 0.5,
+        "uQuantumPhase": 0.5,
+        "uQuantumExposure": 1.6,
+        "uQuantumDetector": 0.8
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uQuantumBarrier": 2,
+        "uQuantumSource": 1,
+        "uQuantumWavelength": 0.028,
+        "uQuantumSourceHeight": 0.6,
+        "uQuantumWallHeight": 2.5,
+        "uQuantumPhase": 0.6,
+        "uQuantumPicture": 0.3
+      }
+    }
+  ]
+}

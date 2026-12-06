@@ -1,0 +1,42 @@
+{
+  "category": "Physical Transformations",
+  "tier": "common",
+  "presets": [
+    { "name": "Crazed Varnish", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uFatigueDirection": 1,
+        "uFatigueMaxLoad": 1.05,
+        "uFatigueLoadRate": 0.07,
+        "uFatigueFlaws": 0.2,
+        "uFatigueEdgeWeakness": 0.2,
+        "uFatigueReach": 0.09,
+        "uFatigueWear": 0.01
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uFatigueMaxLoad": 1.8,
+        "uFatigueReach": 0.025,
+        "uFatigueFlaws": 0.7,
+        "uFatigueEdgeWeakness": 0.8,
+        "uFatigueCrackSpeed": 0.2,
+        "uFatigueWear": 0.06
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uFatigueDirection": 2,
+        "uFatigueGap": 6,
+        "uFatigueMaxLoad": 1.6,
+        "uFatigueReach": 0.07,
+        "uFatigueCrackWidth": 3,
+        "uFatigueCrackColor": "#e9e4d8",
+        "uFatigueRelief": 0.1
+      }
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "category": "Living Systems",
+  "tier": "specialist",
+  "presets": [
+    { "name": "Edge Colonies", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uParasiteColonies": 0.25,
+        "uParasiteSpores": 0.04,
+        "uParasiteGrowth": 2,
+        "uParasiteHealing": 0.3,
+        "uParasiteImmunity": 120,
+        "uParasiteSpread": 0.0001,
+        "uParasiteTissue": 0.3,
+        "uParasiteScars": 0.15,
+        "uParasiteRefraction": 0.5
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uParasiteEdges": 0.78,
+        "uParasiteGrowth": 5,
+        "uParasiteHealing": 0.35,
+        "uParasiteImmunity": 8,
+        "uParasiteSpread": 0.0004,
+        "uParasiteRefraction": 1,
+        "uParasiteTissue": 0.9,
+        "uParasiteScars": 0.35,
+        "uParasiteColonies": 0.9,
+        "uParasiteSpores": 0.8
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uParasiteEdges": 0.6,
+        "uParasiteGrowth": 5,
+        "uParasiteImmunity": 4,
+        "uParasiteRefraction": 1,
+        "uParasiteTintAmount": 0.6,
+        "uParasiteTint": "#c8c0ae",
+        "uParasiteTissue": 0.25
+      }
+    }
+  ]
+}

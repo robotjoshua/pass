@@ -1,0 +1,45 @@
+{
+  "category": "Physical Transformations",
+  "tier": "common",
+  "presets": [
+    { "name": "Mosaic by Selection", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uEvolutionPattern": false,
+        "uEvolutionGap": 0,
+        "uEvolutionRoundness": 0,
+        "uEvolutionPressure": 0.8,
+        "uEvolutionNoiseColor": 0.1,
+        "uEvolutionMutation": 0.25
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uEvolutionMigration": 0.15,
+        "uEvolutionRange": 0.3,
+        "uEvolutionMutation": 0.5,
+        "uEvolutionPressure": 0.45,
+        "uEvolutionGenerations": 1.5,
+        "uEvolutionGap": 0.1,
+        "uEvolutionRoundness": 0.7,
+        "uEvolutionGroundAmount": 0.6,
+        "uEvolutionGround": "#1d1e20"
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uEvolutionPressure": 0.12,
+        "uEvolutionMutation": 0.8,
+        "uEvolutionGenerations": 1.2,
+        "uEvolutionNoiseColor": 0.8,
+        "uEvolutionRoundness": 1,
+        "uEvolutionGap": 0.25,
+        "uEvolutionGroundAmount": 1,
+        "uEvolutionGround": "#ebe6dc"
+      }
+    }
+  ]
+}

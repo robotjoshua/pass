@@ -1,0 +1,48 @@
+{
+  "category": "Optical Phenomena",
+  "tier": "common",
+  "presets": [
+    {
+      "name": "Heat over the Scene",
+      "values": {}
+    },
+    {
+      "name": "Minimal",
+      "values": {
+        "uAtmosphereSource": 2,
+        "uAtmosphereBurners": 1,
+        "uAtmosphereUnrest": 0.3,
+        "uAtmospherePicture": 0,
+        "uAtmosphereSensitivity": 1.2,
+        "uAtmosphereCooling": 0.1
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uAtmosphereThreshold": 0.9,
+        "uAtmosphereHeat": 0.3,
+        "uAtmosphereBurners": 5,
+        "uAtmosphereBuoyancy": 3.5,
+        "uAtmosphereSwirl": 0.6,
+        "uAtmosphereUnrest": 0.7,
+        "uAtmosphereImaging": 2,
+        "uAtmosphereSensitivity": 1.1,
+        "uAtmospherePicture": 0.6
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uAtmosphereSource": 2,
+        "uAtmosphereBurners": 3,
+        "uAtmosphereCooling": 0.1,
+        "uAtmosphereDraught": 0.04,
+        "uAtmosphereSwirl": 0.7,
+        "uAtmosphereImaging": 1,
+        "uAtmosphereSensitivity": 1.4,
+        "uAtmospherePicture": 0.12
+      }
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "category": "Physical Transformations",
+  "tier": "common",
+  "presets": [
+    { "name": "Sand on a Ringing Plate", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uAcousticPictureColor": 0,
+        "uAcousticSandColor": "#e6dfd0",
+        "uAcousticPlateColor": "#16171a",
+        "uAcousticModeCount": 1,
+        "uAcousticStartMode": 0,
+        "uAcousticSandAmount": 0.45,
+        "uAcousticAgitation": 0.15,
+        "uAcousticSlump": 0.2
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uAcousticStartMode": 7,
+        "uAcousticHold": 10,
+        "uAcousticDrift": 0.2,
+        "uAcousticAgitation": 0.45,
+        "uAcousticSandAmount": 1.1,
+        "uAcousticSlump": 0.5
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uAcousticPlateColor": "#e8e3d9",
+        "uAcousticAgitation": 0.8,
+        "uAcousticDrift": 0.06,
+        "uAcousticSlump": 0.9,
+        "uAcousticHold": 6
+      }
+    }
+  ]
+}

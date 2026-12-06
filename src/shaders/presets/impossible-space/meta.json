@@ -1,0 +1,37 @@
+{
+  "category": "Mathematical Anomalies",
+  "tier": "common",
+  "presets": [
+    {
+      "name": "Larger Inside",
+      "values": {}
+    },
+    {
+      "name": "Minimal",
+      "values": {
+        "uImpossibleRooms": 1,
+        "uImpossiblePicture": 0,
+        "uImpossibleSway": 0.15,
+        "uImpossibleMottle": 0.2
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uImpossibleRooms": 4,
+        "uImpossibleScale": 3.6,
+        "uImpossibleSway": 0.4,
+        "uImpossibleSun": 40
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uImpossibleScene": 1,
+        "uImpossibleSway": 0.7,
+        "uImpossiblePeriod": 24,
+        "uImpossibleSun": -15
+      }
+    }
+  ]
+}

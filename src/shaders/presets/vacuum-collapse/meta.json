@@ -1,0 +1,42 @@
+{
+  "category": "Optical Phenomena",
+  "tier": "common",
+  "presets": [
+    { "name": "Bubbles of True Vacuum", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uVacuumRate": 0.12,
+        "uVacuumWallWidth": 0.006,
+        "uVacuumCycle": 70,
+        "uVacuumWallLight": 0.35,
+        "uVacuumRefraction": 0.2
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uVacuumRate": 1.2,
+        "uVacuumLightSpeed": 0.13,
+        "uVacuumWallWidth": 0.006,
+        "uVacuumFriction": 0.35,
+        "uVacuumCycle": 36,
+        "uVacuumPictureBias": 1,
+        "uVacuumState": 0
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uVacuumBias": 0.22,
+        "uVacuumRate": 0.8,
+        "uVacuumFriction": 0.12,
+        "uVacuumState": 2,
+        "uVacuumWallLight": 0.9,
+        "uVacuumRefraction": 1,
+        "uVacuumInk": "#0b0d10",
+        "uVacuumPaper": "#3a3d42"
+      }
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "category": "Living Systems",
+  "tier": "specialist",
+  "presets": [
+    { "name": "Life in the Margins", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uNegativeSpawn": 0.15,
+        "uNegativeSpeed": 8,
+        "uNegativeFade": 1.5,
+        "uNegativeInvert": 0.4
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uNegativeSpawn": 0.8,
+        "uNegativeSpeed": 20,
+        "uNegativeFade": 8,
+        "uNegativeLifespan": 300
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uNegativeRepel": 0.8,
+        "uNegativeInvert": 1,
+        "uNegativeFade": 15,
+        "uNegativeSpeed": 30
+      }
+    }
+  ]
+}

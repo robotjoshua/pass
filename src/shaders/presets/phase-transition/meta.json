@@ -1,0 +1,46 @@
+{
+  "category": "Physical Transformations",
+  "tier": "common",
+  "presets": [
+    {
+      "name": "Magnetic Domains",
+      "values": {}
+    },
+    {
+      "name": "Minimal",
+      "values": {
+        "uPhaseTemperature": 1.9,
+        "uPhaseCycle": 0,
+        "uPhaseField": 0.6,
+        "uPhasePictureColor": 0,
+        "uPhaseWalls": 0.6,
+        "uPhaseExposure": 0.4
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uPhaseTemperature": 2.26,
+        "uPhaseCycle": 0.15,
+        "uPhaseField": 0.7,
+        "uPhaseExposure": 0.12,
+        "uPhasePictureColor": 1,
+        "uPhaseWalls": 0.2
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uPhaseTemperature": 2.6,
+        "uPhaseCycle": 0.6,
+        "uPhaseCyclePeriod": 24,
+        "uPhaseField": 1.2,
+        "uPhaseExposure": 0.06,
+        "uPhasePictureColor": 0.3,
+        "uPhaseUpColor": "#e8dcc6",
+        "uPhaseDownColor": "#3a2a24",
+        "uPhaseWalls": 0
+      }
+    }
+  ]
+}

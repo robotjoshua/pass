@@ -1,0 +1,43 @@
+{
+  "category": "Time & Memory",
+  "tier": "common",
+  "presets": [
+    { "name": "Limestone Trackways", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uFossilPlates": 0,
+        "uFossilEngraving": 0.15,
+        "uFossilRelief": 1,
+        "uFossilPresent": 0,
+        "uFossilStain": 0,
+        "uFossilWeathering": 90
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uFossilPlates": 0.6,
+        "uFossilPressure": 1.6,
+        "uFossilEngraving": 0.6,
+        "uFossilLag": 5,
+        "uFossilErosion": 0.6,
+        "uFossilRelief": 2.2,
+        "uFossilStain": 0.45,
+        "uFossilWeathering": 30
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uFossilStoneColor": "#3b3d40",
+        "uFossilMineralColor": "#c9b48a",
+        "uFossilRelief": 2.5,
+        "uFossilPresent": 0,
+        "uFossilEngraving": 0.8,
+        "uFossilWeathering": 15,
+        "uFossilErosion": 0.8
+      }
+    }
+  ]
+}

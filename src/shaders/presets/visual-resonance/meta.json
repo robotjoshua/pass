@@ -1,0 +1,37 @@
+{
+  "category": "Mathematical Anomalies",
+  "tier": "common",
+  "presets": [
+    {
+      "name": "Kuramoto Contours",
+      "values": {}
+    },
+    {
+      "name": "Minimal",
+      "values": {
+        "uResonanceLines": 1,
+        "uResonanceStrength": 0.5,
+        "uResonanceCoupling": 0.6,
+        "uResonanceScatter": 0.05
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uResonanceView": 1,
+        "uResonanceLines": 4,
+        "uResonanceTwist": 6,
+        "uResonanceFrequency": 0.3
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uResonanceView": 2,
+        "uResonanceCoupling": 0.15,
+        "uResonanceScatter": 0.6,
+        "uResonanceSpread": 0.9
+      }
+    }
+  ]
+}

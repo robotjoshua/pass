@@ -1,0 +1,39 @@
+{
+  "category": "Living Systems",
+  "tier": "common",
+  "presets": [
+    { "name": "Frost Ferns", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uGardenSeeds": 0.15,
+        "uGardenGrowth": 0.02,
+        "uGardenBranching": 0.3,
+        "uGardenPicture": 0.1
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uGardenSeeds": 0.6,
+        "uGardenGrowth": 0.04,
+        "uGardenBranching": 0.9,
+        "uGardenLifetime": 10,
+        "uGardenBalance": 0.6,
+        "uGardenPicture": 0.4
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uGardenCrystal": 1,
+        "uGardenBranching": 1,
+        "uGardenBalance": 0.65,
+        "uGardenCrystalColor": "#1f2226",
+        "uGardenOldColor": "#9a9184",
+        "uGardenGroundColor": "#e9e4d8",
+        "uGardenPicture": 0
+      }
+    }
+  ]
+}

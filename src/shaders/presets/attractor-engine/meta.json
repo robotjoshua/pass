@@ -1,0 +1,36 @@
+{
+  "category": "Mathematical Anomalies",
+  "tier": "essential",
+  "presets": [
+    {
+      "name": "Lorenz Butterfly",
+      "values": {}
+    },
+    {
+      "name": "Minimal",
+      "values": {
+        "uAttractorType": 1,
+        "uAttractorTrail": 0.5,
+        "uAttractorExposure": 0.8,
+        "uAttractorTurn": 0.4
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uAttractorType": 2,
+        "uAttractorDrift": 0.3,
+        "uAttractorEvenness": 0.8,
+        "uAttractorDepth": 0.7
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uAttractorType": 6,
+        "uAttractorDrift": 0.3,
+        "uAttractorExposure": 1.2
+      }
+    }
+  ]
+}

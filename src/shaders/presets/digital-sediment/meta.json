@@ -1,0 +1,47 @@
+{
+  "category": "Time & Memory",
+  "tier": "common",
+  "presets": [
+    { "name": "Sandstone Strata", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uSedimentLayers": 6,
+        "uSedimentCompaction": 0.2,
+        "uSedimentFolding": 0.01,
+        "uSedimentShift": 0.004,
+        "uSedimentWeathering": 0.3,
+        "uSedimentBedding": 0.2,
+        "uSedimentGrain": 0.15,
+        "uSedimentDeposition": 1
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uSedimentLayers": 32,
+        "uSedimentCompaction": 0.8,
+        "uSedimentLayerFrames": 2,
+        "uSedimentFolding": 0.07,
+        "uSedimentShift": 0.025,
+        "uSedimentWeathering": 0.75,
+        "uSedimentBedding": 0.45,
+        "uSedimentGrain": 0.5,
+        "uSedimentDeposition": 6
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uSedimentDirection": 2,
+        "uSedimentLayers": 18,
+        "uSedimentCompaction": 0.35,
+        "uSedimentLayerFrames": 4,
+        "uSedimentFolding": 0.05,
+        "uSedimentShift": 0.02,
+        "uSedimentMineralColor": "#6b7d86",
+        "uSedimentWeathering": 0.7
+      }
+    }
+  ]
+}
