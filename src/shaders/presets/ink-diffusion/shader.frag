@@ -101,8 +101,11 @@ void placeDrops(float time, float aspect) {
     float dropper = float(index) * 7.0 + float(uInkSeed) * 31.0;
 
     // Count this dropper's drops. Each dropper starts part of the way
-    // through its interval, so they do not all let go together.
-    float count = time / uInkInterval + hash(vec2(dropper, 3.0));
+    // through its interval, so they do not all let go together, except the
+    // first, which lets go a moment after the start so a restart is never
+    // an empty tank.
+    float phase = index == 0 ? 1.0 - 0.3 / uInkInterval : hash(vec2(dropper, 3.0));
+    float count = time / uInkInterval + phase;
     // Which drop this is, and how many seconds ago it was let go.
     float number = floor(count);
     float age = (count - number) * uInkInterval;
