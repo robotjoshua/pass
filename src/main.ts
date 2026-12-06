@@ -346,9 +346,13 @@ function start(): void {
     scratch?.renderer.restart();
   };
 
-  /** The `uSeed` control of a layer, if it has one that a number can set. */
+  /**
+   * The seed control of a layer, if it has one that a number can set: the
+   * uniform whose name ends in `Seed`, since each effect names its own
+   * (`uMemorySeed`, `uLensSeed`) so an export can tell them apart.
+   */
   const seedOf = (layer: Layer): FloatSpec | IntSpec | null => {
-    const spec = compiles.get(layer.id)?.specs.find((each) => each.name === 'uSeed');
+    const spec = compiles.get(layer.id)?.specs.find((each) => /^u[A-Za-z]*Seed$/.test(each.name));
     return spec?.type === 'float' || spec?.type === 'int' ? spec : null;
   };
   /**
@@ -366,7 +370,7 @@ function start(): void {
       const value = spec.min + Math.floor(Math.random() * choices) * step;
       stack.setValues(
         layer.id,
-        new Map([...layer.values, ['uSeed', { name: 'uSeed', type: spec.type, value }]]),
+        new Map([...layer.values, [spec.name, { name: spec.name, type: spec.type, value }]]),
       );
     }
     restartTime();
