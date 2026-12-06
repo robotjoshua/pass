@@ -40,6 +40,10 @@
     #root = this.attachShadow({ mode: 'open' });
     #player = null;
     #frame = 0;
+    // How many pictures are still on their way. The clock starts once none
+    // are, so a simulation that starts from the picture sees it on its first
+    // step rather than an empty input. A picture that fails counts as come.
+    #waiting = 0;
 
     connectedCallback() {
       // A fresh canvas each time: the last one's WebGL context was released
@@ -53,13 +57,12 @@
 
       const player = createPassPlayer(canvas, STACK);
       this.#player = player;
+      this.#waiting = 0;
       SHOTS.forEach((url, index) => {
         if (url) {
-          const image = new Image();
-          image.addEventListener('load', () => {
+          this.#load(url, (image) => {
             player.setShot(index, image);
           });
-          image.src = url;
         }
       });
       for (const name of PassEffect.observedAttributes) {
@@ -68,6 +71,10 @@
 
       let startedAt = null;
       const frame = (now) => {
+        if (startedAt === null && this.#waiting > 0) {
+          this.#frame = requestAnimationFrame(frame);
+          return;
+        }
         startedAt ??= now;
         // Match the canvas's size in memory to its size on the page times the
         // display's pixel ratio, which keeps the picture sharp.
@@ -140,6 +147,22 @@
       this.#player?.setAudio(source);
     }
 
+    /** Load a picture, hand it over with `use`, and count it until it has come. */
+    #load(url, use) {
+      this.#waiting += 1;
+      const image = new Image();
+      // Lets a picture from another site be read, if that site allows it.
+      image.crossOrigin = 'anonymous';
+      image.addEventListener('load', () => {
+        use(image);
+        this.#waiting = Math.max(0, this.#waiting - 1);
+      });
+      image.addEventListener('error', () => {
+        this.#waiting = Math.max(0, this.#waiting - 1);
+      });
+      image.src = url;
+    }
+
     /** Bring the player in line with one attribute. `text` is null when it is absent. */
     #apply(name, text) {
       const player = this.#player;
@@ -150,13 +173,9 @@
         const slot = MEDIA_ATTRIBUTES[name];
         const url = text ?? MEDIA[slot];
         if (url) {
-          const image = new Image();
-          // Lets a picture from another site be read, if that site allows it.
-          image.crossOrigin = 'anonymous';
-          image.addEventListener('load', () => {
+          this.#load(url, (image) => {
             player.setInput(slot, image);
           });
-          image.src = url;
         }
       } else if (name === 'progress') {
         player.setProgress(text === null ? STACK.progress : Number(text) || 0);

@@ -19,31 +19,50 @@ const SHOTS = __PASS_SHOTS__;
 const canvas = document.querySelector('canvas');
 const player = createPassPlayer(canvas, STACK);
 
+// How many of the stack's pictures are still on their way. The clock starts
+// once none are, so a simulation that starts from the picture sees it on its
+// first step rather than an empty input. A picture that fails counts as come.
+let waiting = 0;
+
+/** Load a picture, hand it over with `use`, and count it until it has come. */
+function load(url, use) {
+  waiting += 1;
+  const image = new Image();
+  // Lets a picture from another site be read, if that site allows it.
+  image.crossOrigin = 'anonymous';
+  image.addEventListener('load', () => {
+    use(image);
+    waiting -= 1;
+  });
+  image.addEventListener('error', () => {
+    waiting -= 1;
+  });
+  image.src = url;
+}
+
 SHOTS.forEach((url, index) => {
   if (url) {
-    const image = new Image();
-    image.addEventListener('load', () => {
+    load(url, (image) => {
       player.setShot(index, image);
     });
-    image.src = url;
   }
 });
 
 for (const [name, url] of Object.entries(MEDIA)) {
   if (url) {
-    const image = new Image();
-    // Lets a picture from another site be read, if that site allows it.
-    image.crossOrigin = 'anonymous';
-    image.addEventListener('load', () => {
+    load(url, (image) => {
       player.setInput(name, image);
     });
-    image.src = url;
   }
 }
 
 let startedAt = null;
 
 function frame(now) {
+  if (startedAt === null && waiting > 0) {
+    requestAnimationFrame(frame);
+    return;
+  }
   startedAt ??= now;
   // The canvas has a size on the page (CSS pixels) and a size in memory (real
   // pixels). Matching the second to the first times the display's pixel ratio

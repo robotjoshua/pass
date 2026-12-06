@@ -15,13 +15,25 @@ export function createPlayer(canvas: HTMLCanvasElement, file: PlayerFile): PassP
   /** The inputs and shots given a picture from outside, which the file's own must not replace. */
   const replaced = new Set<string>();
 
+  /**
+   * How many of the file's pictures are still on their way. The clock starts
+   * once none are, so a simulation that starts from the picture sees it on
+   * its first step rather than an empty input. A picture that fails counts
+   * as come.
+   */
+  let waiting = 0;
   /** Load one of the file's pictures and hand it over, unless it has been replaced by then. */
   const load = (url: string, place: string, use: (image: HTMLImageElement) => void): void => {
+    waiting += 1;
     const image = new Image();
     image.addEventListener('load', () => {
       if (!disposed && !replaced.has(place)) {
         use(image);
       }
+      waiting -= 1;
+    });
+    image.addEventListener('error', () => {
+      waiting -= 1;
     });
     image.src = url;
   };
@@ -43,6 +55,10 @@ export function createPlayer(canvas: HTMLCanvasElement, file: PlayerFile): PassP
 
   let startedAt: number | null = null;
   const draw = (now: number): void => {
+    if (startedAt === null && waiting > 0) {
+      frame = requestAnimationFrame(draw);
+      return;
+    }
     startedAt ??= now;
     const scale = window.devicePixelRatio;
     runtime.resize(
