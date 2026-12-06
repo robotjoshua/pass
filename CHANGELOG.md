@@ -361,6 +361,12 @@ All notable changes to PASS are recorded here. The format follows
   second, steps the render scale down when a frame costs more than 12
   milliseconds, and back up when the larger frame would fit with room to
   spare. Without a GPU timer it goes by the frame rate.
+- The gallery in groups: Emergent systems, sixteen pieces made from the
+  compositions, then the eight Effects pieces, each group under a heading
+  with a line on what its pieces share.
+- `setMinimumWidth(pixels)` on the PASS Player draws a stack at least that
+  wide on a smaller canvas, so a simulation keeps the scale of detail it was
+  made at. The gallery gives each card its poster's width.
 
 ### Changed
 
@@ -460,10 +466,13 @@ All notable changes to PASS are recorded here. The format follows
 
 ### Fixed
 
-- A shader saved with Windows line endings no longer reads every control as 0. The uniform parser and the socket reader split lines on `
-` as well
-  as `
-`.
+- A shader saved with Windows line endings no longer reads every control as 0. The uniform parser and the socket reader split lines on `\r\n` as well
+  as `\n`.
+- The page, the element and the PASS Player started their clock before the
+  stack's own pictures had loaded, so a simulation that starts from the
+  picture, such as Cellular Metamorphosis or Acoustic Matter, started from
+  an empty input and grew from noise. Each now waits for its pictures, or
+  for them to fail, before the first frame.
 - New seed in the strip under the preview found no seed to change, because
   it looked for a control named `uSeed` and every effect names its own
   (`uFerrofluidSeed`, `uMemorySeed`). It now takes the control whose name

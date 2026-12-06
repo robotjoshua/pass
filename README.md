@@ -800,8 +800,10 @@ to remember.
 | `--bench`                     | Time each effect at 1920 by 1080, at High and at Low  |
 | `--url http://[::1]:5173/`    | Look for the dev server here                          |
 
-The timings come from GPU timer queries, kept apart from the CPU time
-`render` takes to return, and are the median of the frames measured. The
+The GPU timings come from timer queries and are the median of the frames
+measured. The CPU time `render` takes to return is kept apart from them and
+is a mean, because the browser rounds its clock to about a tenth of a
+millisecond. The
 suite's code is in [scripts/](scripts/), and
 [pass-qa](.claude/skills/pass-qa/SKILL.md) explains each check.
 
@@ -924,6 +926,14 @@ player.setAudio(music);
 Until then the controls stay where they were set, so the export shows the
 stack at rest. The sound itself is not written into the file.
 
+The page, the element and the PASS Player start the clock only once the
+stack's own pictures have loaded, so a simulation that starts from the
+picture sees it on its first step. A simulation's patterns are measured in
+its own pixels, so on a canvas much smaller than the preview it was made in
+it looks coarser; the Player's `setMinimumWidth(pixels)` draws it at least
+that wide and lets the browser scale it down, as the gallery does with each
+card.
+
 A stack with a timeline plays it in every export, from the start, with the
 same holds, transitions, keys and easing, and loops if the timeline does. A
 control with keys follows them, and `set()` leaves it to them. The page
@@ -967,8 +977,11 @@ so it is also the package's first real user. A piece is two files in
 `gallery/public/pieces/`, both written by PASS: its Player file, which the
 card plays, and its stack file, which Open in PASS loads into the studio
 through a `?stack=` link. To add one, export the Player file, save the stack
-with Export file…, name both after the piece and add it to
+with Export file…, name both after the piece and add it to its group in
 [pieces.ts](gallery/src/pieces.ts) with a title and a line on how it works.
+The gallery shows its pieces in groups, each under a heading with a line
+on what its pieces share: the compositions of the emergent systems first,
+then the effects.
 
 A card shows the poster until it is in view and plays only then
 ([playback.ts](gallery/src/playback.ts)). A browser keeps about sixteen
