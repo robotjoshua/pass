@@ -473,6 +473,12 @@ All notable changes to PASS are recorded here. The format follows
   picture, such as Cellular Metamorphosis or Acoustic Matter, started from
   an empty input and grew from noise. Each now waits for its pictures, or
   for them to fail, before the first frame.
+- The exports and the PASS Player stepped a particle simulation with the
+  framebuffer of the draw before still bound. When that framebuffer held the
+  picture the simulation reads, WebGL refused the step as a feedback loop, so
+  Magnetic Typography lost its starting state and its filings never formed
+  the lettering. The step now binds the layer's own target first, as the
+  studio does.
 - New seed in the strip under the preview found no seed to change, because
   it looked for a control named `uSeed` and every effect names its own
   (`uFerrofluidSeed`, `uMemorySeed`). It now takes the control whose name

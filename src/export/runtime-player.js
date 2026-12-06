@@ -743,6 +743,10 @@ function createPassPlayer(canvas, stack) {
       // transform feedback, with the rasteriser off so nothing is drawn.
       const { points } = layer;
       layer.stepped = clock.serial;
+      // Nothing is drawn, but the layer's own target is bound all the same:
+      // the framebuffer left bound before may hold a picture this shader
+      // reads, and WebGL refuses a draw that could write what it reads.
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
       const steps = clock.ticks * layer.simulate || (points.steps === 0 ? 1 : 0);
       gl.uniform2f(layer.uResolution, shared.width, shared.height);
       gl.uniform1f(layer.uDelta, TICK / layer.simulate);
