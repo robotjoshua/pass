@@ -63,11 +63,27 @@ body {
   color: var(--color-bg);
 }
 
+/* The groups, with more room between two groups than between rows of one. */
 .gallery__main {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: calc(var(--space-6) * 2);
   min-width: 0;
+}
+
+.gallery__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* What a group's pieces have in common, under its heading. */
+.gallery__note {
+  margin: 0;
+  max-width: 72ch;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
 }
 
 .gallery__grid {

@@ -1,0 +1,450 @@
+{
+  "format": "pass-player",
+  "version": 2,
+  "stack": {
+    "shaders": {
+      "vertex": "#version 300 es\n\n// Every pass in PASS draws one triangle that is larger than the screen, so the\n// fragment shader runs once for every pixel. One oversized triangle is used\n// instead of two triangles forming a rectangle because it has no diagonal seam\n// and needs no vertex data: the three corners are worked out from the vertex\n// number alone.\n\n// Position of the pixel across the frame, 0-1, origin at the bottom left.\nout vec2 vUv;\n\nvoid main() {\n  // Turn vertex numbers 0, 1, 2 into the corners (0,0), (2,0) and (0,2).\n  // Shifting and masking bits is just a compact way to count 0, 2, 0 for x\n  // and 0, 0, 2 for y.\n  vec2 corner = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n\n  // Hand the corner to the fragment shader. Across the visible part of the\n  // triangle it interpolates to exactly 0-1.\n  vUv = corner;\n\n  // Stretch 0-2 to clip space -1 to 3. The screen only covers -1 to 1, so the\n  // parts of the triangle beyond that are clipped away for free.\n  gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);\n}\n",
+      "point": "#version 300 es\nprecision highp float;\n\n// Internal pass: draws one particle. A particle effect is a vertex shader that\n// decides where each point goes, how big it is and what colour it has. This\n// shader then runs for every pixel of the small square that point covers and\n// turns the square into a soft round dot.\n\n// The colour and opacity the effect gave this point.\nin vec4 vColor;\n\n// The colour this pass writes.\nout vec4 fragColor;\n\nvoid main() {\n  // gl_PointCoord runs 0-1 across the point's square. This is the distance\n  // from its centre: 0 in the middle, 1 at the middle of an edge.\n  float distanceFromCenter = length(gl_PointCoord - 0.5) * 2.0;\n\n  // Solid in the middle, fading to nothing at the rim, which makes the square\n  // read as a round dot with a soft edge.\n  float disc = 1.0 - smoothstep(0.5, 1.0, distanceFromCenter);\n\n  // Scale the colour by the dot shape and the point's opacity. PASS adds this\n  // to whatever is already there, so overlapping particles get brighter.\n  fragColor = vec4(vColor.rgb, 1.0) * vColor.a * disc;\n}\n",
+      "fit": "#version 300 es\nprecision highp float;\n\n// Internal pass: places a picture in the frame without stretching it. It\n// either crops the picture so it fills the frame, the same behaviour as CSS\n// `object-fit: cover`, or shrinks it so all of it shows, like `contain`. It\n// runs before the first effect, so effect shaders never have to think about\n// media aspect ratio.\n\n// The picture at its own pixel size.\nuniform sampler2D uMedia;\n\n// How much of the picture the frame spans on each axis. Below 1 the frame\n// shows only part of the picture, which crops it. Above 1 the frame reaches\n// past the picture's edges, which shrinks it. PASS works this out once on\n// the CPU from the two aspect ratios.\nuniform vec2 uScale;\n\n// Whether to turn the picture into its negative, swapping black and white.\n// PASS sets this for a depth map that draws near things white, so that an\n// effect always reads 0 as the nearest point and 1 as the farthest.\nuniform bool uInvert;\n\n// Position of this pixel across the frame, 0-1.\nin vec2 vUv;\n\n// The colour this pass writes.\nout vec4 fragColor;\n\nvoid main() {\n  // Move the origin to the centre, scale the area being read, then move the\n  // origin back. This keeps the picture centred in the frame.\n  vec2 uv = (vUv - 0.5) * uScale + 0.5;\n\n  // 1 where that position is on the picture and 0 where it is past an edge.\n  // Each step() is 1 inside the 0-1 range on its side.\n  vec2 within = step(vec2(0.0), uv) * step(uv, vec2(1.0));\n\n  // The picture at that position.\n  vec4 picture = texture(uMedia, uv);\n\n  // The negative, where asked for: each colour becomes 1 minus itself.\n  if (uInvert) {\n    picture.rgb = 1.0 - picture.rgb;\n  }\n\n  // The picture where there is some, and opaque black around it.\n  fragColor = mix(vec4(0.0, 0.0, 0.0, 1.0), picture, within.x * within.y);\n}\n",
+      "blend": "#version 300 es\nprecision highp float;\n\n// Internal pass: lays one layer over the picture beneath it, using the layer's\n// blend mode and opacity. It runs after an effect only when that layer's\n// opacity is below 1 or its blend mode is not Normal. Effects never blend\n// themselves, so this is the one place blending happens.\n//\n// Both pictures can hold values below 0 and above 1, such as light brighter\n// than white, because PASS keeps the pictures between passes in half floats\n// where the browser allows. Normal, Add and Multiply keep that range for the\n// passes after this one. The screen clips it at the very end.\n\n// The picture as it was before this layer ran.\nuniform sampler2D uBase;\n\n// What the layer's effect produced.\nuniform sampler2D uLayer;\n\n// How much of the layer shows, from 0 (none) to 1 (all of it).\nuniform float uOpacity;\n\n// Which formula combines the two pictures:\n// 0 Normal, 1 Add, 2 Multiply, 3 Screen, 4 Overlay.\nuniform int uMode;\n\n// Position of this pixel across the frame, 0-1.\nin vec2 vUv;\n\n// The colour this pass writes.\nout vec4 fragColor;\n\nvoid main() {\n  // Read the same pixel from both pictures.\n  vec3 base = texture(uBase, vUv).rgb;\n  vec3 layer = texture(uLayer, vUv).rgb;\n\n  // Normal: the layer simply replaces what is beneath it.\n  vec3 blended = layer;\n\n  if (uMode == 1) {\n    // Add: sum the two, which can only brighten. Light that passes white is\n    // kept, so a later pass that darkens the picture brings it back.\n    blended = base + layer;\n  } else if (uMode == 2) {\n    // Multiply: scale one by the other, which can only darken. White in the\n    // layer leaves the base unchanged.\n    blended = base * layer;\n  } else if (uMode == 3 || uMode == 4) {\n    // Screen and Overlay invert the pictures, which only makes sense between\n    // black and white: above white, 1 - base turns negative and the formula\n    // would darken. So they work on both pictures clipped to 0-1.\n    vec3 clippedBase = clamp(base, 0.0, 1.0);\n    vec3 clippedLayer = clamp(layer, 0.0, 1.0);\n    if (uMode == 3) {\n      // Screen: multiply the inverted pictures and invert the result, the\n      // brightening twin of Multiply. Black in the layer leaves the base\n      // unchanged.\n      blended = 1.0 - (1.0 - clippedBase) * (1.0 - clippedLayer);\n    } else if (uMode == 4) {\n      // Overlay: Multiply where the base is dark and Screen where it is light,\n      // which raises contrast. The 2.0 keeps the two halves meeting at mid\n      // grey.\n      vec3 darkHalf = 2.0 * clippedBase * clippedLayer;\n      vec3 lightHalf = 1.0 - 2.0 * (1.0 - clippedBase) * (1.0 - clippedLayer);\n      // step() is 0 below 0.5 and 1 from 0.5 up, so it picks a half per\n      // channel.\n      blended = mix(darkHalf, lightHalf, step(0.5, clippedBase));\n    }\n  }\n\n  // Fade between the untouched base and the blended result by the opacity,\n  // and write it fully opaque.\n  fragColor = vec4(mix(base, blended, uOpacity), 1.0);\n}\n"
+    },
+    "layers": [
+      {
+        "name": "Dimensional Slicing",
+        "shader": "#version 300 es\nprecision highp float;\n#define PASS_QUALITY 1          // 0 = low, 1 = medium, high or ultra\n#define PASS_LEVEL 2            // 0 = low, 1 = medium, 2 = high, 3 = ultra\nuniform sampler2D uInput;       // the picture wired to the node's Image input\nuniform sampler2D uInputB;      // the picture wired to its B input, for transitions\nuniform sampler2D uDepth;       // the depth map wired to its Depth input: 0 nearest, 1 farthest\nuniform sampler2D uFeedback;    // this pass's own output from the last frame\nuniform sampler2D uPyramid;     // pyramid effects: the picture from the draw before this one\nuniform sampler2D uPyramidDown; // pyramid effects: what this level held on the way down\nuniform int uStage;             // pyramid effects: 1 going down, 2 coming back up, 0 the full-size draw\nuniform int uLevel;             // pyramid effects: how many times the frame has been halved, from 0\nuniform sampler2D uIterated;    // iterate effects: the picture the draw before this one made\nuniform int uIteration;         // iterate effects: which draw this is, from 0, and uIterations for the result\nuniform int uIterations;        // iterate effects: how many draws come before the result\nuniform highp sampler2DArray uHistory; // history effects: the Image input's past frames, one a layer\nuniform int uHistoryHead;       // history effects: the layer that holds this frame's picture\nuniform int uHistoryFrames;     // history effects: how many layers hold a picture so far\nuniform vec2 uResolution;       // render target size in pixels\nuniform float uTime;            // seconds since the stack started\nuniform float uDelta;           // seconds since the frame before this one\nuniform vec2 uMouse;            // pointer position, 0-1, origin bottom-left\nuniform float uProgress;        // transition progress, 0-1\nuniform vec4 uSound;            // the sound input: level, bass, mid and treble, 0-1, all 0 without one\nuniform int uOutput;            // which of the node's outputs is being drawn, from 0\nin vec2 vUv;                    // 0-1 across the frame, origin bottom-left\nout vec4 fragColor;             // the colour this pass writes, or the next state in a step\n#line 1\n/**\n * @name Dimensional Slicing\n * @what A four-dimensional object passing slowly through our three\n *       dimensions: we only ever see the slice where it crosses, a plaster\n *       form that swells, splits and changes shape as the slice moves along\n *       the fourth axis. A tesseract, a Clifford torus or a quaternion Julia\n *       set. Ignores input A.\n * @how  Each object is a signed distance function in four dimensions. A\n *       point of 3D space is lifted onto a hyperplane at height w, turned\n *       by a slow 4D rotation (in the xw and zw planes) and measured\n *       against the object; since the distance in 4D never exceeds the\n *       distance within the slice, the slice can be ray-marched safely.\n *       The tesseract is the distance to its 24 square faces (or its solid),\n *       the Clifford torus the distance to the flat torus |xy| = |zw|, and\n *       the Julia set the usual distance estimate for z -> z^2 + c with\n *       quaternions. Lit by one soft key light with soft shadows and\n *       ambient occlusion on a paper ground.\n * @interview The shader ray-marches a 3D cross-section of a 4D distance\n *            field: every point is placed on a moving hyperplane, rotated\n *            in four dimensions and measured, so a tesseract or a\n *            quaternion Julia set morphs as the slice sweeps through it.\n */\n\n#line 1 1\n// Shared noise helpers. PASS pastes this file in place of the line\n// `#include \"noise.glsl\"`, and the Compiled view shows it where it lands.\n\n// Scramble a whole number into another that looks unrelated to it. Each\n// line either folds the high bits down onto the low ones (the shift and\n// exclusive-or) or spreads every bit upward (the multiply by a large odd\n// number). After a few rounds, changing one bit of the input changes about\n// half the bits of the result. The constants are from Chris Wellons'\n// \"lowbias32\", which is in the public domain.\nuint scramble(uint value) {\n  value ^= value >> 16;\n  value *= 0x7feb352du;\n  value ^= value >> 15;\n  value *= 0x846ca68bu;\n  value ^= value >> 16;\n  return value;\n}\n\n// Turn a 2D position into one number that looks random, between 0 and 1. The\n// same position always gives the same number. It works on the raw bits of\n// the two coordinates, so it behaves the same on every GPU and for positions\n// of any size. The better-known trick of taking fract() of a large sine does\n// not: it shows patterns once the numbers get large.\nfloat hash(vec2 point) {\n  // Read each coordinate's bits as a whole number.\n  uint bitsX = floatBitsToUint(point.x);\n  uint bitsY = floatBitsToUint(point.y);\n\n  // Scramble one, mix the other in, and scramble again, so that swapping x\n  // and y gives a different result.\n  uint mixed = scramble(bitsX ^ scramble(bitsY));\n\n  // Scale from the full range of a 32-bit whole number down to 0-1.\n  return float(mixed) / 4294967295.0;\n}\n\n// Smooth noise: random values fixed at whole-number grid points, blended\n// between them, so nearby positions get similar values. Returns 0 to 1.\nfloat valueNoise(vec2 point) {\n  // The grid square this position is in, and where it sits inside it (0-1).\n  vec2 cell = floor(point);\n  vec2 inside = fract(point);\n\n  // The random value at each corner of that square.\n  float bottomLeft = hash(cell);\n  float bottomRight = hash(cell + vec2(1.0, 0.0));\n  float topLeft = hash(cell + vec2(0.0, 1.0));\n  float topRight = hash(cell + vec2(1.0, 1.0));\n\n  // Ease the blend so it flattens out at the corners. Without this the grid\n  // shows as creases. This curve (6t^5 - 15t^4 + 10t^3, from Ken Perlin's\n  // improved noise) is flat at both ends in its slope and also in how fast\n  // its slope changes, so no crease is left even when the noise is used to\n  // push a picture around, which shows up the smallest kink.\n  vec2 blend = inside * inside * inside * (inside * (inside * 6.0 - 15.0) + 10.0);\n\n  // Blend along the bottom edge, along the top edge, then between the two.\n  return mix(mix(bottomLeft, bottomRight, blend.x), mix(topLeft, topRight, blend.x), blend.y);\n}\n\n// How many layers of noise fbm() adds together. Each one costs four hashes,\n// so low quality uses fewer and loses only the finest detail.\n#if PASS_QUALITY == 1\nconst int NOISE_OCTAVES = 5;\n#else\nconst int NOISE_OCTAVES = 3;\n#endif\n\n// A turn of about 37 degrees, written as a matrix. Its numbers are the sides\n// of a 3-4-5 triangle divided by 5, which makes it an exact rotation.\nconst mat2 LAYER_TURN = mat2(0.8, 0.6, -0.6, 0.8);\n\n// Fractal noise (\"fractional Brownian motion\"): several layers of smooth\n// noise, each twice as fine and half as strong as the last. The first gives\n// the big shapes and the rest add detail, like clouds. Returns about 0 to 1.\nfloat fbm(vec2 point) {\n  // The running total, and how strong the current layer is.\n  float total = 0.0;\n  float strength = 0.5;\n\n  for (int octave = 0; octave < NOISE_OCTAVES; octave++) {\n    // Add this layer at its strength.\n    total += valueNoise(point) * strength;\n    // The next layer is twice as fine. The offset stops the layers lining\n    // up, and the turn stops their grids running the same way, which would\n    // show as faint horizontal and vertical streaks.\n    point = LAYER_TURN * point * 2.0 + 17.0;\n    // And half as strong.\n    strength *= 0.5;\n  }\n  return total;\n}\n\n// Dithering. A screen shows only 256 levels per channel, so a very gentle\n// gradient breaks into visible bands. Adding noise of about one level to a\n// display colour just before it is written breaks the bands up.\n//\n// Two random numbers are added, not one. One alone is equally likely to be\n// anywhere in its range, and the grain it leaves looks stronger in some tones\n// than others. The sum of two lands near the middle most of the time (a\n// triangle-shaped spread), and its grain looks the same in every tone.\nvec3 dither(vec3 display, vec2 pixel) {\n  // Two unrelated random numbers for this pixel. Their sum, less 1, runs\n  // from -1 to 1 and is usually near 0.\n  float noise = hash(pixel) + hash(pixel + vec2(37.0, 17.0)) - 1.0;\n  // One level is 1/255 of the range.\n  return display + noise / 255.0;\n}\n#line 25 0\n#line 1 2\n// Shared colour helpers. PASS pastes this file in place of the line\n// `#include \"color.glsl\"`, and the Compiled view shows it where it lands.\n\n// How much each channel adds to how bright a colour looks. The eye is most\n// sensitive to green and least to blue. These are the standard weights for\n// the colours a screen uses (Rec. 709).\nconst vec3 LUMA_WEIGHTS = vec3(0.2126, 0.7152, 0.0722);\n\n// Luminance: the perceived brightness of a colour as a single number.\nfloat luminance(vec3 color) {\n  return dot(color, LUMA_WEIGHTS);\n}\n\n// A picture stores each channel as a \"display\" value, 0 to 1, which is not\n// the amount of light the screen gives off. The values are bent so that more\n// of them describe dark tones, where the eye sees small differences best.\n// Half grey (0.5) is only about a fifth of the light of white.\n//\n// Anything that behaves like real light, such as a blur, a glow or a mix of\n// two colours, should be worked out on the amount of light and bent back\n// afterwards. toLinear() goes from display values to light, and toDisplay()\n// goes back. This is the sRGB standard's curve: a short straight line near\n// black and a power curve above it.\nvec3 toLinear(vec3 display) {\n  // The straight part, for the darkest values.\n  vec3 low = display / 12.92;\n  // The curved part, for everything else.\n  vec3 high = pow((display + 0.055) / 1.055, vec3(2.4));\n  // step() picks the curved part once a channel is above the join.\n  return mix(low, high, step(0.04045, display));\n}\n\n// The same curve the other way: from an amount of light to a display value.\nvec3 toDisplay(vec3 light) {\n  // Light cannot be negative, and pow() of a negative number is undefined.\n  light = max(light, 0.0);\n  // The straight part, for the darkest values.\n  vec3 low = light * 12.92;\n  // The curved part, for everything else.\n  vec3 high = 1.055 * pow(light, vec3(1.0 / 2.4)) - 0.055;\n  // step() picks the curved part once a channel is above the join.\n  return mix(low, high, step(0.0031308, light));\n}\n\n// OKLab is a way of writing a colour as three numbers that match how people\n// see: x is lightness, and y and z say how green-or-red and how\n// blue-or-yellow it is. Equal steps in those numbers look like equal steps to\n// the eye, which is not true of red, green and blue. So a blend worked out in\n// OKLab passes through clean in-between colours, where a blend of display\n// values sags into a dull grey or brown in the middle.\n//\n// The numbers below are from Björn Ottosson's definition of OKLab, which he\n// placed in the public domain (bottosson.github.io/posts/oklab).\nvec3 lightToOklab(vec3 light) {\n  // Step 1: how strongly each of the eye's three kinds of colour receptor\n  // responds to this light. Each row mixes red, green and blue for one kind.\n  vec3 response = vec3(\n    dot(light, vec3(0.4122214708, 0.5363325363, 0.0514459929)),\n    dot(light, vec3(0.2119034982, 0.6806995451, 0.1073969566)),\n    dot(light, vec3(0.0883024619, 0.2817188376, 0.6299787005))\n  );\n\n  // Step 2: the eye's sense of brightness grows more slowly than the light\n  // does. A cube root models that.\n  vec3 sensed = pow(max(response, 0.0), vec3(1.0 / 3.0));\n\n  // Step 3: combine the three into lightness and the two colour directions.\n  return vec3(\n    dot(sensed, vec3(0.2104542553, 0.7936177850, -0.0040720468)),\n    dot(sensed, vec3(1.9779984951, -2.4285922050, 0.4505937099)),\n    dot(sensed, vec3(0.0259040371, 0.7827717662, -0.8086757660))\n  );\n}\n\n// The same three steps undone in reverse order: from OKLab back to light.\nvec3 oklabToLight(vec3 lab) {\n  // Undo step 3: back to what each kind of receptor sensed.\n  vec3 sensed = vec3(\n    dot(lab, vec3(1.0, 0.3963377774, 0.2158037573)),\n    dot(lab, vec3(1.0, -0.1055613458, -0.0638541728)),\n    dot(lab, vec3(1.0, -0.0894841775, -1.2914855480))\n  );\n\n  // Undo step 2: cubing reverses the cube root.\n  vec3 response = sensed * sensed * sensed;\n\n  // Undo step 1: back to red, green and blue light.\n  return vec3(\n    dot(response, vec3(4.0767416621, -3.3077115913, 0.2309699292)),\n    dot(response, vec3(-1.2684380046, 2.6097574011, -0.3413193965)),\n    dot(response, vec3(-0.0041960863, -0.7034186147, 1.7076147010))\n  );\n}\n\n// Straight from a display colour to OKLab and back, for the common case of\n// blending colours that came from a colour control or a picture.\nvec3 displayToOklab(vec3 display) {\n  return lightToOklab(toLinear(display));\n}\n\nvec3 oklabToDisplay(vec3 lab) {\n  return toDisplay(oklabToLight(lab));\n}\n#line 26 0\n\n// Which four-dimensional object passes through.\nuniform int uSlicingObject; // @ui label=\"Object\" group=\"Object\" options=\"Tesseract,Clifford torus,Quaternion Julia\" default=0\n\n// The tesseract as its frame of edges or as a solid.\nuniform bool uSlicingSolid; // @ui label=\"Solid tesseract\" group=\"Object\" default=false\n\n// How thick the tesseract's edges and the torus's tube are.\nuniform float uSlicingThickness; // @ui label=\"Thickness\" group=\"Object\" min=0.02 max=0.4 step=0.005 default=0.07\n\n// The Julia set's constant c, as two of its four parts; small moves change\n// its shape a lot.\nuniform vec2 uSlicingJulia; // @ui label=\"Julia c\" group=\"Object\" min=-1 max=1 step=0.001 default=-0.291,-0.399\n\n// Where the slice sits along the fourth axis when the sweep is still.\nuniform float uSlicingDepth; // @ui label=\"Slice\" group=\"Slice\" min=-1 max=1 step=0.01 default=0\n\n// How far the slice sweeps either way along the fourth axis.\nuniform float uSlicingSweep; // @ui label=\"Sweep\" group=\"Slice\" min=0 max=1.2 step=0.01 default=0.6\n\n// How fast the slice sweeps, in sweeps a minute.\nuniform float uSlicingSpeed; // @ui label=\"Speed\" group=\"Slice\" min=0 max=6 step=0.05 default=2\n\n// How fast the object turns in four dimensions, which changes the shape of\n// every slice.\nuniform float uSlicingTurn; // @ui label=\"4D turn\" group=\"Slice\" min=0 max=1 step=0.01 default=0.3\n\n// The colour of the plaster.\nuniform vec3 uSlicingColor; // @ui label=\"Plaster\" group=\"Look\" default=#e4ddd0\n\n// The colour of the ground and the air.\nuniform vec3 uSlicingGround; // @ui label=\"Ground\" group=\"Look\" default=#cfcac1\n\n// How much the surface is tinted by which way it moves as the slice goes\n// deeper: ochre where the slice is growing, slate where it shrinks.\nuniform float uSlicingGrowth; // @ui label=\"Growth tint\" group=\"Look\" min=0 max=1 step=0.01 default=0\n\n// How far the pointer turns the view. 0 ignores it.\nuniform float uSlicingPointer; // @ui label=\"Pointer\" group=\"Look\" min=0 max=1 step=0.01 default=0.5\n\n// Tips the object into the fourth axis at other fixed angles, so each seed\n// sweeps through a different family of slices. 0 is the drawn default.\nuniform int uSlicingSeed; // @ui label=\"Seed\" group=\"Slice\" min=0 max=999 default=0\n\n// The most steps a ray takes to find the surface.\nuniform int uSlicingSteps; // @ui label=\"Ray steps\" group=\"Quality\" min=32 max=200 default=90\n\n#if PASS_QUALITY == 1\n// High: every ray step the control allows, ten Julia iterations, softer\n// shadows.\nconst float STEP_SHARE = 1.0;\nconst int JULIA_ITERATIONS = 10;\nconst int SHADOW_STEPS = 20;\n#else\n// Low: three fifths of the steps, fewer iterations (the set's finest\n// filaments soften), coarser shadows.\nconst float STEP_SHARE = 0.6;\nconst int JULIA_ITERATIONS = 7;\nconst int SHADOW_STEPS = 10;\n#endif\n\n// The radius of a sphere that holds every object; rays that miss it see\n// only the ground.\nconst float BOUND = 1.75;\n\n// Where the ground is, below the object.\nconst float GROUND_HEIGHT = -1.45;\n\n// The direction toward the key light: high, to the left and in front.\nconst vec3 LIGHT_TOWARD = vec3(-0.55, 0.75, -0.4);\n\n// A full turn.\nconst float TAU = 6.2831853;\n\n// Turn a 4D point in the plane of two of its axes.\nvec2 turnPlane(vec2 axes, float angle) {\n  return mat2(cos(angle), sin(angle), -sin(angle), cos(angle)) * axes;\n}\n\n// The slice's height along the fourth axis at this moment.\nfloat sliceHeight() {\n  return uSlicingDepth + uSlicingSweep * sin(uTime * uSlicingSpeed * TAU / 60.0);\n}\n\n// Lift a point of 3D space onto the hyperplane at height `w`, then turn it\n// in four dimensions. The tesseract starts already tipped into the fourth\n// axis, or every slice would be the same cube.\nvec4 lift(vec3 point, float w) {\n  vec4 q = vec4(point, w);\n  // The slow 4D turn, plus a fixed tip.\n  float turn = uTime * uSlicingTurn * 0.25;\n  // The seed's change to the fixed tips: none for seed 0, otherwise up to\n  // half a radian either way in each plane.\n  float seeded = uSlicingSeed == 0 ? 0.0 : 1.0;\n  vec3 tipShift = seeded * (vec3(hash(vec2(float(uSlicingSeed), 1.0)), hash(vec2(float(uSlicingSeed), 2.0)), hash(vec2(float(uSlicingSeed), 3.0))) - 0.5);\n  // Turn in the xw plane.\n  q.xw = turnPlane(q.xw, 0.55 + tipShift.x + turn);\n  // Turn in the zw plane, at a different pace so the two never line up.\n  q.zw = turnPlane(q.zw, 0.4 + tipShift.y + turn * 0.618);\n  // A small turn in the yw plane too, fixed, so no face lies flat.\n  q.yw = turnPlane(q.yw, 0.3 + tipShift.z);\n  return q;\n}\n\n// The tesseract of half-width 0.85: the distance to its solid, or to its\n// 24 square faces, whose slices are the edges of the slice.\nfloat tesseract(vec4 q) {\n  // Fold into one corner of the hypercube: every corner is the same.\n  vec4 out4 = abs(q) - 0.85;\n  if (uSlicingSolid) {\n    // A box's distance: outside, how far beyond the faces; inside, how far\n    // to the nearest face (negative).\n    return length(max(out4, 0.0)) + min(max(max(out4.x, out4.y), max(out4.z, out4.w)), 0.0) - 0.02;\n  }\n  // How far beyond the box along each axis (0 inside it).\n  vec4 beyond = max(out4, 0.0);\n  float beyondSquared = dot(beyond, beyond);\n  // A face fixes two coordinates at the edge and lets the other two run\n  // across it: its distance is those two offsets plus how far the other\n  // two stray past the box. Try all six pairs of axes.\n  vec4 offsetSquared = out4 * out4;\n  float nearest = beyondSquared - beyond.x * beyond.x - beyond.y * beyond.y + offsetSquared.x + offsetSquared.y;\n  nearest = min(nearest, beyondSquared - beyond.x * beyond.x - beyond.z * beyond.z + offsetSquared.x + offsetSquared.z);\n  nearest = min(nearest, beyondSquared - beyond.x * beyond.x - beyond.w * beyond.w + offsetSquared.x + offsetSquared.w);\n  nearest = min(nearest, beyondSquared - beyond.y * beyond.y - beyond.z * beyond.z + offsetSquared.y + offsetSquared.z);\n  nearest = min(nearest, beyondSquared - beyond.y * beyond.y - beyond.w * beyond.w + offsetSquared.y + offsetSquared.w);\n  nearest = min(nearest, beyondSquared - beyond.z * beyond.z - beyond.w * beyond.w + offsetSquared.z + offsetSquared.w);\n  // The rods: that distance less their radius.\n  return sqrt(max(nearest, 0.0)) - uSlicingThickness * 0.6;\n}\n\n// The Clifford torus: the flat torus where the xy circle and the zw circle\n// both have radius 0.9, thickened into a tube.\nfloat cliffordTorus(vec4 q) {\n  // How far from each circle.\n  vec2 offCircles = vec2(length(q.xy) - 0.9, length(q.zw) - 0.9);\n  return length(offCircles) - uSlicingThickness * 3.0;\n}\n\n// The quaternion Julia set of z -> z^2 + c: a distance estimate from how\n// fast the iteration escapes, 0.5 |z| log|z| / |dz|.\nfloat juliaSet(vec4 q) {\n  // The constant: two parts from the control, two fixed, drifting a little.\n  vec4 constant = vec4(uSlicingJulia, 0.339, 0.437);\n  // z and how fast it changes with the starting point (its derivative).\n  vec4 z = q;\n  float derivative = 1.0;\n  float sizeSquared = dot(z, z);\n  for (int index = 0; index < JULIA_ITERATIONS; index++) {\n    // The derivative of z^2 is 2z times the derivative.\n    derivative *= 2.0 * sqrt(sizeSquared);\n    // Square z as a quaternion: (a, v)^2 = (a^2 - v.v, 2 a v); add c.\n    z = vec4(z.x * z.x - dot(z.yzw, z.yzw), 2.0 * z.x * z.yzw) + constant;\n    sizeSquared = dot(z, z);\n    // Escaped: no need to go on.\n    if (sizeSquared > 64.0) {\n      break;\n    }\n  }\n  // The estimate; the floor keeps log away from 0 inside the set.\n  float size = sqrt(sizeSquared);\n  return 0.5 * size * log(max(size, 1.0001)) / max(derivative, 0.0001);\n}\n\n// The object's distance at a point of 3D space, on the slice at height w.\nfloat object(vec3 point, float w) {\n  // Lift onto the slice and turn in 4D.\n  vec4 q = lift(point, w);\n  if (uSlicingObject == 1) {\n    return cliffordTorus(q);\n  }\n  if (uSlicingObject == 2) {\n    // The Julia set is drawn half as large again as its natural size.\n    return juliaSet(q / 1.5) * 1.5;\n  }\n  return tesseract(q);\n}\n\n// The scene: the object, and the flat ground under it.\nfloat scene(vec3 point, float w) {\n  return min(object(point, w), point.y - GROUND_HEIGHT);\n}\n\n// Soft shadow toward the light: march toward it and keep the narrowest\n// gap passed, relative to the distance travelled (0 dark, 1 lit).\nfloat softShadow(vec3 start, vec3 toward, float w) {\n  float lit = 1.0;\n  // Start a random short way out, different for each pixel, so the few\n  // steps do not leave rings in the shadow.\n  float travelled = 0.02 + 0.04 * hash(gl_FragCoord.xy);\n  for (int index = 0; index < SHADOW_STEPS; index++) {\n    // How close the object passes here.\n    float gap = object(start + toward * travelled, w);\n    // 8 sets the softness: a narrow gap far away gives a soft edge.\n    lit = min(lit, 8.0 * gap / travelled);\n    // Step on, at least a little, at most a fifth of the bound.\n    travelled += clamp(gap, 0.03, 0.35);\n    // Fully dark, or past the object: stop.\n    if (lit < 0.01 || travelled > 4.0) {\n      break;\n    }\n  }\n  return clamp(lit, 0.0, 1.0);\n}\n\n// Ambient occlusion: how much the nearby surface shuts out the sky, from\n// five short probes along the normal.\nfloat occlusion(vec3 point, vec3 normal, float w) {\n  float shut = 0.0;\n  for (int index = 1; index <= 5; index++) {\n    // Probe further each time.\n    float reach = 0.06 * float(index);\n    // How much less room there is than the reach, nearer probes counting\n    // more.\n    shut += (reach - scene(point + normal * reach, w)) / float(index);\n  }\n  return clamp(1.0 - 1.6 * shut, 0.0, 1.0);\n}\n\nvoid main() {\n  // Width over height, and this pixel on the camera's film.\n  float aspect = uResolution.x / uResolution.y;\n  vec2 film = (vUv - 0.5) * 2.0 * vec2(aspect, 1.0) / min(aspect, 1.0);\n\n  // The slice's height for this frame.\n  float w = sliceHeight();\n\n  // The camera orbits slowly, pulled a little by the pointer.\n  vec2 pointer = (uMouse - 0.5) * uSlicingPointer;\n  float orbit = uTime * 0.04 + pointer.x * 1.5;\n  float rise = 0.42 + pointer.y * 0.6;\n  vec3 camera = 5.0 * vec3(sin(orbit) * cos(rise), sin(rise), -cos(orbit) * cos(rise));\n  // Looking at the middle of the object.\n  vec3 forward = normalize(-camera);\n  vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), forward));\n  vec3 up = cross(forward, right);\n  // The ray through this pixel; 2.6 is the lens, a gentle telephoto.\n  vec3 ray = normalize(forward * 2.6 + right * film.x + up * film.y);\n\n  // The ground's colour and the light's direction.\n  vec3 ground = toLinear(uSlicingGround);\n  vec3 toLight = normalize(LIGHT_TOWARD);\n\n  // The background: the ground's colour, a touch lighter toward the top.\n  vec3 light = ground * (0.9 + 0.15 * ray.y);\n\n  // Where the ray meets the ground plane, if it points down.\n  float groundAt = ray.y < -0.001 ? (GROUND_HEIGHT - camera.y) / ray.y : 1e6;\n\n  // Where the ray enters and leaves the bounding sphere, if it does.\n  float centreAlong = -dot(camera, ray);\n  float missBy = dot(camera, camera) - centreAlong * centreAlong;\n  float hitAt = 1e6;\n  if (missBy < BOUND * BOUND) {\n    // Half the length of the chord through the sphere.\n    float halfChord = sqrt(BOUND * BOUND - missBy);\n    float travelled = max(centreAlong - halfChord, 0.0);\n    float leave = centreAlong + halfChord;\n    // March: step by the distance to the object, which can never jump\n    // through it. Julia's estimate is looser, so its steps are shortened.\n    float safety = uSlicingObject == 2 ? 0.6 : 0.9;\n    int limit = int(float(uSlicingSteps) * STEP_SHARE);\n    for (int index = 0; index < 200; index++) {\n      // Stop at the step limit.\n      if (index >= limit) {\n        break;\n      }\n      float gap = object(camera + ray * travelled, w);\n      // Close enough, scaled with distance so far surfaces are not\n      // over-refined: a hit.\n      if (gap < 0.0008 * travelled) {\n        hitAt = travelled;\n        break;\n      }\n      travelled += gap * safety;\n      // Out of the sphere: a miss.\n      if (travelled > leave) {\n        break;\n      }\n    }\n  }\n\n  if (hitAt < groundAt) {\n    // The object. Its normal from the distance's slope, by a tetrahedron of\n    // four samples.\n    vec3 point = camera + ray * hitAt;\n    vec2 tiny = vec2(1.0, -1.0) * 0.0015;\n    vec3 normal = normalize(\n      tiny.xyy * object(point + tiny.xyy, w) +\n      tiny.yyx * object(point + tiny.yyx, w) +\n      tiny.yxy * object(point + tiny.yxy, w) +\n      tiny.xxx * object(point + tiny.xxx, w)\n    );\n    // Diffuse light from the key, shadowed; a cool sky from above; light\n    // bounced up from the ground.\n    float key = max(dot(normal, toLight), 0.0) * softShadow(point + normal * 0.01, toLight, w);\n    float sky = 0.5 + 0.5 * normal.y;\n    float bounce = 0.5 - 0.5 * normal.y;\n    float ambient = occlusion(point, normal, w);\n\n    // The plaster's colour, optionally tinted by growth: measure how the\n    // distance changes as the slice moves deeper. Negative means the\n    // object is reaching out here (the slice is growing).\n    vec3 plaster = toLinear(uSlicingColor);\n    // Divided by the step it is the rate of change along the fourth axis,\n    // which a distance can never make steeper than 1.\n    float change = (object(point, w + 0.02) - object(point, w - 0.02)) / 0.04;\n    float growing = clamp(-change, -1.0, 1.0);\n    // Ochre for growing, slate for shrinking (as light), mixed in by how\n    // fast the surface moves.\n    vec3 tint = growing > 0.0 ? vec3(0.55, 0.3, 0.09) : vec3(0.1, 0.14, 0.2);\n    plaster = mix(plaster, tint, uSlicingGrowth * sqrt(abs(growing)) * 0.8);\n\n    light = plaster * (1.25 * key + ambient * (0.28 * sky + 0.12 * bounce * ground));\n  } else if (groundAt < 1e5) {\n    // The ground: lit by the key, with the object's soft shadow on it and\n    // a little occlusion under it.\n    vec3 point = camera + ray * groundAt;\n    float shade = softShadow(point + vec3(0.0, 0.01, 0.0), toLight, w);\n    float under = occlusion(point, vec3(0.0, 1.0, 0.0), w);\n    // The ground fades into the air with distance, so the horizon is soft.\n    float haze = 1.0 - exp(-groundAt * 0.08);\n    vec3 lit = ground * (0.55 + 0.45 * shade) * mix(0.75, 1.0, under);\n    light = mix(lit, light, haze);\n  }\n\n  // A soft roll-off so the brightest plaster never clips flat.\n  light = light / (1.0 + 0.15 * light);\n\n  // Back to display values, dithered against banding.\n  fragColor = vec4(dither(toDisplay(light), gl_FragCoord.xy), 1.0);\n}\n",
+        "particles": 0,
+        "feedback": false,
+        "pyramid": 0,
+        "iterate": 0,
+        "iterateLevel": 0,
+        "simulate": 0,
+        "stateShare": 1,
+        "states": 1,
+        "history": 0,
+        "historyShare": 0.5,
+        "inputs": [],
+        "uniforms": [
+          {
+            "name": "uSlicingObject",
+            "key": "uSlicingObject",
+            "type": "int",
+            "value": 0
+          },
+          {
+            "name": "uSlicingSolid",
+            "key": "uSlicingSolid",
+            "type": "bool",
+            "value": false
+          },
+          {
+            "name": "uSlicingThickness",
+            "key": "uSlicingThickness",
+            "type": "float",
+            "value": 0.07
+          },
+          {
+            "name": "uSlicingJulia",
+            "key": "uSlicingJulia",
+            "type": "vec2",
+            "value": [
+              -0.291,
+              -0.399
+            ]
+          },
+          {
+            "name": "uSlicingDepth",
+            "key": "uSlicingDepth",
+            "type": "float",
+            "value": 0
+          },
+          {
+            "name": "uSlicingSweep",
+            "key": "uSlicingSweep",
+            "type": "float",
+            "value": 0.6
+          },
+          {
+            "name": "uSlicingSpeed",
+            "key": "uSlicingSpeed",
+            "type": "float",
+            "value": 2
+          },
+          {
+            "name": "uSlicingTurn",
+            "key": "uSlicingTurn",
+            "type": "float",
+            "value": 0.3
+          },
+          {
+            "name": "uSlicingColor",
+            "key": "uSlicingColor",
+            "type": "vec3",
+            "value": [
+              0.8941176470588236,
+              0.8666666666666667,
+              0.8156862745098039
+            ]
+          },
+          {
+            "name": "uSlicingGround",
+            "key": "uSlicingGround",
+            "type": "vec3",
+            "value": [
+              0.8117647058823529,
+              0.792156862745098,
+              0.7568627450980392
+            ]
+          },
+          {
+            "name": "uSlicingGrowth",
+            "key": "uSlicingGrowth",
+            "type": "float",
+            "value": 0
+          },
+          {
+            "name": "uSlicingPointer",
+            "key": "uSlicingPointer",
+            "type": "float",
+            "value": 0.5
+          },
+          {
+            "name": "uSlicingSeed",
+            "key": "uSlicingSeed",
+            "type": "int",
+            "value": 0
+          },
+          {
+            "name": "uSlicingSteps",
+            "key": "uSlicingSteps",
+            "type": "int",
+            "value": 90
+          }
+        ]
+      },
+      {
+        "name": "Recursive Observer",
+        "shader": "#version 300 es\nprecision highp float;\n#define PASS_QUALITY 1          // 0 = low, 1 = medium, high or ultra\n#define PASS_LEVEL 2            // 0 = low, 1 = medium, 2 = high, 3 = ultra\nuniform sampler2D uInput;       // the picture wired to the node's Image input\nuniform sampler2D uInputB;      // the picture wired to its B input, for transitions\nuniform sampler2D uDepth;       // the depth map wired to its Depth input: 0 nearest, 1 farthest\nuniform sampler2D uFeedback;    // this pass's own output from the last frame\nuniform sampler2D uPyramid;     // pyramid effects: the picture from the draw before this one\nuniform sampler2D uPyramidDown; // pyramid effects: what this level held on the way down\nuniform int uStage;             // pyramid effects: 1 going down, 2 coming back up, 0 the full-size draw\nuniform int uLevel;             // pyramid effects: how many times the frame has been halved, from 0\nuniform sampler2D uIterated;    // iterate effects: the picture the draw before this one made\nuniform int uIteration;         // iterate effects: which draw this is, from 0, and uIterations for the result\nuniform int uIterations;        // iterate effects: how many draws come before the result\nuniform highp sampler2DArray uHistory; // history effects: the Image input's past frames, one a layer\nuniform int uHistoryHead;       // history effects: the layer that holds this frame's picture\nuniform int uHistoryFrames;     // history effects: how many layers hold a picture so far\nuniform vec2 uResolution;       // render target size in pixels\nuniform float uTime;            // seconds since the stack started\nuniform float uDelta;           // seconds since the frame before this one\nuniform vec2 uMouse;            // pointer position, 0-1, origin bottom-left\nuniform float uProgress;        // transition progress, 0-1\nuniform vec4 uSound;            // the sound input: level, bass, mid and treble, 0-1, all 0 without one\nuniform int uOutput;            // which of the node's outputs is being drawn, from 0\nin vec2 vUv;                    // 0-1 across the frame, origin bottom-left\nout vec4 fragColor;             // the colour this pass writes, or the next state in a step\n#line 1\n/**\n * @name Recursive Observer\n * @what A camera filming its own monitor. The picture holds a screen that\n *       shows the picture a moment ago, which holds a smaller screen\n *       showing it a moment before that, and so on down a tunnel in time,\n *       each copy a little softer, greyer and darker than the one around it.\n * @how  Real video feedback loops the camera's output back to its input.\n *       Here the loop is unrolled instead: for each pixel the shader steps\n *       inward through the nested monitors, undoing the camera's framing\n *       (scale, turn and position) once per screen it passes into, and\n *       counts how many it went through. That count picks how far back in\n *       the kept frames to read, and how much optical loss to apply: blur,\n *       lost contrast, a tint and a darkening. Because each level is read\n *       from the kept past rather than fed back, it can never run away.\n * @interview A camera filming its own monitor is unrolled per pixel: walk\n *            inward through the nested screens by the inverse camera\n *            transform, and the number of screens crossed is both the depth\n *            of the tunnel and how many frames back in the history to read.\n * @history 32\n */\n\n#line 1 1\n// Shared noise helpers. PASS pastes this file in place of the line\n// `#include \"noise.glsl\"`, and the Compiled view shows it where it lands.\n\n// Scramble a whole number into another that looks unrelated to it. Each\n// line either folds the high bits down onto the low ones (the shift and\n// exclusive-or) or spreads every bit upward (the multiply by a large odd\n// number). After a few rounds, changing one bit of the input changes about\n// half the bits of the result. The constants are from Chris Wellons'\n// \"lowbias32\", which is in the public domain.\nuint scramble(uint value) {\n  value ^= value >> 16;\n  value *= 0x7feb352du;\n  value ^= value >> 15;\n  value *= 0x846ca68bu;\n  value ^= value >> 16;\n  return value;\n}\n\n// Turn a 2D position into one number that looks random, between 0 and 1. The\n// same position always gives the same number. It works on the raw bits of\n// the two coordinates, so it behaves the same on every GPU and for positions\n// of any size. The better-known trick of taking fract() of a large sine does\n// not: it shows patterns once the numbers get large.\nfloat hash(vec2 point) {\n  // Read each coordinate's bits as a whole number.\n  uint bitsX = floatBitsToUint(point.x);\n  uint bitsY = floatBitsToUint(point.y);\n\n  // Scramble one, mix the other in, and scramble again, so that swapping x\n  // and y gives a different result.\n  uint mixed = scramble(bitsX ^ scramble(bitsY));\n\n  // Scale from the full range of a 32-bit whole number down to 0-1.\n  return float(mixed) / 4294967295.0;\n}\n\n// Smooth noise: random values fixed at whole-number grid points, blended\n// between them, so nearby positions get similar values. Returns 0 to 1.\nfloat valueNoise(vec2 point) {\n  // The grid square this position is in, and where it sits inside it (0-1).\n  vec2 cell = floor(point);\n  vec2 inside = fract(point);\n\n  // The random value at each corner of that square.\n  float bottomLeft = hash(cell);\n  float bottomRight = hash(cell + vec2(1.0, 0.0));\n  float topLeft = hash(cell + vec2(0.0, 1.0));\n  float topRight = hash(cell + vec2(1.0, 1.0));\n\n  // Ease the blend so it flattens out at the corners. Without this the grid\n  // shows as creases. This curve (6t^5 - 15t^4 + 10t^3, from Ken Perlin's\n  // improved noise) is flat at both ends in its slope and also in how fast\n  // its slope changes, so no crease is left even when the noise is used to\n  // push a picture around, which shows up the smallest kink.\n  vec2 blend = inside * inside * inside * (inside * (inside * 6.0 - 15.0) + 10.0);\n\n  // Blend along the bottom edge, along the top edge, then between the two.\n  return mix(mix(bottomLeft, bottomRight, blend.x), mix(topLeft, topRight, blend.x), blend.y);\n}\n\n// How many layers of noise fbm() adds together. Each one costs four hashes,\n// so low quality uses fewer and loses only the finest detail.\n#if PASS_QUALITY == 1\nconst int NOISE_OCTAVES = 5;\n#else\nconst int NOISE_OCTAVES = 3;\n#endif\n\n// A turn of about 37 degrees, written as a matrix. Its numbers are the sides\n// of a 3-4-5 triangle divided by 5, which makes it an exact rotation.\nconst mat2 LAYER_TURN = mat2(0.8, 0.6, -0.6, 0.8);\n\n// Fractal noise (\"fractional Brownian motion\"): several layers of smooth\n// noise, each twice as fine and half as strong as the last. The first gives\n// the big shapes and the rest add detail, like clouds. Returns about 0 to 1.\nfloat fbm(vec2 point) {\n  // The running total, and how strong the current layer is.\n  float total = 0.0;\n  float strength = 0.5;\n\n  for (int octave = 0; octave < NOISE_OCTAVES; octave++) {\n    // Add this layer at its strength.\n    total += valueNoise(point) * strength;\n    // The next layer is twice as fine. The offset stops the layers lining\n    // up, and the turn stops their grids running the same way, which would\n    // show as faint horizontal and vertical streaks.\n    point = LAYER_TURN * point * 2.0 + 17.0;\n    // And half as strong.\n    strength *= 0.5;\n  }\n  return total;\n}\n\n// Dithering. A screen shows only 256 levels per channel, so a very gentle\n// gradient breaks into visible bands. Adding noise of about one level to a\n// display colour just before it is written breaks the bands up.\n//\n// Two random numbers are added, not one. One alone is equally likely to be\n// anywhere in its range, and the grain it leaves looks stronger in some tones\n// than others. The sum of two lands near the middle most of the time (a\n// triangle-shaped spread), and its grain looks the same in every tone.\nvec3 dither(vec3 display, vec2 pixel) {\n  // Two unrelated random numbers for this pixel. Their sum, less 1, runs\n  // from -1 to 1 and is usually near 0.\n  float noise = hash(pixel) + hash(pixel + vec2(37.0, 17.0)) - 1.0;\n  // One level is 1/255 of the range.\n  return display + noise / 255.0;\n}\n#line 23 0\n#line 1 2\n// Shared colour helpers. PASS pastes this file in place of the line\n// `#include \"color.glsl\"`, and the Compiled view shows it where it lands.\n\n// How much each channel adds to how bright a colour looks. The eye is most\n// sensitive to green and least to blue. These are the standard weights for\n// the colours a screen uses (Rec. 709).\nconst vec3 LUMA_WEIGHTS = vec3(0.2126, 0.7152, 0.0722);\n\n// Luminance: the perceived brightness of a colour as a single number.\nfloat luminance(vec3 color) {\n  return dot(color, LUMA_WEIGHTS);\n}\n\n// A picture stores each channel as a \"display\" value, 0 to 1, which is not\n// the amount of light the screen gives off. The values are bent so that more\n// of them describe dark tones, where the eye sees small differences best.\n// Half grey (0.5) is only about a fifth of the light of white.\n//\n// Anything that behaves like real light, such as a blur, a glow or a mix of\n// two colours, should be worked out on the amount of light and bent back\n// afterwards. toLinear() goes from display values to light, and toDisplay()\n// goes back. This is the sRGB standard's curve: a short straight line near\n// black and a power curve above it.\nvec3 toLinear(vec3 display) {\n  // The straight part, for the darkest values.\n  vec3 low = display / 12.92;\n  // The curved part, for everything else.\n  vec3 high = pow((display + 0.055) / 1.055, vec3(2.4));\n  // step() picks the curved part once a channel is above the join.\n  return mix(low, high, step(0.04045, display));\n}\n\n// The same curve the other way: from an amount of light to a display value.\nvec3 toDisplay(vec3 light) {\n  // Light cannot be negative, and pow() of a negative number is undefined.\n  light = max(light, 0.0);\n  // The straight part, for the darkest values.\n  vec3 low = light * 12.92;\n  // The curved part, for everything else.\n  vec3 high = 1.055 * pow(light, vec3(1.0 / 2.4)) - 0.055;\n  // step() picks the curved part once a channel is above the join.\n  return mix(low, high, step(0.0031308, light));\n}\n\n// OKLab is a way of writing a colour as three numbers that match how people\n// see: x is lightness, and y and z say how green-or-red and how\n// blue-or-yellow it is. Equal steps in those numbers look like equal steps to\n// the eye, which is not true of red, green and blue. So a blend worked out in\n// OKLab passes through clean in-between colours, where a blend of display\n// values sags into a dull grey or brown in the middle.\n//\n// The numbers below are from Björn Ottosson's definition of OKLab, which he\n// placed in the public domain (bottosson.github.io/posts/oklab).\nvec3 lightToOklab(vec3 light) {\n  // Step 1: how strongly each of the eye's three kinds of colour receptor\n  // responds to this light. Each row mixes red, green and blue for one kind.\n  vec3 response = vec3(\n    dot(light, vec3(0.4122214708, 0.5363325363, 0.0514459929)),\n    dot(light, vec3(0.2119034982, 0.6806995451, 0.1073969566)),\n    dot(light, vec3(0.0883024619, 0.2817188376, 0.6299787005))\n  );\n\n  // Step 2: the eye's sense of brightness grows more slowly than the light\n  // does. A cube root models that.\n  vec3 sensed = pow(max(response, 0.0), vec3(1.0 / 3.0));\n\n  // Step 3: combine the three into lightness and the two colour directions.\n  return vec3(\n    dot(sensed, vec3(0.2104542553, 0.7936177850, -0.0040720468)),\n    dot(sensed, vec3(1.9779984951, -2.4285922050, 0.4505937099)),\n    dot(sensed, vec3(0.0259040371, 0.7827717662, -0.8086757660))\n  );\n}\n\n// The same three steps undone in reverse order: from OKLab back to light.\nvec3 oklabToLight(vec3 lab) {\n  // Undo step 3: back to what each kind of receptor sensed.\n  vec3 sensed = vec3(\n    dot(lab, vec3(1.0, 0.3963377774, 0.2158037573)),\n    dot(lab, vec3(1.0, -0.1055613458, -0.0638541728)),\n    dot(lab, vec3(1.0, -0.0894841775, -1.2914855480))\n  );\n\n  // Undo step 2: cubing reverses the cube root.\n  vec3 response = sensed * sensed * sensed;\n\n  // Undo step 1: back to red, green and blue light.\n  return vec3(\n    dot(response, vec3(4.0767416621, -3.3077115913, 0.2309699292)),\n    dot(response, vec3(-1.2684380046, 2.6097574011, -0.3413193965)),\n    dot(response, vec3(-0.0041960863, -0.7034186147, 1.7076147010))\n  );\n}\n\n// Straight from a display colour to OKLab and back, for the common case of\n// blending colours that came from a colour control or a picture.\nvec3 displayToOklab(vec3 display) {\n  return lightToOklab(toLinear(display));\n}\n\nvec3 oklabToDisplay(vec3 lab) {\n  return toDisplay(oklabToLight(lab));\n}\n#line 24 0\n#line 1 3\n// Shared helpers for effects that read the past (`@history N`). PASS pastes\n// this file in place of the line `#include \"history.glsl\"`, and the Compiled\n// view shows it where it lands.\n//\n// The kept frames are the layers of `uHistory`, used as a ring: the newest\n// frame is in layer `uHistoryHead`, the one before it in the layer before\n// that, wrapping round at the end. `uHistoryFrames` says how many layers\n// hold a frame yet, which is fewer than the ring's length for a moment after\n// PASS starts or the stack restarts.\n\n// How many frames the ring can hold: the number in the `@history` tag.\nint historyLength() {\n  // The ring's layers are the texture array's depth.\n  return textureSize(uHistory, 0).z;\n}\n\n// The Image input as it was `framesAgo` frames ago, at a position across the\n// frame. 0 is this frame. A request further back than has been kept reads\n// the oldest frame there is, so a ring still filling up never shows black.\nvec4 pastFrame(vec2 uv, float framesAgo) {\n  // Hold the request inside what has been kept: 0 up to one less than the\n  // number of frames recorded so far.\n  float kept = float(max(uHistoryFrames, 1));\n  float back = clamp(framesAgo, 0.0, kept - 1.0);\n\n  // The two whole frames either side of the request, and how far between\n  // them it falls, so a fractional delay blends two frames smoothly.\n  float older = ceil(back);\n  float newer = floor(back);\n  float blend = back - newer;\n\n  // Walk back round the ring from the newest layer. Adding the length\n  // before taking the remainder keeps the layer number from going negative.\n  float ring = float(historyLength());\n  float newerLayer = mod(float(uHistoryHead) - newer + ring, ring);\n  float olderLayer = mod(float(uHistoryHead) - older + ring, ring);\n\n  // Read both layers at this position and mix them.\n  vec4 newerFrame = texture(uHistory, vec3(uv, newerLayer));\n  vec4 olderFrame = texture(uHistory, vec3(uv, olderLayer));\n  return mix(newerFrame, olderFrame, blend);\n}\n#line 25 0\n\n// How large the monitor appears in the camera's view, as a share of the\n// frame. Small gives a long, narrow tunnel; large a shallow one.\nuniform float uObserverScale; // @ui label=\"Screen size\" group=\"Camera\" min=0.3 max=0.9 step=0.01 default=0.64\n\n// How far the camera is turned against the monitor, in degrees. Each screen\n// inside is turned again by the same amount, so the tunnel twists.\nuniform float uObserverTurn; // @ui label=\"Turn\" group=\"Camera\" min=-30 max=30 step=0.1 default=3\n\n// Where the monitor sits in the camera's view while the pointer rests, in\n// frame heights from the centre.\nuniform vec2 uObserverOffset; // @ui label=\"Offset\" group=\"Camera\" min=-0.3 max=0.3 step=0.005 default=0,0\n\n// How far the pointer moves the monitor around the view. 0 ignores it.\nuniform float uObserverPointer; // @ui label=\"Pointer\" group=\"Camera\" min=0 max=1 step=0.01 default=1\n\n// How much the hand-held camera sways. Each screen in the tunnel shows the\n// sway as it was when that picture was taken, so the tunnel curls.\nuniform float uObserverSway; // @ui label=\"Sway\" group=\"Camera\" min=0 max=1 step=0.01 default=0.25\n\n// Picks a different sway.\nuniform int uObserverSeed; // @ui label=\"Seed\" group=\"Camera\" min=0 max=999 default=7\n\n// How many screens deep the tunnel goes before it ends.\nuniform int uObserverGenerations; // @ui label=\"Generations\" group=\"Time\" min=1 max=12 default=8\n\n// How many frames pass on the way round the loop: each screen shows the\n// picture this many frames before the screen around it.\nuniform float uObserverDelay; // @ui label=\"Delay\" group=\"Time\" min=0 max=8 step=0.5 default=3\n\n// How much picture is lost on each trip through the camera and the screen:\n// softness, contrast and light.\nuniform float uObserverLoss; // @ui label=\"Loss\" group=\"Optics\" min=0 max=1 step=0.01 default=0.35\n\n// How much of the room in front reflects in each screen's glass: a faint\n// copy of the present laid over every screen, so what the monitor hides is\n// still there as a ghost.\nuniform float uObserverReflection; // @ui label=\"Reflection\" group=\"Optics\" min=0 max=0.5 step=0.01 default=0.1\n\n// The colour the screen pushes the picture toward with each generation.\nuniform vec3 uObserverTint; // @ui label=\"Screen tint\" group=\"Optics\" default=#c9d0cf\n\n// How visible the screen's lines are.\nuniform float uObserverScanlines; // @ui label=\"Scan lines\" group=\"Optics\" min=0 max=1 step=0.01 default=0.2\n\n// How wide the monitor's casing is, as a share of the screen's height.\nuniform float uObserverBezel; // @ui label=\"Casing\" group=\"Monitor\" min=0 max=0.12 step=0.001 default=0.035\n\n// The colour of the monitor's casing.\nuniform vec3 uObserverCasingColor; // @ui label=\"Casing colour\" group=\"Monitor\" default=#1c1d1f\n\n// The most screens the tunnel can go through, which bounds the loop below.\nconst int MAX_GENERATIONS = 12;\n\n// The frame rate the delay is turned into seconds at, for the camera's sway.\n// The kept frames are counted in frames, and most screens draw 60 a second.\nconst float ASSUMED_FRAME_RATE = 60.0;\n\n// Soft taps for the blur of a deep screen: five on the good path, one on the\n// low one, where the softening comes from the smaller kept frames instead.\n#if PASS_QUALITY == 1\nconst int BLUR_TAPS = 5;\n#else\nconst int BLUR_TAPS = 1;\n#endif\n\n// Where the camera points at a given moment: x and y are the monitor's centre\n// in frame heights from the middle, z is the turn in radians.\nvec3 cameraAt(float time, vec2 rest) {\n  // A number of the seed's own, so each seed sways differently.\n  float seed = float(uObserverSeed) * 1.618;\n  // Two slow sways side to side and up and down, at unrelated rates so the\n  // path never repeats exactly; a breath every eight seconds or so.\n  vec2 sway = vec2(sin(time * 0.71 + seed), sin(time * 0.53 + seed * 2.3)) * 0.03;\n  // A slower roll of the camera around its own axis, a degree or two.\n  float roll = sin(time * 0.37 + seed * 3.1) * 0.03;\n  // The sway is scaled by its control and added to where the monitor rests.\n  return vec3(rest + sway * uObserverSway, radians(uObserverTurn) + roll * uObserverSway);\n}\n\nvoid main() {\n  // Width divided by height, so the screens keep the frame's shape.\n  float aspect = uResolution.x / uResolution.y;\n  // Half the frame's size in frame heights: the screen's edges, as seen\n  // inside its own picture.\n  vec2 halfFrame = vec2(aspect, 1.0) * 0.5;\n\n  // This pixel in frame heights, measured from the centre of the frame.\n  vec2 point = (vUv - 0.5) * vec2(aspect, 1.0);\n\n  // Where the monitor rests: the offset, moved by the pointer. The pointer\n  // rests at the centre, so by default the tunnel is centred.\n  vec2 rest = uObserverOffset + (uMouse - 0.5) * vec2(aspect, 1.0) * uObserverPointer;\n\n  // The casing's width in the monitor's own units, and a screen size kept\n  // clear of zero so the division below is safe.\n  float scale = max(uObserverScale, 0.05);\n  float casing = uObserverBezel;\n\n  // Walk inward through the screens. `generation` counts the screens this\n  // pixel lies inside; `insideCasing` notes a pixel that lands on a casing.\n  float generation = 0.0;\n  float insideCasing = 0.0;\n  // How far into the casing's width the pixel is, 0 at the glass to 1 at the\n  // outer edge, for its bevel.\n  float casingAcross = 0.0;\n  // The position inside the deepest screen reached, in that screen's\n  // picture's frame heights from its centre.\n  vec2 inner = point;\n  // How wide one real pixel is in the units of the screen being looked\n  // into: it grows as the screens shrink, and softens their edges by one\n  // pixel so they do not stair-step.\n  float pixelWidth = 1.0 / (uResolution.y * scale);\n  // How much of the pixel a casing edge covers where it passes through it,\n  // and at which depth that casing is.\n  float edgeCover = 0.0;\n  float edgeGeneration = 0.0;\n  // Whether the walk has found what this pixel shows: 0 while it is still\n  // on the glass of a screen, 1 once it lands on a casing or beyond one.\n  float found = 0.0;\n  for (int level = 0; level < MAX_GENERATIONS; level++) {\n    // Stop at the chosen depth, or once the pixel's picture is found.\n    if (level >= uObserverGenerations || found > 0.5) {\n      break;\n    }\n    // The camera as it was when the picture at this depth was taken: one\n    // more trip round the loop ago for each screen deeper.\n    float takenAgo = generation * uObserverDelay / ASSUMED_FRAME_RATE;\n    vec3 camera = cameraAt(uTime - takenAgo, rest);\n    // Undo the camera's framing: move to the monitor's centre, turn back,\n    // and enlarge by the screen's size, which lands in the screen's own\n    // picture.\n    vec2 offset = inner - camera.xy;\n    float cosine = cos(-camera.z);\n    float sine = sin(-camera.z);\n    vec2 unframed = mat2(cosine, sine, -sine, cosine) * offset / scale;\n    // How far outside the glass this is on its furthest side, in frame\n    // heights of the screen's picture (negative while on the glass).\n    vec2 beyond = abs(unframed) - halfFrame;\n    float outside = max(beyond.x, beyond.y);\n    // Off the glass: the walk ends here.\n    found = step(0.0, outside);\n    // On the casing, which hides what is behind it, rather than past it.\n    insideCasing = found * step(outside, casing);\n    // How far across the casing, 0 at the glass to 1 at its outer edge.\n    casingAcross = clamp(outside / max(casing, 0.0001), 0.0, 1.0);\n    // How much of the pixel a casing edge covers: just past the casing's\n    // outer edge, or just inside the glass's edge. A pixel-wide ramp each.\n    float pastCasing = 1.0 - smoothstep(casing, casing + pixelWidth, outside);\n    float nearGlass = smoothstep(-pixelWidth, 0.0, outside);\n    edgeCover = casing > 0.0 ? mix(nearGlass, pastCasing, found) : 0.0;\n    edgeGeneration = generation;\n    // Still on the glass: step into the screen and count it. A pixel is\n    // wider again in the units of the screen inside.\n    inner = mix(unframed, inner, found);\n    generation += 1.0 - found;\n    pixelWidth /= mix(scale, 1.0, found);\n  }\n\n  // Back from frame heights to a position on the kept frame, 0 to 1.\n  vec2 innerUv = inner / vec2(aspect, 1.0) + 0.5;\n\n  // How much optical loss has built up over the trips taken, 0 to nearly 1.\n  float loss = 1.0 - pow(1.0 - 0.6 * uObserverLoss, generation);\n\n  // Read the picture as it was, one delay further back for each screen. A\n  // deep screen is blurred: five taps spread by the loss, a share of a\n  // frame height, which is the softening of a lens and a screen together.\n  float framesAgo = generation * uObserverDelay;\n  vec2 spread = vec2(1.0 / aspect, 1.0) * loss * 0.006;\n  vec3 light = vec3(0.0);\n  for (int tap = 0; tap < BLUR_TAPS; tap++) {\n    // The taps sit at the centre and at four points of a small cross, turned\n    // a little each time so the blur is round rather than square.\n    float angle = float(tap) * 1.2566 + 0.4;\n    vec2 shift = tap == 0 ? vec2(0.0) : vec2(cos(angle), sin(angle)) * spread;\n    // Light adds in linear, so each tap is turned into light before summing.\n    light += toLinear(pastFrame(innerUv + shift, framesAgo).rgb);\n  }\n  light /= float(BLUR_TAPS);\n  // Outside every screen the camera sees the room itself, now: read the\n  // Image input at full size rather than the smaller kept copy of it.\n  if (generation < 0.5) {\n    light = toLinear(texture(uInput, vUv).rgb);\n  }\n\n  // Each trip through a screen loses contrast toward the screen's mean\n  // grey, and pulls the colour toward the screen's tint.\n  vec3 tint = toLinear(uObserverTint);\n  float grey = luminance(light);\n  light = mix(light, mix(vec3(grey), tint * grey * 1.4, 0.5), loss * 0.7);\n  // And a screen is darker than the scene it films: a share of the light is\n  // lost per trip, so the tunnel recedes into shadow.\n  light *= pow(1.0 - 0.25 * uObserverLoss, generation);\n\n  // A screen also darkens toward its own edges, the falloff of a lens.\n  // Measured inside the deepest screen, only when there is one.\n  vec2 fromCentre = inner / halfFrame;\n  float falloff = 1.0 - 0.18 * dot(fromCentre, fromCentre) * min(generation, 1.0);\n  light *= falloff;\n\n  // Scan lines on the glass: rows of the screen's picture, a thousandth of\n  // its height apart at the outer screen, so they shrink with each screen.\n  // Their spacing in real pixels is that scaled by the screens' sizes, and\n  // they fade once it is under three pixels, before they could shimmer.\n  float rowSpacingPixels = uResolution.y * pow(scale, generation) / 180.0;\n  float lineFade = smoothstep(2.0, 4.0, rowSpacingPixels) * min(generation, 1.0);\n  float rows = 0.5 + 0.5 * cos(inner.y * 180.0 * 6.2832);\n  light *= 1.0 - uObserverScanlines * 0.5 * rows * lineFade;\n\n  // The glass reflects the room in front of it, which is the present picture\n  // seen from where the camera stands: added as light on every screen, a\n  // little stronger toward the top of the glass where the room is brighter.\n  vec3 present = toLinear(texture(uInput, vUv).rgb);\n  float glassHeight = clamp(inner.y + 0.5, 0.0, 1.0);\n  light += present * uObserverReflection * (0.6 + 0.4 * glassHeight) * min(generation, 1.0);\n\n  // The monitor's casing: its colour, lit a little more along the inner rim\n  // where the bevel faces the room.\n  vec3 casingLight = toLinear(uObserverCasingColor) * (1.0 + 0.6 * smoothstep(0.35, 0.0, casingAcross));\n  // The casing lies at the depth it was found at, so it loses light too.\n  casingLight *= pow(1.0 - 0.25 * uObserverLoss, generation);\n  light = mix(light, casingLight, insideCasing);\n  // A casing edge passing through the pixel covers its share of it, in the\n  // light of the depth that casing sits at.\n  vec3 edgeLight = toLinear(uObserverCasingColor) * pow(1.0 - 0.25 * uObserverLoss, edgeGeneration);\n  light = mix(light, edgeLight, edgeCover * (1.0 - insideCasing));\n\n  // Back to a display colour, dithered so the dark tunnel does not band.\n  fragColor = vec4(dither(toDisplay(light), gl_FragCoord.xy), 1.0);\n}\n",
+        "particles": 0,
+        "feedback": false,
+        "pyramid": 0,
+        "iterate": 0,
+        "iterateLevel": 0,
+        "simulate": 0,
+        "stateShare": 1,
+        "states": 1,
+        "history": 32,
+        "historyShare": 0.5,
+        "inputs": [
+          "uInput"
+        ],
+        "uniforms": [
+          {
+            "name": "uObserverScale",
+            "key": "uObserverScale",
+            "type": "float",
+            "value": 0.72
+          },
+          {
+            "name": "uObserverTurn",
+            "key": "uObserverTurn",
+            "type": "float",
+            "value": 0
+          },
+          {
+            "name": "uObserverOffset",
+            "key": "uObserverOffset",
+            "type": "vec2",
+            "value": [
+              0,
+              0
+            ]
+          },
+          {
+            "name": "uObserverPointer",
+            "key": "uObserverPointer",
+            "type": "float",
+            "value": 1
+          },
+          {
+            "name": "uObserverSway",
+            "key": "uObserverSway",
+            "type": "float",
+            "value": 0.1
+          },
+          {
+            "name": "uObserverSeed",
+            "key": "uObserverSeed",
+            "type": "int",
+            "value": 7
+          },
+          {
+            "name": "uObserverGenerations",
+            "key": "uObserverGenerations",
+            "type": "int",
+            "value": 4
+          },
+          {
+            "name": "uObserverDelay",
+            "key": "uObserverDelay",
+            "type": "float",
+            "value": 3
+          },
+          {
+            "name": "uObserverLoss",
+            "key": "uObserverLoss",
+            "type": "float",
+            "value": 0.25
+          },
+          {
+            "name": "uObserverReflection",
+            "key": "uObserverReflection",
+            "type": "float",
+            "value": 0.05
+          },
+          {
+            "name": "uObserverTint",
+            "key": "uObserverTint",
+            "type": "vec3",
+            "value": [
+              0.788235294117647,
+              0.8156862745098039,
+              0.8117647058823529
+            ]
+          },
+          {
+            "name": "uObserverScanlines",
+            "key": "uObserverScanlines",
+            "type": "float",
+            "value": 0
+          },
+          {
+            "name": "uObserverBezel",
+            "key": "uObserverBezel",
+            "type": "float",
+            "value": 0.02
+          },
+          {
+            "name": "uObserverCasingColor",
+            "key": "uObserverCasingColor",
+            "type": "vec3",
+            "value": [
+              0.10980392156862745,
+              0.11372549019607843,
+              0.12156862745098039
+            ]
+          }
+        ]
+      }
+    ],
+    "steps": [
+      {
+        "layer": 0,
+        "inputs": [],
+        "output": 0,
+        "target": 0,
+        "blend": null
+      },
+      {
+        "layer": 1,
+        "inputs": [
+          4
+        ],
+        "output": 0,
+        "target": 1,
+        "blend": null
+      }
+    ],
+    "targets": 2,
+    "output": 5,
+    "reads": {
+      "a": false,
+      "b": false,
+      "depth": false
+    },
+    "fit": {
+      "a": "fill",
+      "b": "fill",
+      "depth": "fill"
+    },
+    "depthWhite": "near",
+    "progress": 0,
+    "audio": {
+      "sensitivity": 1,
+      "smoothing": 0.3
+    },
+    "drives": [],
+    "hearsSound": false,
+    "timeline": null
+  },
+  "media": {
+    "a": null,
+    "b": null,
+    "depth": null
+  },
+  "shots": [],
+  "controls": {
+    "slicing-object": {
+      "key": "uSlicingObject",
+      "type": "int",
+      "value": 0
+    },
+    "slicing-solid": {
+      "key": "uSlicingSolid",
+      "type": "bool",
+      "value": false
+    },
+    "slicing-thickness": {
+      "key": "uSlicingThickness",
+      "type": "float",
+      "value": 0.07
+    },
+    "slicing-julia": {
+      "key": "uSlicingJulia",
+      "type": "vec2",
+      "value": [
+        -0.291,
+        -0.399
+      ]
+    },
+    "slicing-depth": {
+      "key": "uSlicingDepth",
+      "type": "float",
+      "value": 0
+    },
+    "slicing-sweep": {
+      "key": "uSlicingSweep",
+      "type": "float",
+      "value": 0.6
+    },
+    "slicing-speed": {
+      "key": "uSlicingSpeed",
+      "type": "float",
+      "value": 2
+    },
+    "slicing-turn": {
+      "key": "uSlicingTurn",
+      "type": "float",
+      "value": 0.3
+    },
+    "slicing-color": {
+      "key": "uSlicingColor",
+      "type": "vec3",
+      "value": [
+        0.8941176470588236,
+        0.8666666666666667,
+        0.8156862745098039
+      ]
+    },
+    "slicing-ground": {
+      "key": "uSlicingGround",
+      "type": "vec3",
+      "value": [
+        0.8117647058823529,
+        0.792156862745098,
+        0.7568627450980392
+      ]
+    },
+    "slicing-growth": {
+      "key": "uSlicingGrowth",
+      "type": "float",
+      "value": 0
+    },
+    "slicing-pointer": {
+      "key": "uSlicingPointer",
+      "type": "float",
+      "value": 0.5
+    },
+    "slicing-seed": {
+      "key": "uSlicingSeed",
+      "type": "int",
+      "value": 0
+    },
+    "slicing-steps": {
+      "key": "uSlicingSteps",
+      "type": "int",
+      "value": 90
+    },
+    "observer-scale": {
+      "key": "uObserverScale",
+      "type": "float",
+      "value": 0.72
+    },
+    "observer-turn": {
+      "key": "uObserverTurn",
+      "type": "float",
+      "value": 0
+    },
+    "observer-offset": {
+      "key": "uObserverOffset",
+      "type": "vec2",
+      "value": [
+        0,
+        0
+      ]
+    },
+    "observer-pointer": {
+      "key": "uObserverPointer",
+      "type": "float",
+      "value": 1
+    },
+    "observer-sway": {
+      "key": "uObserverSway",
+      "type": "float",
+      "value": 0.1
+    },
+    "observer-seed": {
+      "key": "uObserverSeed",
+      "type": "int",
+      "value": 7
+    },
+    "observer-generations": {
+      "key": "uObserverGenerations",
+      "type": "int",
+      "value": 4
+    },
+    "observer-delay": {
+      "key": "uObserverDelay",
+      "type": "float",
+      "value": 3
+    },
+    "observer-loss": {
+      "key": "uObserverLoss",
+      "type": "float",
+      "value": 0.25
+    },
+    "observer-reflection": {
+      "key": "uObserverReflection",
+      "type": "float",
+      "value": 0.05
+    },
+    "observer-tint": {
+      "key": "uObserverTint",
+      "type": "vec3",
+      "value": [
+        0.788235294117647,
+        0.8156862745098039,
+        0.8117647058823529
+      ]
+    },
+    "observer-scanlines": {
+      "key": "uObserverScanlines",
+      "type": "float",
+      "value": 0
+    },
+    "observer-bezel": {
+      "key": "uObserverBezel",
+      "type": "float",
+      "value": 0.02
+    },
+    "observer-casing-color": {
+      "key": "uObserverCasingColor",
+      "type": "vec3",
+      "value": [
+        0.10980392156862745,
+        0.11372549019607843,
+        0.12156862745098039
+      ]
+    }
+  },
+  "poster": "data:image/webp;base64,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"
+}

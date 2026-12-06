@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="dark" />
     <meta
       name="description"
-      content="Effects made in PASS, a real-time WebGL2 tool for post-processing and transitions, playing live in the PASS Player."
+      content="Effects and simulations made in PASS, a real-time WebGL2 tool for post-processing, transitions and emergent systems, playing live in the PASS Player."
     />
     <link rel="icon" type="image/svg+xml" href="../public/favicon.svg" />
     <link rel="stylesheet" href="./src/gallery.css" />
@@ -17,18 +17,15 @@
       <header class="gallery__aside">
         <h1 class="gallery__wordmark">PASS</h1>
         <p class="gallery__intro">
-          Effects made in PASS, a real-time WebGL2 tool for designing and stacking post-processing
-          and transitions. Every piece here is playing live in the PASS Player, the same shaders the
-          studio sends to the GPU.
+          Effects and simulations made in PASS, a real-time WebGL2 tool for designing and stacking
+          post-processing, transitions and emergent systems. Every piece here is playing live in the
+          PASS Player, the same shaders the studio sends to the GPU.
         </p>
         <nav class="gallery__links" aria-label="PASS">
           <a class="button button--primary gallery__link" href="studio/">Open PASS</a>
         </nav>
       </header>
-      <main class="gallery__main">
-        <h2 class="label gallery__heading">Pieces</h2>
-        <ul class="gallery__grid" id="pieces"></ul>
-      </main>
+      <main class="gallery__main" id="groups"></main>
     </div>
     <script type="module" src="./src/main.ts"></script>
   </body>

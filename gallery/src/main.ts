@@ -1,7 +1,8 @@
 import type { PieceCard } from './piece-card';
+import { el } from '../../src/ui/dom';
 import { createPieceCard } from './piece-card';
 import { createPieceDialog } from './piece-dialog';
-import { PIECES } from './pieces';
+import { PIECE_GROUPS } from './pieces';
 import { createPlayback } from './playback';
 
 /**
@@ -14,9 +15,9 @@ const PLAYING_LIMIT = 6;
 /** How much of a piece must be in view before it plays. */
 const IN_VIEW = 0.25;
 
-const grid = document.getElementById('pieces');
-if (!grid) {
-  throw new Error('The gallery page has no #pieces list.');
+const main = document.getElementById('groups');
+if (!main) {
+  throw new Error('The gallery page has no #groups element.');
 }
 
 // Someone who has asked for less motion sees the posters until they open a piece.
@@ -26,12 +27,28 @@ const dialog = createPieceDialog((open) => {
   playback.hold(open);
 });
 
-const cards = PIECES.map((piece) =>
-  createPieceCard(piece, (chosen, file) => {
-    dialog.open(chosen, file);
-  }),
-);
-grid.append(...cards.map((card) => card.element));
+const cards: PieceCard[] = [];
+PIECE_GROUPS.forEach((group, index) => {
+  const groupCards = group.pieces.map((piece) =>
+    createPieceCard(piece, (chosen, file) => {
+      dialog.open(chosen, file);
+    }),
+  );
+  cards.push(...groupCards);
+  // Each group is a section named by its heading, with its note and its grid.
+  const headingId = `group-${String(index)}`;
+  main.append(
+    el('section', { class: 'gallery__group', attrs: { 'aria-labelledby': headingId } }, [
+      el('h2', { class: 'label gallery__heading', text: group.title, attrs: { id: headingId } }),
+      el('p', { class: 'gallery__note', text: group.note }),
+      el(
+        'ul',
+        { class: 'gallery__grid' },
+        groupCards.map((card) => card.element),
+      ),
+    ]),
+  );
+});
 
 const byElement = new Map<Element, PieceCard>(cards.map((card) => [card.element, card]));
 const observer = new IntersectionObserver(

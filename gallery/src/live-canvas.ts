@@ -23,6 +23,19 @@ async function picturesReady(file: PlayerFile): Promise<void> {
   );
 }
 
+/** The width of a piece's poster in pixels, or 0 if it has none or it cannot be decoded. */
+async function posterWidth(file: PlayerFile): Promise<number> {
+  if (file.poster === null) {
+    return 0;
+  }
+  const image = new Image();
+  image.src = file.poster;
+  return image.decode().then(
+    () => image.naturalWidth,
+    () => 0,
+  );
+}
+
 /**
  * Play a piece on a new canvas in `frame`, over its poster. A context once
  * given back cannot be had again from the same canvas, so each start makes
@@ -42,7 +55,11 @@ export function playOn(frame: HTMLElement, file: PlayerFile): LiveCanvas | null 
     return null;
   }
   let disposed = false;
-  void picturesReady(file).then(() => {
+  void Promise.all([picturesReady(file), posterWidth(file)]).then(([, width]) => {
+    // A simulation drawn smaller than it was made looks coarser and runs
+    // differently, so a small card draws at the poster's width, which is
+    // the preview's when the piece was exported, and is scaled down.
+    player?.setMinimumWidth(width);
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         if (!disposed) {
