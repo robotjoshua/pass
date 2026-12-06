@@ -88,8 +88,9 @@ const BLOCK_COMMENT = /\/\*[\s\S]*?\*\//g;
 /** The names of the samplers a shader declares for itself, in order. */
 export function parseSamplers(source: string): InputSocket[] {
   const samplers: InputSocket[] = [];
-  // A declaration inside a block comment is not a real uniform.
-  for (const line of source.replace(BLOCK_COMMENT, '').split('\n')) {
+  // A declaration inside a block comment is not a real uniform. Lines may
+  // end in CR LF, which the pattern's `$` would not match before.
+  for (const line of source.replace(BLOCK_COMMENT, '').split(/\r?\n/)) {
     const [, name, comment = ''] = SAMPLER_LINE.exec(line) ?? [];
     if (name !== undefined && !BUILT_IN_SAMPLERS.includes(name)) {
       const [, quoted, bare] = LABEL.exec(comment) ?? [];
