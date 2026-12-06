@@ -6,7 +6,8 @@ const INPUTS: readonly InputName[] = ['a', 'b', 'depth'];
 /**
  * Play a Player file on a canvas until `dispose()` is called. The canvas is
  * drawn at its size on the page times the display's pixel ratio, so it stays
- * sharp, and the stack's own pictures are shown until you give it others.
+ * sharp, or wider if `setMinimumWidth` asks, and the stack's own pictures
+ * are shown until you give it others.
  * Throws if the browser has no WebGL2.
  */
 export function createPlayer(canvas: HTMLCanvasElement, file: PlayerFile): PassPlayer {
@@ -54,6 +55,8 @@ export function createPlayer(canvas: HTMLCanvasElement, file: PlayerFile): PassP
   });
 
   let startedAt: number | null = null;
+  /** The fewest pixels wide to draw, from `setMinimumWidth`. */
+  let minimumWidth = 0;
   const draw = (now: number): void => {
     if (startedAt === null && waiting > 0) {
       frame = requestAnimationFrame(draw);
@@ -61,10 +64,10 @@ export function createPlayer(canvas: HTMLCanvasElement, file: PlayerFile): PassP
     }
     startedAt ??= now;
     const scale = window.devicePixelRatio;
-    runtime.resize(
-      Math.max(1, Math.round(canvas.clientWidth * scale)),
-      Math.max(1, Math.round(canvas.clientHeight * scale)),
-    );
+    const shown = Math.max(1, Math.round(canvas.clientWidth * scale));
+    // Below the minimum, the frame grows to it and keeps the canvas's shape.
+    const width = Math.max(shown, minimumWidth);
+    runtime.resize(width, Math.max(1, Math.round((canvas.clientHeight * scale * width) / shown)));
     runtime.render((now - startedAt) / 1000);
     frame = requestAnimationFrame(draw);
   };
@@ -102,6 +105,9 @@ export function createPlayer(canvas: HTMLCanvasElement, file: PlayerFile): PassP
     },
     setAudio: (source) => {
       runtime.setAudio(source);
+    },
+    setMinimumWidth: (pixels) => {
+      minimumWidth = Math.max(0, Math.round(pixels));
     },
     dispose: () => {
       disposed = true;

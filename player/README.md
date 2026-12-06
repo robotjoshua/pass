@@ -55,7 +55,11 @@ player.dispose();
 ```
 
 `createPlayer` draws every frame until `dispose()`, at the canvas's size on
-the page times the display's pixel ratio. `dispose()` gives the WebGL context
+the page times the display's pixel ratio. A simulation's patterns are
+measured in its own pixels, so a stack that simulates looks coarser on a
+small canvas than it did in PASS; `player.setMinimumWidth(pixels)` draws it
+at least that wide, the height following the canvas's shape, and the
+browser scales the picture down to fit. `dispose()` gives the WebGL context
 back to the browser, which matters on a page with many players: browsers keep
 only about 16 contexts at once.
 

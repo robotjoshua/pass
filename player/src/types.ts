@@ -78,6 +78,14 @@ export interface PassPlayer {
   readonly duration: number;
   /** Choose the sound the driven controls follow, or null for none. */
   setAudio(source: SoundSource | null): void;
+  /**
+   * Draw at least this many pixels wide however small the canvas is on the
+   * page, the height following the canvas's shape. A simulation's patterns
+   * are measured in its own pixels, so one drawn much smaller than it was
+   * made looks coarser and runs differently; give it the width it was made
+   * at, such as its poster's. 0, the default, draws at the canvas's size.
+   */
+  setMinimumWidth(pixels: number): void;
   /** Stop drawing and give the canvas's WebGL context back to the browser. */
   dispose(): void;
 }
