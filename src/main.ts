@@ -1,7 +1,7 @@
 import { FileOutput, Keyboard } from 'lucide';
 import { createControlsPanel } from './controls/controls-panel';
 import { parseUniforms } from './controls/uniform-parser';
-import type { UniformSpec } from './controls/uniform-spec';
+import type { FloatSpec, IntSpec, UniformSpec } from './controls/uniform-spec';
 import { isDefault, resolveBindings } from './controls/uniform-values';
 import { debounce } from './editor/debounce';
 import type { ShaderError } from './editor/shader-errors';
@@ -48,9 +48,14 @@ import {
   recordSound,
 } from './presets/saved-inputs';
 import { fetchLinkedStack } from './presets/stack-link';
+import { buildComposition } from './presets/composition-stack';
+import { COMPOSITIONS, compositionStill } from './presets/compositions';
 import { isStackFile, recallSession, recallStack, rememberStack } from './presets/stack-storage';
 import type { FrameInputs } from './renderer/frame-inputs';
+import { TICK } from './renderer/frame-inputs';
 import type { Quality } from './renderer/prelude';
+import { assembleSource } from './renderer/prelude';
+import { readShaderTraits } from './renderer/shader-traits';
 import { startRenderLoop } from './renderer/render-loop';
 import { Renderer } from './renderer/renderer';
 import type { Effect } from './shaders/effects';
@@ -58,7 +63,8 @@ import { EFFECTS, FIRST_EFFECT_ID, findEffect } from './shaders/effects';
 import type { ShaderHeader } from './shaders/shader-header';
 import { parseShaderHeader } from './shaders/shader-header';
 import type { Layer, Point } from './stack/layer';
-import { DEPTH_INPUT, SECOND_INPUT, parseSockets } from './stack/sockets';
+import { fieldByKind } from './stack/fields';
+import { DEPTH_INPUT, SECOND_INPUT, outputField, parseSockets } from './stack/sockets';
 import { createStack } from './stack/stack';
 import type { Key, Shot, ShotSource, Timeline } from './stack/timeline';
 import {
@@ -86,6 +92,7 @@ import { createAudioRow } from './ui/audio-row';
 import { createCodePanel } from './ui/code-panel';
 import { emptyState, iconButton } from './ui/dom';
 import type { ExportDialog } from './ui/export-dialog';
+import type { InfoPasses, InfoSocket } from './ui/info-panel';
 import { renderInfoPanel } from './ui/info-panel';
 import type { ShotOnShow } from './ui/input-panel';
 import { createInputPanel } from './ui/input-panel';
@@ -93,7 +100,9 @@ import type { PreviewView, RightTab } from './ui/layout-store';
 import { createLibraryPanel, groupEffects } from './ui/library-panel';
 import { createPerfControls } from './ui/perf-controls';
 import { createPerfReadout } from './ui/perf-readout';
+import type { FieldChoice } from './ui/preview-bar';
 import { createPreviewBar } from './ui/preview-bar';
+import { createCompareOverlay } from './ui/compare-overlay';
 import type { Scratch } from './ui/scratch';
 import { SCRATCH_ID, createScratch } from './ui/scratch';
 import { createShortcutSheet } from './ui/shortcut-sheet';
@@ -102,6 +111,7 @@ import { formatModifier, installShortcuts } from './ui/shortcuts';
 import { createStackPanel } from './ui/stack-panel';
 import type { KeptFiles, MissingInputs, WorkingStack } from './ui/stack-menu';
 import { createStackMenu } from './ui/stack-menu';
+import { openCompositionsDialog } from './ui/compositions-dialog';
 import { capturePreviewStill } from './ui/preview-still';
 import type { KeyView, ShotChoice } from './ui/timeline-strip';
 import { createTimelineStrip } from './ui/timeline-strip';
@@ -226,9 +236,28 @@ function start(): void {
   installTooltips();
 
   // One object reused every frame, so the render loop allocates nothing.
-  const frame: FrameInputs = { time: 0, mouseX: 0.5, mouseY: 0.5, progress: 0 };
+  const frame: FrameInputs = {
+    time: 0,
+    mouseX: 0.5,
+    mouseY: 0.5,
+    progress: 0,
+    sound: new Float32Array(4),
+  };
   /** Where the Progress slider is, which transitions follow while no timeline plays. */
   let sliderProgress = 0;
+  /**
+   * The stack's own clock, which `uTime` and the simulations follow: the
+   * loop's time less any time spent held. Holding stops it, and a step moves
+   * it on by exactly one tick while held.
+   */
+  let stackTime = 0;
+  /** The loop's time at the last frame, or null before the first. */
+  let loopTime: number | null = null;
+  let held = false;
+  /** Whether the next frame moves held time on by one tick. */
+  let stepping = false;
+  /** The field shown in place of the result, as `layerId:output`, or null. */
+  let inspected: string | null = null;
   const previewBar = createPreviewBar(shell.previewBar, {
     onView: (next) => {
       setView(next);
@@ -244,6 +273,28 @@ function start(): void {
     },
     onSaveToLayer: () => {
       saveScratchToLayer();
+    },
+    onHold: (next) => {
+      setHeld(next);
+    },
+    onStep: () => {
+      stepTime();
+    },
+    onRestart: () => {
+      restartTime();
+    },
+    onReseed: () => {
+      reseed();
+    },
+    onCompare: (next) => {
+      setCompare(next ? 0.5 : null);
+    },
+    onFullscreen: () => {
+      toggleFullscreen();
+    },
+    fields: () => fieldChoices(),
+    onField: (id) => {
+      showField(id);
     },
   });
 
@@ -280,6 +331,133 @@ function start(): void {
 
   const stack = createStack();
   const compiles = new Map<string, LayerCompile>();
+
+  /** Hold the stack's time where it is, or let it run again. */
+  const setHeld = (next: boolean): void => {
+    held = next;
+    previewBar.setHeld(next);
+  };
+  /** Move time on by exactly one tick, holding it first if it runs. */
+  const stepTime = (): void => {
+    setHeld(true);
+    stepping = true;
+  };
+  /** Start time again at 0, and every simulation, history and feedback with it. */
+  const restartTime = (): void => {
+    stackTime = 0;
+    renderer.restart();
+    scratch?.renderer.restart();
+  };
+
+  /**
+   * The seed control of a layer, if it has one that a number can set: the
+   * uniform whose name ends in `Seed`, since each effect names its own
+   * (`uMemorySeed`, `uLensSeed`) so an export can tell them apart.
+   */
+  const seedOf = (layer: Layer): FloatSpec | IntSpec | null => {
+    const spec = compiles.get(layer.id)?.specs.find((each) => /^u[A-Za-z]*Seed$/.test(each.name));
+    return spec?.type === 'float' || spec?.type === 'int' ? spec : null;
+  };
+  /**
+   * Give every layer that has a seed a new one, within its range and on its
+   * steps, and start again, so each simulation grows from the new seed.
+   */
+  const reseed = (): void => {
+    for (const layer of stack.layers) {
+      const spec = seedOf(layer);
+      if (!spec) {
+        continue;
+      }
+      const step = spec.type === 'float' ? spec.step : 1;
+      const choices = Math.floor((spec.max - spec.min) / step) + 1;
+      const value = spec.min + Math.floor(Math.random() * choices) * step;
+      stack.setValues(
+        layer.id,
+        new Map([...layer.values, [spec.name, { name: spec.name, type: spec.type, value }]]),
+      );
+    }
+    restartTime();
+  };
+  const showSeedable = (): void => {
+    previewBar.setSeedable(stack.layers.some((layer) => seedOf(layer) !== null));
+  };
+
+  const compareOverlay = createCompareOverlay(
+    shell.stage,
+    scratch?.canvas ?? shell.canvas,
+    (split) => {
+      renderer.setCompare(split);
+      scratch?.renderer.setCompare(split);
+    },
+  );
+  /** Show input A to the left of a split and the result to its right, or stop with null. */
+  let comparing = false;
+  const setCompare = (split: number | null): void => {
+    comparing = split !== null;
+    renderer.setCompare(split);
+    scratch?.renderer.setCompare(split);
+    compareOverlay.show(split);
+    previewBar.setCompare(split !== null);
+  };
+
+  /** Show the preview on the whole screen, or leave full screen. */
+  const toggleFullscreen = (): void => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+    } else {
+      void shell.stage.requestFullscreen();
+    }
+  };
+  document.addEventListener('fullscreenchange', () => {
+    previewBar.setFullscreen(document.fullscreenElement !== null);
+  });
+
+  /** Every node output in the stack that carries a field, for the field view. */
+  const fieldChoices = (): FieldChoice[] =>
+    stack.layers.flatMap((layer) => {
+      if (layer.bypass) {
+        return [];
+      }
+      const sockets = parseSockets(layer.source);
+      const name = compiles.get(layer.id)?.header.name ?? 'Layer';
+      return sockets.outputs.flatMap((label, output) =>
+        outputField(sockets, output) === null
+          ? []
+          : [{ id: `${layer.id}:${String(output)}`, label: `${name} · ${label}` }],
+      );
+    });
+  /**
+   * Show a field in place of the result, drawn the way its kind is read, or
+   * the result again for null or a field that is no longer there.
+   */
+  const showField = (id: string | null): void => {
+    const choice = fieldChoices().find((each) => each.id === id);
+    const at = choice ? choice.id.lastIndexOf(':') : -1;
+    const layerId = choice ? choice.id.slice(0, at) : '';
+    const output = choice ? Number(choice.id.slice(at + 1)) : 0;
+    const layer = stack.layers.find((each) => each.id === layerId);
+    const field = layer ? fieldByKind(outputField(parseSockets(layer.source), output) ?? '') : null;
+    if (!choice || !field) {
+      inspected = null;
+      renderer.setInspection(null);
+      previewBar.setField(null);
+      return;
+    }
+    inspected = choice.id;
+    renderer.setInspection({
+      source: { kind: 'layer', id: layerId, output },
+      view: field.view,
+      scale: field.scale,
+    });
+    previewBar.setField(choice.label);
+  };
+  /** Show the next field in the stack, after the last one, the result again. */
+  const nextField = (): void => {
+    const choices = fieldChoices();
+    const at = choices.findIndex((each) => each.id === inspected);
+    showField(choices[at + 1]?.id ?? null);
+  };
+
   /** Layers whose source has been edited since they were last compiled. */
   const edited = new Set<string>();
 
@@ -1035,6 +1213,7 @@ function start(): void {
   };
   const compileLayer = (layer: Layer): void => {
     compiles.set(layer.id, compileWith(renderer, layer, compiles.get(layer.id)));
+    showSeedable();
   };
 
   /** The scratch's last compile, kept apart from the stack's layers. */
@@ -1210,7 +1389,51 @@ function start(): void {
           },
     );
     followKeys();
-    renderInfoPanel(shell.tabs.panel('info'), compile.header);
+    renderInfoPanel(shell.tabs.panel('info'), compile.header, describePasses(layer, !working));
+  };
+
+  /**
+   * What a layer reads, writes and keeps, for the Info tab: each input with
+   * what it carries and whether a wire feeds it, each output with its field's
+   * contract, and the state, history or feedback it keeps between frames.
+   * The scratch has no wires, so its inputs are not judged.
+   */
+  const describePasses = (layer: Layer, wired: boolean): InfoPasses => {
+    const sockets = parseSockets(layer.source);
+    const assembled = assembleSource(layer.source, perf.quality);
+    const traits = readShaderTraits(layer.source, assembled.particleCount !== null);
+    const reads = sockets.inputs.map((socket): InfoSocket => {
+      const field = socket.field ? fieldByKind(socket.field) : undefined;
+      const carries = field ? `${field.label} field.` : 'Picture.';
+      const plugged = layer.inputs.get(socket.name) !== undefined;
+      const state = !wired
+        ? ''
+        : plugged
+          ? ' Wired.'
+          : socket.required
+            ? ' Needed, and not wired: it reads 0.'
+            : ' Not wired: it reads 0.';
+      return { label: socket.label, detail: carries + state };
+    });
+    const writes = sockets.outputs.map((label, output): InfoSocket => {
+      const field = fieldByKind(outputField(sockets, output) ?? '');
+      return { label, detail: field ? field.contract : 'Picture.' };
+    });
+    const share = Math.round(traits.simulationScale * 100);
+    const keeps = [
+      ...(traits.simulationSteps > 0
+        ? [
+            assembled.particleCount === null
+              ? `A simulation's state at ${String(share)}% of the frame each way, ${String(traits.simulationSteps)} steps each sixtieth of a second${assembled.secondState ? ', in two textures' : ''}.`
+              : `The state of ${assembled.particleCount.toLocaleString('en')} points, ${String(traits.simulationSteps)} steps each sixtieth of a second.`,
+          ]
+        : []),
+      ...(traits.historyFrames > 0
+        ? [`The last ${String(traits.historyFrames)} frames of its Image input.`]
+        : []),
+      ...(traits.keepsFeedback ? ['Its own last frame.'] : []),
+    ];
+    return { reads, writes, keeps };
   };
 
   /** Compile every layer whose source has been edited since its last compile. */
@@ -1267,6 +1490,9 @@ function start(): void {
           }
         }
         renderer.setStack(stack.layers, stack.output);
+        // The field on show may have gone with its layer.
+        showField(inspected);
+        showSeedable();
         collectDriven();
         // A layer that came or went can turn a transition into a cut or back.
         applyTimeline();
@@ -1740,6 +1966,21 @@ function start(): void {
     onStatus: (message) => {
       previewBar.setStatus(message);
     },
+    onCompositions: () => {
+      openCompositionsDialog({
+        compositions: COMPOSITIONS,
+        still: compositionStill,
+        onOpen: (composition) => {
+          // A composition names library effects, so one the library has
+          // lost is reported rather than opened half-built.
+          try {
+            stackMenu.openBuilt(buildComposition(composition, EFFECTS), composition.name);
+          } catch (error) {
+            previewBar.setStatus(error instanceof Error ? error.message : String(error));
+          }
+        },
+      });
+    },
   });
 
   // Start from the last visit's stack, or from one effect on a first visit.
@@ -1776,13 +2017,22 @@ function start(): void {
         );
         const passes = renderer.measure().passes.length;
         const size = `${shell.canvas.width} × ${shell.canvas.height}`;
+        const pointSimulation = stack.layers.find((layer) => {
+          const assembled = assembleSource(layer.source, perf.quality);
+          return assembled.particleCount !== null && assembled.simulates;
+        });
         const selected = stack.selected;
         return {
-          summary: `${passes} ${passes === 1 ? 'pass' : 'passes'} · ${perf.quality === 'high' ? 'High' : 'Low'} quality · ${size}`,
+          summary: `${passes} ${passes === 1 ? 'pass' : 'passes'} · ${perf.quality.charAt(0).toUpperCase()}${perf.quality.slice(1)} quality · ${size}`,
           // Exported code holds each shader as it is written now, so a shader
           // that does not compile would give an export that does not run.
           problem: broken
             ? `${compiles.get(broken.id)?.header.name ?? 'A layer'} has a shader error. Fix it to export code.`
+            : null,
+          // three.js has no transform feedback, which a particle simulation
+          // keeps its points' state with.
+          threeProblem: pointSimulation
+            ? `${compiles.get(pointSimulation.id)?.header.name ?? 'A layer'} keeps its points' state with transform feedback, which three.js cannot run. The other formats can.`
             : null,
           layerName: selected ? (compiles.get(selected.id)?.header.name ?? '') : null,
           size,
@@ -2065,6 +2315,27 @@ function start(): void {
     },
     { key: 'e', group: 'Stack', description: 'Export', run: openExport },
     { key: 'k', group: 'Timeline', description: 'Play or pause', run: togglePlay },
+    {
+      key: ' ',
+      group: 'Time',
+      description: 'Hold or run time',
+      run: () => {
+        setHeld(!held);
+      },
+    },
+    { key: '.', group: 'Time', description: 'Step one tick', run: stepTime },
+    { key: 'r', group: 'Time', description: 'Restart', run: restartTime },
+    { key: 'r', shift: true, group: 'Time', description: 'New seed', run: reseed },
+    { key: 'v', group: 'View', description: 'Next field', run: nextField },
+    {
+      key: 'c',
+      group: 'View',
+      description: 'Compare with input A',
+      run: () => {
+        setCompare(comparing ? null : 0.5);
+      },
+    },
+    { key: 'f', group: 'View', description: 'Full screen', run: toggleFullscreen },
   ];
   const sheet = createShortcutSheet(shortcuts);
   // Added after the sheet exists, because this shortcut opens the sheet itself.
@@ -2143,8 +2414,23 @@ function start(): void {
 
   startRenderLoop((seconds, now) => {
     frameTimer.tick(now);
-    frame.time = seconds;
+    // The stack's clock moves on by the time that passed, unless held, when
+    // only a step moves it, by exactly one tick.
+    const passed = loopTime === null ? 0 : Math.min(Math.max(seconds - loopTime, 0), 0.1);
+    loopTime = seconds;
+    if (!held) {
+      stackTime += passed;
+    } else if (stepping) {
+      stackTime += TICK;
+      stepping = false;
+    }
+    frame.time = stackTime;
     bands.update(seconds);
+    // Every shader hears the sound through `uSound`, in the bands' order.
+    frame.sound[0] = bands.values.level;
+    frame.sound[1] = bands.values.bass;
+    frame.sound[2] = bands.values.mid;
+    frame.sound[3] = bands.values.treble;
     // A shape key that follows the sound is set before its model is posed.
     for (const shape of drivenShapes) {
       shape.input.driveShape(
@@ -2159,7 +2445,7 @@ function start(): void {
         drivenValue(camera.base, camera.min, camera.max, camera.drive, bands.values),
       );
     }
-    inputs.update(seconds, shell.canvas.width, shell.canvas.height);
+    inputs.update(stackTime, shell.canvas.width, shell.canvas.height);
     timelinePlayer.update(seconds, shell.canvas.width, shell.canvas.height);
     if (timelineActive) {
       // The shots on show go to A and B, handed over only when they change.

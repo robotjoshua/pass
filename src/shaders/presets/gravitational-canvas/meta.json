@@ -1,0 +1,48 @@
+{
+  "category": "Optical Phenomena",
+  "tier": "essential",
+  "presets": [
+    { "name": "Black Hole and Companions", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uLensMass": 0.12,
+        "uLensCompanions": 0,
+        "uLensShadow": 0,
+        "uLensPhotonRing": 0,
+        "uLensMagnification": 0
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uLensMass": 0.19,
+        "uLensCompanions": 4,
+        "uLensCompanionMass": 0.35,
+        "uLensOrbitSize": 0.27,
+        "uLensEccentricity": 0.5,
+        "uLensOrbitSpeed": 0.9,
+        "uLensShadow": 0.3,
+        "uLensPhotonRing": 0.65,
+        "uLensMagnification": 0.4,
+        "uLensGraticule": 0.1
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uLensMass": 0.17,
+        "uLensCompanions": 3,
+        "uLensCompanionMass": 0.6,
+        "uLensOrbitSize": 0.3,
+        "uLensEccentricity": 0.6,
+        "uLensShadow": 0.18,
+        "uLensPhotonRing": 0.3,
+        "uLensMagnification": 0,
+        "uLensPicture": 0.14,
+        "uLensGraticule": 0.85,
+        "uLensCriticalCurves": 0.75
+      }
+    }
+  ]
+}

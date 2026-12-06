@@ -1,6 +1,6 @@
 # The effects of PASS
 
-PASS ships with 52 effects. Each one is a single shader, commented line by
+PASS ships with 82 effects. Each one is a single shader, commented line by
 line, in its own folder under [src/shaders/presets/](../src/shaders/presets/).
 The description and the interview line under each picture are read from the
 header comment at the top of that shader, which is also what the app's Info
@@ -45,6 +45,126 @@ before the clock was read. A frame at 60 a second has 16.7.
 | Orbital Patterns       | 0.6     | 0.8     | 0.5         |
 | Radiolaria             | 2.2     | 3.6     | 1.5         |
 | River Systems          | 3.0     | 3.0     | 1.8         |
+
+Thirty are emergent systems, in the Living Systems, Optical Phenomena, Time &
+Memory, Mathematical Anomalies and Physical Transformations categories. Most
+keep a state from frame to frame (`@simulate`), some read the frames before
+this one (`@history`), and several hand a field such as Density or Nutrients
+to the layers after them, which is how the
+[compositions](compositions.md) work. They act on the picture beneath, as
+food, terrain, heat or light, so their pictures here are drawn on the
+Landscape sample, and Magnetic Typography on Wordmark. Four of the six that
+remember the past are drawn after Noise Flow in the grey colours of its Fog
+preset, so there is movement to remember; Temporal Fossils is drawn after
+Orbital Patterns, whose rings it keeps, and Memory Decay on the still
+picture, which it slowly forgets. The note under each picture says what it was
+drawn after and at what moment, since a simulation's picture depends on
+both. Each has four presets in the same pattern as the visuals.
+
+What each system costs, measured by `npm run validate -- --bench`
+(see the README): the median GPU time of the whole frame in milliseconds at
+1920 by 1080 on the same RTX 3060, through ANGLE on Direct3D 11, with the
+signature preset at High and Low quality. The frame includes fitting the
+picture and the copy to the screen. CPU is the mean time `render()` takes to
+return: the JavaScript and the driver queueing the work, not the GPU doing
+it; the browser rounds its clock, so this is a mean of 90 frames. Draws
+counts every draw of the frame, a simulation's steps included, and MB is
+what the frame keeps on the GPU, worked out from its textures' sizes, before
+what the driver adds. The systems marked \* are measured after Noise Flow,
+which gives them movement to remember and on its own takes 0.68 ms at High
+and 0.42 at Low, in 55 MB.
+
+Every system leaves most of a 60 fps frame free; the dearest, Aperiodic
+Reality, takes 2.4 ms. Low quality saves most on the simulations, whose state
+it halves each way. Aperiodic Reality, Impossible Space and Attractor Engine
+cost about the same at both: the first two work out a formula at every pixel
+of the frame, which Low does not shrink, and most of Attractor Engine's cost
+is drawing its particles, whose number Low keeps.
+
+| System                    | High | Low  | CPU  | Draws | High MB | Low MB |
+| ------------------------- | ---- | ---- | ---- | ----- | ------- | ------ |
+| Acoustic Matter           | 0.39 | 0.22 | 0.03 | 6     | 63      | 57     |
+| Aperiodic Reality         | 2.43 | 2.44 | 0.02 | 2     | 55      | 55     |
+| Attractor Engine          | 1.40 | 1.40 | 0.03 | 4     | 71      | 71     |
+| Cellular Metamorphosis    | 0.42 | 0.31 | 0.03 | 14    | 63      | 57     |
+| Chromatic Evolution       | 0.16 | 0.12 | 0.04 | 4     | 56      | 56     |
+| Chronological Fracture \* | 1.28 | 0.96 | 0.04 | 4     | 142     | 89     |
+| Digital Archaeology \*    | 1.47 | 0.94 | 0.03 | 4     | 150     | 91     |
+| Digital Sediment \*       | 1.14 | 0.73 | 0.05 | 4     | 142     | 89     |
+| Dimensional Slicing       | 0.68 | 0.60 | 0.02 | 2     | 55      | 55     |
+| Entropy Garden            | 0.53 | 0.26 | 0.03 | 10    | 63      | 57     |
+| Granular World            | 0.30 | 0.18 | 0.03 | 10    | 59      | 56     |
+| Gravitational Canvas      | 0.54 | 0.26 | 0.02 | 2     | 55      | 55     |
+| Impossible Space          | 1.36 | 1.24 | 0.02 | 2     | 55      | 55     |
+| Invisible Atmosphere      | 0.60 | 0.28 | 0.03 | 10    | 64      | 58     |
+| Magnetic Typography       | 1.13 | 0.98 | 0.03 | 3     | 67      | 67     |
+| Memory Decay \*           | 0.87 | 0.56 | 0.03 | 4     | 95      | 77     |
+| Mycelium Intelligence     | 0.30 | 0.18 | 0.02 | 6     | 63      | 57     |
+| Negative Life             | 0.31 | 0.27 | 0.02 | 3     | 57      | 56     |
+| Optical Parasite          | 0.42 | 0.35 | 0.02 | 6     | 63      | 57     |
+| Phase Transition          | 0.25 | 0.22 | 0.02 | 6     | 63      | 57     |
+| Photonic Fluid            | 0.33 | 0.24 | 0.02 | 10    | 63      | 57     |
+| Pixel Ecology             | 0.36 | 0.26 | 0.02 | 10    | 63      | 57     |
+| Quantum Interference      | 0.41 | 0.26 | 0.03 | 18    | 60      | 56     |
+| Recursive Observer \*     | 0.94 | 0.60 | 0.02 | 3     | 134     | 87     |
+| Spectral Anatomy          | 1.08 | 0.59 | 0.02 | 2     | 55      | 55     |
+| Structural Fatigue        | 0.34 | 0.20 | 0.02 | 10    | 63      | 57     |
+| Synthetic Weather         | 0.35 | 0.24 | 0.02 | 4     | 59      | 56     |
+| Temporal Fossils \*       | 1.46 | 1.02 | 0.02 | 4     | 95      | 77     |
+| Vacuum Collapse           | 0.33 | 0.26 | 0.02 | 10    | 63      | 57     |
+| Visual Resonance          | 0.42 | 0.26 | 0.03 | 10    | 63      | 57     |
+
+What the emergent systems approximate, so nothing here is mistaken for more
+than it is:
+
+- **Kept frames reach half a second.** `@history` keeps at most 32 frames,
+  so Temporal Fossils, Digital Sediment and the other effects that remember
+  longer keep running averages in their state rather than old frames.
+- **Particles are light on black.** Attractor Engine and Magnetic Typography
+  add their points over black, so they cannot draw dark marks on a pale
+  ground. Lay them over a picture with the Add or Screen blend mode.
+- **Attractor Engine** draws its flows with Lorenz's, Rössler's and the other
+  equations as written, but Lorenz and Rössler ignore the d parameter, and
+  Clifford's map is in the menu but in no preset, because with drift it
+  collapses to a few points. Its shader takes about 13 seconds to compile on
+  Windows' ANGLE the first time.
+- **Gravitational Canvas** is a thin lens with an analytic shadow and photon
+  ring, not a ray trace of curved space.
+- **Spectral Anatomy** rebuilds each colour's spectrum from three smooth
+  curves, which is enough for dispersion to look right but is not a measured
+  spectrum.
+- **Photonic Fluid**'s caustics do not conserve light exactly, and the field
+  it hands on is Pressure, not Velocity.
+- **Vacuum Collapse** plants its bubbles where a field crosses a threshold
+  rather than forming them by tunnelling.
+- **Negative Life** is Conway's Life on a lattice, not a continuous automaton
+  such as Lenia.
+- **Synthetic Weather** forms clouds from the picture's brightness as
+  terrain, so on a picture without high ground it has little to work with.
+- **Granular World**'s Experimental towers are stepped, and **Structural
+  Fatigue**'s cracks follow the lattice at Low quality, where the state is
+  coarser.
+- **Chromatic Evolution** converges slowly on a dark picture, over about
+  thirty seconds.
+- **Memory Decay** is blocky at Low quality on a small frame, and
+  **Recursive Observer** covers the middle of the picture with its nested
+  screens.
+- **Digital Sediment**'s bedding lines can read as ruled lines, and
+  **Invisible Atmosphere**'s Complex preset smears at the base of its
+  burners.
+- **Optical Parasite** at Low quality counts the soft glow round a bright
+  light as an edge, and runs along it.
+- **Slow changes are kept by rounding at random.** A simulation's state is
+  half floats, which drop a change smaller than half their step. Thirteen
+  systems round with `halfRound` from `half-float.glsl`, which keeps such a
+  change on average at the cost of a grain far below one display level.
+  Entropy Garden's ash and Visual Resonance's eased order still round to
+  nearest, so a very slow setting of either can stall.
+- **Structural Fatigue**'s first cracks open at a moment that changes with
+  the smallest differences between runs, so two runs of a preset break at
+  different times and in different places.
+- **The three.js export restarts a simulation when the canvas changes size**,
+  where the studio and the Web page export resample it.
 
 ## Post
 
@@ -767,6 +887,866 @@ strong colour separation, a screen pattern and tape wear.
 Controls: Form (Density, Signs, Seed); Colour (Sign A, Sign B, Sign C); Light
 (Haze, Wet ground, Rain); Motion (Camera drift, Pointer); Style (Separation,
 Screen, Tape wear).
+
+## Living Systems
+
+Populations that grow, compete and die on the picture: agents, cells and
+epidemics that keep their state from frame to frame.
+
+### Mycelium Intelligence
+
+![Mycelium Intelligence](screenshots/mycelium-intelligence.webp)
+
+A slime mould forages across the picture. Thousands of tiny agents wander,
+follow each other's trails and settle into a transport network of pale veins
+that links the bright places of the picture, which it treats as food, and lets
+the dark places go.
+
+> Mycelium Intelligence is Jones's Physarum model run as a lattice automaton:
+> each agent smells its trail at three points ahead and turns toward the
+> strongest, every empty cell pulls in one of the agents heading for it by a
+> random priority, and bright pixels act as food, so the agents' trails
+> reinforce into veins that join the picture's highlights.
+
+Source: [mycelium-intelligence/shader.frag](../src/shaders/presets/mycelium-intelligence/shader.frag).
+Shown: the Pale Veins on Soil preset, which is the default settings, on the
+Landscape sample, 8 seconds after a restart.
+
+Presets: **Pale Veins on Soil** is a pale vein network on dark soil, gathering
+on the picture's bright parts. **Minimal** is a sparse, slow network of a few
+broad veins. **Complex** is a dense fine mesh with more of the picture showing
+through. **Experimental** is wide-sensing dark ink veins on pale paper.
+
+Controls: Agents (Sensor angle, Sensor distance, Turn angle, Speed,
+Population, Lifespan, Seed); Trail (Deposit, Trail life, Spread); Food (Food
+pull, Threshold, Pointer); Colour (Veins, Ground, Vein weight, Picture).
+
+### Cellular Metamorphosis
+
+![Cellular Metamorphosis](screenshots/cellular-metamorphosis.webp)
+
+The picture turns into living tissue. Its tones become a skin of cells: pale
+areas break into scattered spots, middle tones into worm-like stripes and dark
+areas into a dense labyrinth with holes, so the picture still reads, as a
+halftone that grows. A slow tide moves every tone along that scale, and the
+tissue changes form.
+
+> Cellular Metamorphosis is Gray-Scott reaction-diffusion whose kill rate is
+> read from the picture's tone, so each tone settles into a different pattern
+> from Pearson's map, and a slow drift of that rate makes the tissue morph from
+> spots to stripes to labyrinths.
+
+Source: [cellular-metamorphosis/shader.frag](../src/shaders/presets/cellular-metamorphosis/shader.frag).
+Shown: the Tissue from Tone preset, which is the default settings, on the
+Landscape sample, 8 seconds after a restart.
+
+Presets: **Tissue from Tone** is spots and stripes of tissue whose pattern
+follows the picture's tones. **Minimal** is coarse, flat cells that hold
+still. **Complex** is fine, relief-lit tissue in full colour, drifting between
+spots and labyrinths. **Experimental** is light tissue on dark, from inverted
+tones.
+
+Controls: Tissue (Cell size, Form, Drift, Cycle); Picture (Contrast, Invert,
+Seed); Colour (Tissue, Ground, Picture colour, Relief).
+
+### Entropy Garden
+
+![Entropy Garden](screenshots/entropy-garden.webp)
+
+Frost-like crystals grow out of the bright places of the picture, branch into
+the dark, grey with age and crumble to ash, and new seeds take their place.
+Balance tips the garden between growth and entropy.
+
+> Entropy Garden is diffusion-limited growth with a lifespan: solute diffuses
+> from the picture's bright places, sticks where it meets young crystal so tips
+> outrun the gaps and branch, and every crystal crumbles to ash at the end of
+> its life, so growth and entropy hold the garden in balance.
+
+Source: [entropy-garden/shader.frag](../src/shaders/presets/entropy-garden/shader.frag).
+Shown: the Frost Ferns preset, which is the default settings, on the Landscape
+sample, 8 seconds after a restart.
+
+Presets: **Frost Ferns** is fern-like frost crystals that grow from bright
+places, age, crumble to ash and grow back. **Minimal** is a few slow, sparse
+needles over a faint picture. **Complex** is dense, short-lived branching from
+many seeds. **Experimental** is heavy dark branching crystal on pale ground
+with no picture.
+
+Controls: Garden (Balance, Growth speed, Branching, Crystal, Seeds, Pointer,
+Seed); Entropy (Old age); Colour (Crystal, Old growth, Ground, Picture).
+
+### Pixel Ecology
+
+![Pixel Ecology](screenshots/pixel-ecology.webp)
+
+A food chain lives on the picture. The picture is grass; herds of herbivores
+sweep across it in waves and spirals, grazing its colour away to grey,
+predators follow the herds and thin them, and behind them the colour grows
+back. Dark places grow less grass.
+
+> Pixel Ecology is a grass–herbivore–predator food chain solved as
+> reaction–diffusion on the picture: herbivores breed with an Allee threshold,
+> which makes the medium excitable, so herds travel as grazing fronts and
+> spirals, predators trail them, and the picture's colour grows back behind.
+
+Source: [pixel-ecology/shader.frag](../src/shaders/presets/pixel-ecology/shader.frag).
+Shown: the Grazing Herds preset, which is the default settings, on the
+Landscape sample, 8 seconds after a restart.
+
+Presets: **Grazing Herds** is herds of halftone dots that bleach the picture
+as they graze, colour returning as grass regrows, with predator dots
+following. **Minimal** is rarer herds in lighter ink. **Complex** is many
+fast-breeding herds chased by hunters. **Experimental** is light dots on cool
+grey grazed ground, where dark areas stay barren.
+
+Controls: Grass (Regrowth, Barren dark); Herbivores (Grazing, Breeding,
+Hunger, Roaming, Pointer, Seed); Predators (Hunting, Die-off); Colour (Grazed
+ground, Herbivores, Predators, Ink).
+
+### Negative Life
+
+![Negative Life](screenshots/negative-life.webp)
+
+Game of Life colonies live only in the picture's empty space. They start along
+the outlines of its forms, never enter them, roam the background as gliders
+and swarms, and wherever they pass the picture turns to its negative for a
+while. The ground's dominant tone counts as empty, so on a light picture they
+live in the light.
+
+> Negative Life is Conway's Game of Life confined to the picture's empty space:
+> forms are cells that can never live, random soups are sown along their
+> outlines, colonies age out so they keep moving, and every cell they pass
+> reveals the picture's negative.
+
+Source: [negative-life/shader.frag](../src/shaders/presets/negative-life/shader.frag).
+Shown: the Life in the Margins preset, which is the default settings, on the
+Landscape sample, 8 seconds after a restart.
+
+Presets: **Life in the Margins** is Life cells living in the empty space
+around forms, over a faint negative. **Minimal** is sparse, slow life with
+short trails. **Complex** is busy colonies with long trails. **Experimental**
+is fast, strongly repelled life on a full negative.
+
+Controls: Life (Generations, Shyness, Spawning, Reach, Lifespan, Pointer,
+Seed); Trace (Trail, Negative); Colour (Cells on dark, Cells on light).
+
+### Optical Parasite
+
+![Optical Parasite](screenshots/optical-parasite.webp)
+
+An infection creeps along the edges of the picture. Glassy colonies take hold
+on its outlines and run along them; the infected tissue is a mass of small
+lens-like cells that bend and re-sample the picture beneath, and where it
+heals it leaves pale scars until the immunity wanes and it is caught again. A
+moved pointer seeds a new colony.
+
+> Optical Parasite is an SIRS epidemic whose conductivity is the picture's Sobel
+> edge strength, so infection fronts run along outlines, heal into immunity that
+> wanes, and the infected tissue refracts the picture through its slope and a
+> sheet of Voronoi lens cells.
+
+Source: [optical-parasite/shader.frag](../src/shaders/presets/optical-parasite/shader.frag).
+Shown: the Edge Colonies preset, which is the default settings, on the
+Landscape sample, 8 seconds after a restart.
+
+Presets: **Edge Colonies** is pale glassy fronts that run along every outline
+from a few blots, healing and returning, with the picture lightly bent
+beneath. **Minimal** is a handful of small colonies creeping slowly along a
+few outlines, leaving faint scars, with most of the picture clean. **Complex**
+is a dense infection that spreads from the outlines into the flats in patches,
+its tissue a visible mesh of lens cells that bend the picture heavily, then
+heal into scars. **Experimental** is outlines gnawed rough and the flats swept
+in a warm bone tint, with only faint cells.
+
+Controls: Infection (Spread, Growth, Edge pull, Healing, Immunity, Colonies,
+Spores, Pointer, Seed); Look (Refraction, Tissue, Scars, Tint, Tint amount).
+
+## Optical Phenomena
+
+Light bent, split, scattered and interfered with, computed in linear light
+from the physics of the effect.
+
+### Gravitational Canvas
+
+![Gravitational Canvas](screenshots/gravitational-canvas.webp)
+
+The picture seen past a black hole and its companions. Light bends round each
+mass into arcs and Einstein rings, the companions swing through slow
+elliptical orbits and drag the rings into new shapes, and the heaviest mass
+follows the pointer.
+
+> Gravitational lensing is the thin-lens equation: every pixel samples the
+> picture at its position minus the sum of the masses' deflections, Einstein
+> radius squared over distance, and Einstein rings and arcs fall out of it with
+> nothing drawn by hand.
+
+Source: [gravitational-canvas/shader.frag](../src/shaders/presets/gravitational-canvas/shader.frag).
+Shown: the Black Hole and Companions preset, which is the default settings, on
+the Landscape sample, 8 seconds after a restart.
+
+Presets: **Black Hole and Companions** is a dark mass ringed by light, with
+two small companions tugging the scene as they orbit. **Minimal** is a single
+mass bending the picture into one clean Einstein ring. **Complex** is four
+heavy companions on eccentric orbits, folding the picture into multiple images
+with a bright ring. **Experimental** is a faded picture under a graticule,
+with the critical curves drawn as lines.
+
+Controls: Lens (Mass, Companions, Companion mass); Orbits (Orbit size,
+Eccentricity, Orbit speed, Pointer, Seed); Horizon (Shadow, Photon ring,
+Magnification); Overlay (Picture, Graticule, Critical curves, Lines); Quality
+(Samples).
+
+### Invisible Atmosphere
+
+![Invisible Atmosphere](screenshots/invisible-atmosphere.webp)
+
+Makes air visible. Warm air rises in plumes from the bright parts of the
+picture, from burners along the bottom and from the pointer, and the picture
+is seen through it the way a laboratory schlieren or shadowgraph system sees
+it: every shimmer of heat becomes light and shade in relief.
+
+> Schlieren imaging turns the slope of air's refractive index into brightness,
+> so I simulate buoyant warm air as a grid fluid and shade the picture by the
+> temperature gradient across a virtual knife edge.
+
+Source: [invisible-atmosphere/shader.frag](../src/shaders/presets/invisible-atmosphere/shader.frag).
+Shown: the Heat over the Scene preset, which is the default settings, on the
+Landscape sample, 8 seconds after a restart.
+
+Presets: **Heat over the Scene** is warm plumes rising off the picture's
+bright parts, shown as knife-edge relief. **Minimal** is one burner's plume on
+plain grey. **Complex** is five burners in a turbulent shadowgraph.
+**Experimental** is drifting plumes seen through warm and cool filters.
+
+Controls: Heat (Heat from, Threshold, Heat, Burners, Pointer, Seed); Air
+(Buoyancy, Cooling, Swirl, Unrest, Draught); Optics (Imaging, Sensitivity,
+Knife angle, Refraction, Picture, Warm filter, Cool filter).
+
+### Photonic Fluid
+
+![Photonic Fluid](screenshots/photonic-fluid.webp)
+
+The picture lies at the bottom of a shallow pool in sunlight. Wind ripples and
+raindrops move the water, and the surface gathers the sun into the bright,
+shifting net of caustics on the picture below, which is itself seen wavering
+through the water. The pointer drops stones in.
+
+> Caustics are refracted light changing area: the floor's brightness is one over
+> the Jacobian determinant of the refraction map, which the curvature of the
+> simulated waves gives directly.
+
+Source: [photonic-fluid/shader.frag](../src/shaders/presets/photonic-fluid/shader.frag).
+Shown: the Pool in Sunlight preset, which is the default settings, on the
+Landscape sample, 8 seconds after a restart.
+
+Presets: **Pool in Sunlight** is a soft net of moving caustics with raindrop
+rings over the wavering picture. **Minimal** is still water with only
+raindrops and their rings. **Complex** is sharp, fully formed pool caustic
+nets. **Experimental** is deep water with long waves and strong lensing, its
+caustic edges faintly coloured.
+
+Controls: Water (Rain, Drop size, Drop strength, Swell, Ripple length, Wave
+speed, Damping, Pointer, Seed); Light (Depth, Refractive index, Dispersion,
+Sunlight, Sun size, Water colour, Sun).
+
+### Quantum Interference
+
+![Quantum Interference](screenshots/quantum-interference.webp)
+
+A quantum wave packet sent at a wall with slits in it. The packet spreads
+through the slits into fans that cross and interfere, and a detector strip on
+the right slowly builds up the familiar bands one point of light at a time.
+The wall can be two or more slits or the dark parts of the picture.
+
+> Quantum interference here is a Schrödinger equation solved on the GPU with
+> Visscher's staggered real and imaginary parts, so the fringes behind the slits
+> are not drawn from a formula: they appear because the wave really goes through
+> both slits.
+
+Source: [quantum-interference/shader.frag](../src/shaders/presets/quantum-interference/shader.frag).
+Shown: the Double Slit preset, which is the default settings, on the Landscape
+sample, 8 seconds after a restart.
+
+Presets: **Double Slit** is wave packets fanning through two slits into
+fringes, with dots building up on the screen. **Minimal** is one slit's
+diffraction fan. **Complex** is a steady beam through four slits.
+**Experimental** is a beam scattering off the picture's light parts.
+
+Controls: Barrier (Barrier, Slits, Slit width, Slit spacing, Wall height);
+Wave (Source, Interval, Wavelength, Speed, Source height, Pointer, Seed); Look
+(Exposure, Phase, Detector, Picture, Density, Crest, Trough, Ground).
+
+### Spectral Anatomy
+
+![Spectral Anatomy](screenshots/spectral-anatomy.webp)
+
+The picture taken apart into its wavelengths, as a prism or a simple lens
+would: edges grow fringes whose colours come from how the eye sees each
+wavelength, white areas stay white, and an analysis mode spreads one slit of
+the picture into a calibrated spectrogram.
+
+> Spectral dispersion resamples the picture once per wavelength, offset by the
+> Cauchy equation and weighted by the CIE colour matching functions, so fringes
+> get their real colours and white still adds up to white.
+
+Source: [spectral-anatomy/shader.frag](../src/shaders/presets/spectral-anatomy/shader.frag).
+Shown: the Flint Prism preset, which is the default settings, on the Landscape
+sample, 8 seconds after a restart.
+
+Presets: **Flint Prism** is the picture sheared by a prism, with soft spectral
+fringes on every edge. **Minimal** is crown glass, giving faint fringes only
+on strong edges. **Complex** is a spectrograph: the slit's light spread into a
+band of real spectra. **Experimental** is a strongly dispersive lens that rims
+everything in spectra.
+
+Controls: Glass (Mode, Deviation, Abbe number, Prism angle, Pointer);
+Spectrograph (Slit, Band height, True colour); Quality (Wavelengths, Seed).
+
+### Vacuum Collapse
+
+![Vacuum Collapse](screenshots/vacuum-collapse.webp)
+
+False vacuum decay over the picture. Bubbles of a lower-energy vacuum appear
+at random and at the pointer, swell at close to the speed of light with thin
+ringing walls, and inside them the picture collapses into another state; where
+bubbles meet, their walls collide and ring.
+
+> False vacuum decay is a phi-four field stepped by the wave equation: plant a
+> bubble past its critical radius and the energy difference drives its wall
+> outward at nearly light speed, and the picture inside is redrawn in the new
+> vacuum.
+
+Source: [vacuum-collapse/shader.frag](../src/shaders/presets/vacuum-collapse/shader.frag).
+Shown: the Bubbles of True Vacuum preset, which is the default settings, on
+the Landscape sample, 8 seconds after a restart.
+
+Presets: **Bubbles of True Vacuum** is bubbles swelling over the picture and
+flattening it inside their glowing walls. **Minimal** is rare, thin-walled
+bubbles. **Complex** is frequent, fast bubbles whose collisions ring,
+inverting the picture inside. **Experimental** is a dark field with bright
+walls.
+
+Controls: Field (Energy gap, Nucleation rate, Light speed, Wall width,
+Friction, Cycle, Picture tilt, Pointer, Seed); Look (Inside, Walls,
+Refraction, Ink, Paper, Wall colour).
+
+## Time & Memory
+
+Effects that remember: the picture keeps what moved through it, in kept frames
+or in a state that ages.
+
+### Memory Decay
+
+![Memory Decay](screenshots/memory-decay.webp)
+
+The picture is remembered rather than seen. Where attention falls, at the
+pointer, where the picture changes and in brief recollections, the memory is
+vivid; everywhere else it fades the way a memory does: fine detail goes first,
+colours drift toward sepia and paper, and edges wander and dissolve into
+grain.
+
+> Memory decay is a diffusion simulation on a remembered copy of the picture:
+> attention writes the present in, and everywhere else blur, drift and toning
+> run unchecked, so detail is lost before shape and shape before colour.
+
+Source: [memory-decay/shader.frag](../src/shaders/presets/memory-decay/shader.frag).
+Shown: the Fading Recollection preset, which is the default settings, on the
+Landscape sample, 30 seconds after a restart.
+
+Presets: **Fading Recollection** is a vivid centre, with detail blurring and
+colour turning sepia around it. **Minimal** is slow, gentle forgetting with no
+recollections. **Complex** is fast decay with wandering edges, heavy grain and
+frequent recollections. **Experimental** is memories sinking into cold dark
+rather than paper.
+
+Controls: Attention (Focus size, Motion, Recollection, Refresh, Seed); Decay
+(Half-life, Blur, Drift, Toning, Fade); Colour (Tone, Paper, Grain).
+
+### Chronological Fracture
+
+![Chronological Fracture](screenshots/chronological-fracture.webp)
+
+The frame cracks into shards, and each shard holds a different moment. Some
+show the picture a few frames behind, some are frozen at the moment they broke
+away and only now and then catch a new one. Fine cracks run between them,
+widening as they age, and new cracks keep spreading slowly across the frame.
+
+> Chronological fracture is a growing Voronoi diagram where every cell is a
+> window onto its own time: a delay into the kept frames, or a snapshot taken by
+> a simulation at the moment the cell cracked off.
+
+Source: [chronological-fracture/shader.frag](../src/shaders/presets/chronological-fracture/shader.frag).
+Shown: the Broken Plate preset, which is the default settings, after Noise
+Flow in the grey colours of its Fog preset, so there is movement to remember,
+20 seconds after a restart.
+
+Presets: **Broken Plate** is cracked glass, shards slightly offset, some held
+at earlier moments. **Minimal** is a few long fine cracks. **Complex** is up
+to 48 shards over 90 s, more displaced. **Experimental** is a mosaic of mostly
+frozen instants set in pale grout.
+
+Controls: Fracture (Shards, Spread, Raggedness, Displacement, Seed); Time
+(Reach, Frozen, Recapture); Look (Crack width, Crack colour, Edge light,
+Tone).
+
+### Digital Archaeology
+
+![Digital Archaeology](screenshots/digital-archaeology.webp)
+
+An excavation through time. The present lies under a crust of dust; slow
+brushes, and the pointer when it moves, dig down through it in stepped
+trenches, and every step down uncovers an older picture: a few frames ago,
+half a second ago, the long past and, at the bottom, the oldest picture the
+dig remembers. Dust slowly settles back into the trenches.
+
+> Digital archaeology maps a dug depth to time: a simulation accumulates
+> excavation under moving brushes, the depth is cut into terraces, and each
+> terrace reads the picture from further back, from kept frames down to slow
+> running averages.
+
+Source: [digital-archaeology/shader.frag](../src/shaders/presets/digital-archaeology/shader.frag).
+Shown: the Open Trench preset, which is the default settings, after Noise Flow
+in the grey colours of its Fog preset, so there is movement to remember, 8
+seconds after a restart.
+
+Presets: **Open Trench** is a winding stepped trench through pale dust.
+**Minimal** is one slow brush and no survey grid. **Complex** is four brushes,
+a survey grid and slow refill. **Experimental** is digging through dark ash.
+
+Controls: Dig (Brushes, Brush size, Dig speed, Wander, Pointer, Settling,
+Seed); Time (Recent, Deep time); Surface (Dust, Dust colour, Soil colour,
+Relief, Survey grid).
+
+### Digital Sediment
+
+![Digital Sediment](screenshots/digital-sediment.webp)
+
+Time laid down as rock. The picture is cut into strata, and each stratum shows
+it from a moment further in the past than the one above it, so movement is
+sheared across the layers. Older layers are pressed thinner, weathered toward
+mineral tones and shifted a little, with fine grain and sharp bedding lines
+between them. The layers slowly sink as new ones are laid on top.
+
+> Digital sediment is a slit scan on a compacting stack of layers: depth picks a
+> stratum, the stratum picks how far back to read, and below the reach of the
+> kept frames a running average stands in for the deep past.
+
+Source: [digital-sediment/shader.frag](../src/shaders/presets/digital-sediment/shader.frag).
+Shown: the Sandstone Strata preset, which is the default settings, after Noise
+Flow in the grey colours of its Fog preset, so there is movement to remember,
+20 seconds after a restart.
+
+Presets: **Sandstone Strata** is folded rows of the picture, each a little
+older and more weathered. **Minimal** is six calm, even beds. **Complex** is
+32 tightly compacted, strongly folded and shifted layers. **Experimental** is
+rings, oldest at the centre, like an agate.
+
+Controls: Strata (Direction, Layers, Compaction, Folding, Shift, Seed); Time
+(Frames a layer, Deposition); Look (Weathering, Mineral, Bedding, Grain).
+
+### Recursive Observer
+
+![Recursive Observer](screenshots/recursive-observer.webp)
+
+A camera filming its own monitor. The picture holds a screen that shows the
+picture a moment ago, which holds a smaller screen showing it a moment before
+that, and so on down a tunnel in time, each copy a little softer, greyer and
+darker than the one around it.
+
+> A camera filming its own monitor is unrolled per pixel: walk inward through
+> the nested screens by the inverse camera transform, and the number of screens
+> crossed is both the depth of the tunnel and how many frames back in the
+> history to read.
+
+Source: [recursive-observer/shader.frag](../src/shaders/presets/recursive-observer/shader.frag).
+Shown: the Studio Monitor preset, which is the default settings, after Noise
+Flow in the grey colours of its Fog preset, so there is movement to remember,
+8 seconds after a restart.
+
+Presets: **Studio Monitor** is a centred tunnel of screens, gently twisting.
+**Minimal** is four square-on screens. **Complex** is twelve sharply twisting,
+swaying screens with visible scan lines. **Experimental** is a Droste spiral
+of the picture with no casings.
+
+Controls: Camera (Screen size, Turn, Offset, Pointer, Sway, Seed); Time
+(Generations, Delay); Optics (Loss, Reflection, Screen tint, Scan lines);
+Monitor (Casing, Casing colour).
+
+### Temporal Fossils
+
+![Temporal Fossils](screenshots/temporal-fossils.webp)
+
+Motion turns to stone. Wherever the picture changes, the moving shapes are
+pressed into a slab of pale limestone and stay there as trace fossils, slowly
+weathering away, with the present laid faintly over the stone. A still picture
+is pressed in slowly by its outlines, like an engraving.
+
+> Temporal fossils integrate the difference between now and a few frames ago
+> into a height map that weathers slowly, then light that height map as carved
+> stone, so every movement leaves a trackway.
+
+Source: [temporal-fossils/shader.frag](../src/shaders/presets/temporal-fossils/shader.frag).
+Shown: the Limestone Trackways preset, which is the default settings, after
+Orbital Patterns, whose moving bodies leave tracks to remember, 20 seconds
+after a restart.
+
+Presets: **Limestone Trackways** is pale limestone carved with shallow
+trackways left by everything that moved. **Minimal** is a plain slab with
+soft, long-lasting prints and no plates or stain. **Complex** is deep prints
+in a slab split into plates, stained by what made them. **Experimental** is
+dark shale with prints filled with pale ochre mineral, like a cast fossil.
+
+Controls: Fossil (Pressure, Engraving, Lag); Stone (Weathering, Erosion,
+Relief, Plates, Seed); Colour (Stone, Mineral, Stain, Present).
+
+## Mathematical Anomalies
+
+Geometry and dynamics that cannot exist in the room: attractors, aperiodic
+tilings, four dimensions and coupled oscillators.
+
+### Attractor Engine
+
+![Attractor Engine](screenshots/attractor-engine.webp)
+
+Half a million points of silver dust, each following its own path through a
+strange attractor, so the attractor's folded shape appears as a slowly turning
+cloud: Lorenz's butterfly, Rössler's band, the Aizawa sphere and the other
+classics. Ignores input A.
+
+> Each of half a million particles integrates the attractor's equations with RK4
+> on the GPU through transform feedback, so the cloud's density is the
+> attractor's own invariant measure, drawn as additive points and turned slowly
+> in 3D.
+
+Source: [attractor-engine/shader.vert](../src/shaders/presets/attractor-engine/shader.vert).
+Shown: the Lorenz Butterfly preset, which is the default settings, on the
+Landscape sample, 8 seconds after a restart.
+
+Presets: **Lorenz Butterfly** is fine silver strands tracing the Lorenz
+butterfly as it turns slowly. **Minimal** is the Rössler band, a flat spiral
+with one fold rising out of it. **Complex** is the Aizawa sphere, a dense
+woven shell around a central tube. **Experimental** is a De Jong map as a fine
+dust of curved veils.
+
+Controls: System (Attractor, Seed); Parameters (a, b, c, d, Drift); Motion
+(Speed, Trail); View (Turn, Elevation, Size, Pointer); Look (Exposure,
+Evenness, Depth, Grain, Ink).
+
+### Aperiodic Reality
+
+![Aperiodic Reality](screenshots/aperiodic-reality.webp)
+
+Lays a tiling that never repeats over input A: Penrose's rhombs, or the
+square-and-rhomb tiling of Ammann and Beenker, each tile filled with the
+picture beneath it and outlined with a fine line. The tiling drifts and
+breathes slowly, and its tiles flip one at a time as the pattern shifts.
+
+> Each pixel works out its Penrose tile directly with de Bruijn's pentagrid: the
+> crossing of two grid lines that owns the pixel gives the rhomb, and the rhomb
+> samples the picture at its centre, so the tiling is exact, infinite and costs
+> no recursion.
+
+Source: [aperiodic-reality/shader.frag](../src/shaders/presets/aperiodic-reality/shader.frag).
+Shown: the Penrose Mosaic preset, which is the default settings, on the
+Landscape sample, 8 seconds after a restart.
+
+Presets: **Penrose Mosaic** is input A as a Penrose mosaic of thick and thin
+rhombs with fine dark joints. **Minimal** is large tiles glazed over the
+picture, almost invisible joints. **Complex** is a fine Ammann–Beenker tiling
+with eight-pointed stars and inlaid squares. **Experimental** is large
+Ammann–Beenker tiles as a lit relief, breathing and drifting.
+
+Controls: Tiling (Tiling, Tile size, Rotation, Seed); Look (Fill, Tile
+contrast, Inlay, Line width, Line colour); Motion (Drift, Breath, Pan,
+Pointer).
+
+### Dimensional Slicing
+
+![Dimensional Slicing](screenshots/dimensional-slicing.webp)
+
+A four-dimensional object passing slowly through our three dimensions: we only
+ever see the slice where it crosses, a plaster form that swells, splits and
+changes shape as the slice moves along the fourth axis. A tesseract, a
+Clifford torus or a quaternion Julia set. Ignores input A.
+
+> The shader ray-marches a 3D cross-section of a 4D distance field: every point
+> is placed on a moving hyperplane, rotated in four dimensions and measured, so
+> a tesseract or a quaternion Julia set morphs as the slice sweeps through it.
+
+Source: [dimensional-slicing/shader.frag](../src/shaders/presets/dimensional-slicing/shader.frag).
+Shown: the Tesseract Frame preset, which is the default settings, on the
+Landscape sample, 8 seconds after a restart.
+
+Presets: **Tesseract Frame** is a plaster wire cube that morphs as the slice
+sweeps through the hypercube. **Minimal** is the solid tesseract's slice, a
+slowly changing polyhedron. **Complex** is a quaternion Julia slice with
+layered shells. **Experimental** is a thick Clifford torus that splits and
+rejoins, tinted ochre where it grows and slate where it shrinks.
+
+Controls: Object (Object, Solid tesseract, Thickness, Julia c); Slice (Slice,
+Sweep, Speed, 4D turn, Seed); Look (Plaster, Ground, Growth tint, Pointer);
+Quality (Ray steps).
+
+### Impossible Space
+
+![Impossible Space](screenshots/impossible-space.webp)
+
+Calm architecture that cannot exist. A small plaster pavilion whose doorway
+opens onto a hall far larger than the pavilion itself, with input A hung on
+its back wall and the same pavilion standing inside, room within room; or
+Penrose's impossible triangle, which closes only from the one view the camera
+rests at, while its shadow on the wall shows the truth.
+
+> The doorway is a portal in a ray marcher: a ray that crosses it is moved into
+> a larger coordinate frame and marched on, so the room inside is bigger than
+> the building, and the Penrose triangle is a real open 3D path that only closes
+> along one orthographic line of sight.
+
+Source: [impossible-space/shader.frag](../src/shaders/presets/impossible-space/shader.frag).
+Shown: the Larger Inside preset, which is the default settings, on the
+Landscape sample, 8 seconds after a restart.
+
+Presets: **Larger Inside** is a small plaster pavilion whose doorway shows a
+big skylit hall with columns, the picture on the back wall and the same
+pavilion inside. **Minimal** is one bare hall, no picture, a gentle sway.
+**Complex** is four rooms, each inside the last, with a lower sun.
+**Experimental** is the impossible triangle swaying in and out of its one
+closing view, its shadow showing the gap.
+
+Controls: Space (Scene, Inside scale, Rooms within, Picture); View (Sway,
+Period, Pointer); Look (Stone, Ground, Sun, Mottle, Seed); Quality (Ray
+steps).
+
+### Magnetic Typography
+
+![Magnetic Typography](screenshots/magnetic-typography.webp)
+
+Iron filings sprinkled over a dark card above a magnet shaped like input A:
+they turn to follow the field, crowd onto the edges of the letters and comb
+out along the field lines between them. The pointer is a second magnet that
+drags filings away; they settle back when it leaves. Made for a Text source.
+
+> Each filing is a particle that samples a blurred copy of the word as a
+> magnetic potential, turns along its gradient and creeps toward a stronger
+> field, so the letters' field lines appear the way they do on paper over a
+> magnet.
+
+Source: [magnetic-typography/shader.vert](../src/shaders/presets/magnetic-typography/shader.vert).
+Shown: the Iron Filings preset, which is the default settings, on the Wordmark
+sample, 8 seconds after a restart.
+
+Presets: **Iron Filings** is graphite filings bunched along the letter edges,
+with a short bristling halo. **Minimal** is a sparse sprinkle outlining the
+word. **Complex** is bar magnets laid across the word, a wider and fuller
+halo. **Experimental** is long filings with no friction and strong tapping,
+clumping heavily on the letters.
+
+Controls: Field (Magnet, Direction, Reach, Pull, Friction, Alignment, Tapping,
+Pointer); Filings (Amount, Length, Brightness, Colour, Seed).
+
+### Visual Resonance
+
+![Visual Resonance](screenshots/visual-resonance.webp)
+
+Turns input A into a sheet of tiny coupled clocks. Each ticks at a rate set by
+the picture's brightness and pulls on its neighbours, so patches fall into
+step and send slow rings and spirals across the picture, drawn as fine contour
+lines over it. Bright shapes become pacemakers whose rings outline them.
+
+> It is a Kuramoto model on a grid, where each pixel is an oscillator whose
+> natural frequency comes from the image's brightness, so when the coupling
+> crosses its threshold the picture organises itself into phase waves that trace
+> its shapes.
+
+Source: [visual-resonance/shader.frag](../src/shaders/presets/visual-resonance/shader.frag).
+Shown: the Kuramoto Contours preset, which is the default settings, on the
+Landscape sample, 8 seconds after a restart.
+
+Presets: **Kuramoto Contours** is phase contours ringing out from the bright
+parts of the picture as target waves, in light ink on dark ground. **Minimal**
+is a few wide contour lines. **Complex** is fine banded moiré-like waves
+across the whole picture. **Experimental** is phase only, as an engraving of
+contour lines on paper.
+
+Controls: Oscillators (Coupling, Frequency, Picture, Scatter, Start twists,
+Seed); Look (View, Lines per cycle, Strength, Line width, Ink, Light ink,
+Pointer).
+
+## Physical Transformations
+
+Matter changing state: sand that falls, metal that magnetises, varnish that
+cracks, plates that ring and weather that forms.
+
+### Granular World
+
+![Granular World](screenshots/granular-world.webp)
+
+The picture is a wall of loosely packed coloured sand. It crumbles a grain at
+a time, from the bottom up or wherever the pointer touches, and the grains
+pour down and heap into a striped pile that keeps the picture's colours in
+layers.
+
+> Falling sand on a Margolus neighbourhood updates two-by-two blocks that shift
+> every other step, so a fragment shader can move grains without two cells ever
+> claiming the same one.
+
+Source: [granular-world/shader.frag](../src/shaders/presets/granular-world/shader.frag).
+Shown: the Sand Painting Crumbling preset, which is the default settings, on
+the Landscape sample, 8 seconds after a restart.
+
+Presets: **Sand Painting Crumbling** is the picture crumbling from the bottom
+up into shaded grains that heap on the floor. **Minimal** is scattered single
+grains dropping away slowly into sparse piles. **Complex** is dense,
+high-friction sand slumping into steep heaps. **Experimental** is the dark
+parts falling slowly from the top onto a paper ground and stacking into
+column-like towers.
+
+Controls: Crumble (Release, Rate, Hold, Raggedness); Sand (Packing, Matter,
+Friction, Scatter, Fall speed, Seed, Pointer); Colour (Behind, Ghost, Relief).
+
+### Acoustic Matter
+
+![Acoustic Matter](screenshots/acoustic-matter.webp)
+
+The picture is a layer of coloured sand poured on a metal plate. The plate is
+set ringing by the sound, and the sand slides off the moving metal and heaps
+into ridges along the still lines, carrying the picture's colours with it,
+then flows on to a new figure when the note changes. Without a sound the plate
+sweeps slowly through its resonances by itself.
+
+> The sand is a conserved density that drifts down the gradient of a Chladni
+> mode's vibration energy and diffuses where the plate shakes, so it migrates
+> into ridges on the nodal lines and flows to a new figure whenever the sound
+> picks a new mode.
+
+Source: [acoustic-matter/shader.frag](../src/shaders/presets/acoustic-matter/shader.frag).
+Shown: the Sand on a Ringing Plate preset, which is the default settings, on
+the Landscape sample, 8 seconds after a restart.
+
+Presets: **Sand on a Ringing Plate** is the picture's coloured sand gathering
+into shaded ridges on dark metal, re-forming with each new figure. **Minimal**
+is plain pale sand settling into one clean figure. **Complex** is busier
+figures held longer, with soft, restless ridges. **Experimental** is dark sand
+on a pale plate, very agitated, so the lattice stays loose and grainy.
+
+Controls: Plate (Amplitude, Hold, First figure, Figures, Pointer); Sand
+(Drift, Agitation, Slump, Amount, Seed); Colour (Picture colour, Sand, Plate,
+Relief).
+
+### Chromatic Evolution
+
+![Chromatic Evolution](screenshots/chromatic-evolution.webp)
+
+A mosaic of tiny organisms, each a tile of one colour crossed by a soft
+stripe, that starts as random noise and slowly evolves into the picture: tiles
+that match the picture where they live breed into their neighbours, with small
+copying errors, until the image emerges over a minute or two, and adapts again
+when it changes.
+
+> Each tile carries a colour and a stripe as genes, and mutated offspring of its
+> neighbours replace it with a probability that grows with how much closer they
+> match the picture in OKLab, so the image evolves out of noise by selection
+> alone.
+
+Source: [chromatic-evolution/shader.frag](../src/shaders/presets/chromatic-evolution/shader.frag).
+Shown: the Mosaic by Selection preset, which is the default settings, on the
+Landscape sample, 8 seconds after a restart.
+
+Presets: **Mosaic by Selection** is random tiles evolving into a striped
+mosaic of the picture. **Minimal** is flat, gapless tiles. **Complex** is
+rounded tiles on a dark joint, with migration. **Experimental** is weak
+pressure and high mutation, giving round, lively cells on paper.
+
+Controls: Selection (Generations, Mutation, Pressure, Migration, Range,
+Pattern gene, Starting colour, Seed, Pointer); Picture (Gap, Roundness);
+Colour (Ground, Ground amount).
+
+### Phase Transition
+
+![Phase Transition](screenshots/phase-transition.webp)
+
+The picture as a magnet cooling through its critical point. Tiny magnetic
+spins, at first random, line up into two-tone domains that grow, merge and
+smooth out, and the picture's light and dark places steer which way they
+point, so the image condenses out of the noise and melts back as the
+temperature slowly rises and falls.
+
+> The Ising model is a lattice of up or down spins updated by a checkerboard
+> heat bath, and near the critical temperature of about 2.27 the picture's
+> brightness, used as an outside field, decides which way the growing domains
+> settle.
+
+Source: [phase-transition/shader.frag](../src/shaders/presets/phase-transition/shader.frag).
+Shown: the Magnetic Domains preset, which is the default settings, on the
+Landscape sample, 8 seconds after a restart.
+
+Presets: **Magnetic Domains** is the picture's light and dark settling into
+ragged magnetic domains with moving walls. **Minimal** is cold and quiet: a
+few solid ink domains on a plain ground. **Complex** is near the critical
+point, with fractal domain edges over the full-colour picture.
+**Experimental** is above the critical temperature, which cycles: a speckled
+sepia field that keeps boiling.
+
+Controls: Lattice (Temperature, Cycle, Cycle length, Field, Sweeps, Seed,
+Pointer); Picture (Exposure, Picture colour, Walls); Colour (Up, Down).
+
+### Structural Fatigue
+
+![Structural Fatigue](screenshots/structural-fatigue.webp)
+
+The picture as a thin brittle coat on a backing that is slowly being strained.
+Cracks start at the picture's edges and other weak places, run across it,
+branch and join into a network, and the pieces between them pull slightly
+apart.
+
+> A spring lattice on an elastic backing is relaxed by Jacobi iterations while
+> its rest length shrinks, and any cell whose principal stress beats its
+> strength breaks, so stress gathers at crack tips and the cracks run across the
+> pull.
+
+Source: [structural-fatigue/shader.frag](../src/shaders/presets/structural-fatigue/shader.frag).
+Shown: the Crazed Varnish preset, which is the default settings, on the
+Landscape sample, 20 seconds after a restart.
+
+Presets: **Crazed Varnish** is a fine craquelure spreading over the picture
+like aged varnish. **Minimal** is long, thin parallel cracks pulled open
+across the frame. **Complex** is dense, fine crazing with small plates.
+**Experimental** is a vertical load opening wide light cracks, the plates
+visibly sliding apart.
+
+Controls: Load (Load rate, Max load, Direction, Pulse, Pointer); Material
+(Flaws, Edge weakness, Reach, Crack speed, Wear, Seed); Picture (Gap, Crack
+width); Colour (Crack, Relief).
+
+### Synthetic Weather
+
+![Synthetic Weather](screenshots/synthetic-weather.webp)
+
+Weather seen from above, over the picture read as a landscape: its light
+places are high ground. Moist air blows across it, rises over the high ground
+and cools into clouds, which drift downwind, cast soft shadows and let fall
+rain, or snow where it is cold enough, and clear again as the air sinks beyond
+the hills.
+
+> Air is advected over the picture as terrain, cooling 9.8 degrees for every
+> kilometre it is lifted, so water condenses into clouds over the bright high
+> ground, releases latent heat and rains out, and the clouds clear on the lee
+> side.
+
+Source: [synthetic-weather/shader.frag](../src/shaders/presets/synthetic-weather/shader.frag).
+Shown: the Orographic Clouds preset, which is the default settings, on the
+Landscape sample, 8 seconds after a restart.
+
+Presets: **Orographic Clouds** is clouds forming over the picture's high
+ground and drifting with soft shadows. **Minimal** is a few small clouds
+forming over the peaks and drifting slowly east, with the sky and valley left
+clear. **Complex** is humid and swirling, with valley fog and an upper deck.
+**Experimental** is a snow regime at −6 °C, with dark-shaded clouds and
+settling snow.
+
+Controls: Wind (Direction, Speed, Swirl, Pointer); Ground (Relief); Air
+(Temperature, Humidity, Rain onset, Seed); Picture (Cloud density, Shadow,
+Rain and snow); Colour (Cloud, Cloud shade).
 
 ## Transition
 

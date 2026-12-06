@@ -1,0 +1,41 @@
+{
+  "category": "Optical Phenomena",
+  "tier": "common",
+  "presets": [
+    { "name": "Pool in Sunlight", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uFluidSwell": 0,
+        "uFluidRain": 1.2,
+        "uFluidDropSize": 0.022,
+        "uFluidTint": 0.15
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uFluidSwell": 0.55,
+        "uFluidRippleLength": 0.11,
+        "uFluidRain": 1.5,
+        "uFluidDepth": 0.24,
+        "uFluidSunSize": 0.07,
+        "uFluidSunlight": 0.75
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uFluidSwell": 0.45,
+        "uFluidRippleLength": 0.3,
+        "uFluidRain": 0.3,
+        "uFluidDepth": 0.32,
+        "uFluidIndex": 1.6,
+        "uFluidDispersion": 10,
+        "uFluidSunSize": 0.05,
+        "uFluidSunlight": 0.85,
+        "uFluidTint": 0.35
+      }
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "category": "Physical Transformations",
+  "tier": "common",
+  "presets": [
+    {
+      "name": "Orographic Clouds",
+      "values": {}
+    },
+    {
+      "name": "Minimal",
+      "values": {
+        "uWeatherHumidity": 0.69,
+        "uWeatherTurbulence": 0.25,
+        "uWeatherWindSpeed": 0.06,
+        "uWeatherCloudDensity": 1.0
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uWeatherHumidity": 0.84,
+        "uWeatherTurbulence": 0.8,
+        "uWeatherRelief": 2.4,
+        "uWeatherRainThreshold": 0.4,
+        "uWeatherPrecipitation": 0.8,
+        "uWeatherWindSpeed": 0.05
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uWeatherTemperature": -6,
+        "uWeatherHumidity": 0.95,
+        "uWeatherWindDirection": 0.6,
+        "uWeatherRainThreshold": 0.3,
+        "uWeatherPrecipitation": 0.9,
+        "uWeatherCloudShade": "#5d6470"
+      }
+    }
+  ]
+}

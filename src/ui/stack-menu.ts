@@ -62,6 +62,8 @@ export interface StackMenuOptions {
   /** Called when which stack this is, or whether it is saved, changes, so it can be remembered. */
   readonly onSession: () => void;
   readonly onStatus: (message: string) => void;
+  /** Show the compositions that ship with PASS, to open one. */
+  readonly onCompositions: () => void;
 }
 
 export interface StackMenu {
@@ -74,6 +76,12 @@ export interface StackMenu {
   readonly open: () => void;
   /** Open a stack file dropped on the preview. */
   readonly openFile: (file: File) => void;
+  /**
+   * Open a stack built in PASS, such as a composition, under a name of its
+   * own and not yet saved anywhere, asking first if the stack on screen has
+   * unsaved changes.
+   */
+  readonly openBuilt: (saved: SavedStack, name: string) => void;
   /**
    * Carry on from the last visit. The stack is showing already; `start`
    * loads its inputs, with the files its folder keeps when the browser
@@ -436,6 +444,12 @@ export function createStackMenu(options: StackMenuOptions): StackMenu {
     }
   };
 
+  const openBuilt = async (saved: SavedStack, builtName: string): Promise<void> => {
+    if (await confirmReplace(`opening ${builtName}`)) {
+      await replace(saved, null, builtName, false);
+    }
+  };
+
   const importFile = (): void => {
     chooseFile(STACK_FILE_TYPES, (file) => {
       void openFile(file);
@@ -518,6 +532,7 @@ export function createStackMenu(options: StackMenuOptions): StackMenu {
         },
       },
     );
+    items.push({ label: 'Compositions…', onSelect: options.onCompositions });
     if (needsAccess && folder) {
       items.push({
         label: `Reconnect ${folder.label}`,
@@ -555,6 +570,9 @@ export function createStackMenu(options: StackMenuOptions): StackMenu {
     },
     openFile: (file) => {
       void openFile(file);
+    },
+    openBuilt: (saved, builtName) => {
+      void openBuilt(saved, builtName);
     },
     resume: async (start, session) => {
       folder = supported ? await StackFolder.remembered() : null;

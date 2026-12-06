@@ -13,6 +13,11 @@ export interface ExportStatus {
   readonly summary: string;
   /** Why code cannot be exported now, or null when it can. */
   readonly problem: string | null;
+  /**
+   * Why the stack cannot be exported for three.js in particular, though the
+   * other formats work, or null when it can.
+   */
+  readonly threeProblem: string | null;
   /** The selected layer's name, or null with no layer selected. */
   readonly layerName: string | null;
   /** The size of the frame in real pixels, as `960 × 540`. */
@@ -288,7 +293,11 @@ export function createExportDialog(options: ExportDialogOptions): ExportDialog {
       notice,
       el('section', { class: 'export-group' }, [
         el('h3', { class: 'label', text: 'Code' }),
-        ...CODE_ROWS.map((row) => codeRow(row.format, row.name, row.description, ready)),
+        ...CODE_ROWS.map((row) => {
+          // A format that cannot carry this stack says why in place of what it is.
+          const limit = row.format === 'three' ? status.threeProblem : null;
+          return codeRow(row.format, row.name, limit ?? row.description, ready && limit === null);
+        }),
         codeRow(
           'glsl',
           'GLSL',

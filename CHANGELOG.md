@@ -293,6 +293,67 @@ All notable changes to PASS are recorded here. The format follows
   repeatable, and the ray-marched ones have a Ray steps control.
   `docs/effects.md` lists every preset and control, and what each visual
   costs as measured.
+- Simulations (stage 37). A shader whose header carries `@simulate N` keeps
+  a state of its own between frames, in one or two half-float textures
+  (`uState`, `uState2`, written with `fragColor` and `fragState2`), stepped N
+  times every sixtieth of a second at a fixed tick, so a simulation runs the
+  same at any frame rate. `uStep` says which draw is which: 0 seeds the
+  state, a positive number is a step, -1 draws the picture. A second number,
+  `@simulate 4 0.5`, keeps the state at a share of the frame's size. A
+  particle effect with `@simulate` keeps each point's state in
+  transform-feedback buffers instead. Both export runtimes step the same.
+- Kept frames. `@history N` keeps the last N frames (at most 32) of the
+  Image input in a texture array, and `pastFrame(uv, framesAgo)` in the new
+  `history.glsl` reads any of them, blending between two for a fraction.
+- Fields: pictures that carry a quantity instead of a colour, such as
+  Velocity, Density, Temperature, Nutrients, Stress or Age, each with a
+  contract for what its channels hold. A layer names its field inputs with
+  `@ui field="..."` and its field outputs by label, and a field input is
+  wired, like depth, to the nearest layer before it that writes that kind.
+  A wire that would close a loop or carry the wrong kind is refused.
+- Four quality levels, Low, Medium, High and Ultra, with `PASS_LEVEL` beside
+  `PASS_QUALITY` in the prelude. A simulation's state and kept frames shrink
+  with the level.
+- Time controls in the strip under the preview: hold, step one tick,
+  restart, a new seed for every layer that has one, a view of any field
+  instead of the picture, a before-and-after comparison and full screen. The
+  Info tab lists what each layer reads, writes and keeps.
+- `uSound`, the sound input's level, bass, mid and treble as a built-in
+  uniform, so a shader can listen without a driven control. Player files are
+  version 2 because of it.
+- The emergent systems: thirty effects that keep state, read the past or
+  hand fields on, which makes 82 effects, in five new library categories.
+  Living Systems has Mycelium Intelligence, Cellular Metamorphosis, Entropy
+  Garden, Pixel Ecology, Negative Life and Optical Parasite. Optical
+  Phenomena has Gravitational Canvas, Spectral Anatomy, Invisible
+  Atmosphere, Vacuum Collapse, Quantum Interference and Photonic Fluid. Time
+  & Memory has Temporal Fossils, Chronological Fracture, Memory Decay,
+  Digital Sediment, Recursive Observer and Digital Archaeology. Mathematical
+  Anomalies has Impossible Space, Attractor Engine, Aperiodic Reality,
+  Dimensional Slicing, Visual Resonance and Magnetic Typography. Physical
+  Transformations has Granular World, Phase Transition, Structural Fatigue,
+  Acoustic Matter, Synthetic Weather and Chromatic Evolution. Each has four
+  presets, which makes 120 configurations. `docs/effects.md` lists every
+  preset and control, what each costs as measured, and what each
+  approximates.
+- `half-float.glsl`: `halfRound`, which rounds a simulation's value to the
+  half-float grid up or down at random, so a change smaller than the grid's
+  spacing still adds up.
+- Compositions: sixteen stacks of the new systems in which the layers act on
+  each other, through a field, a picture used as food or terrain, or motion
+  remembered. Compositions… in the Stack menu opens one in place of the
+  stack, asking first if it has unsaved changes. `docs/compositions.md`
+  shows each.
+- The validation suite. `npm run validate`, with the dev server running,
+  opens PASS in a headless Edge or Chrome on its own origin and profile,
+  draws every effect, preset and composition with PASS's own renderer, and
+  fails what does not compile at every quality, is flat or black, does not
+  change over time when it should, starts differently after a restart, or
+  has presets that look the same. It also draws the docs pictures and, with
+  `--bench`, times each effect on the GPU with timer queries.
+- Eight discipline skills in `.claude/skills/`: shader engineering,
+  computational mathematics, simulation, optics, generative art, art
+  direction, GPU performance and QA.
 - A still of each effect beside its library row. Hovering a row, or reaching
   it with the keyboard, shows the effect's picture from `docs/screenshots/`
   with what it does and its presets.
@@ -395,6 +456,16 @@ All notable changes to PASS are recorded here. The format follows
 
 ### Fixed
 
+- A shader saved with Windows line endings no longer reads every control as 0. The uniform parser and the socket reader split lines on `
+` as well
+  as `
+`.
+- New seed in the strip under the preview found no seed to change, because
+  it looked for a control named `uSeed` and every effect names its own
+  (`uFerrofluidSeed`, `uMemorySeed`). It now takes the control whose name
+  ends in `Seed`, so it works for the 46 effects that have one.
+- Ink Diffusion's first drop falls 0.3 seconds in, so a long interval, as in
+  its Minimal preset, no longer leaves the picture empty until then.
 - New stack empties the scratch too. It kept the last stack's shader, so
   the Claude tab's Scratch mode went on changing that shader rather than
   writing a new one. Opening a stack keeps the scratch's shader but forgets

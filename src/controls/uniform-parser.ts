@@ -41,8 +41,10 @@ const MID_GREY: Vec3 = [0.5, 0.5, 0.5];
  */
 export function parseUniforms(source: string): UniformSpec[] {
   const specs: UniformSpec[] = [];
-  // A declaration inside a block comment is not a real uniform.
-  for (const line of source.replace(BLOCK_COMMENT, '').split('\n')) {
+  // A declaration inside a block comment is not a real uniform. Lines may
+  // end in CR LF, as a shader pasted from a Windows editor does, and the
+  // pattern's `$` would not match before the CR.
+  for (const line of source.replace(BLOCK_COMMENT, '').split(/\r?\n/)) {
     const [, type, name, comment = ''] = UNIFORM_LINE.exec(line) ?? [];
     if (type === undefined || name === undefined) {
       continue;

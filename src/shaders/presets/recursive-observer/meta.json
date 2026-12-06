@@ -1,0 +1,48 @@
+{
+  "category": "Time & Memory",
+  "tier": "common",
+  "presets": [
+    { "name": "Studio Monitor", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uObserverGenerations": 4,
+        "uObserverScale": 0.72,
+        "uObserverTurn": 0,
+        "uObserverSway": 0.1,
+        "uObserverLoss": 0.25,
+        "uObserverScanlines": 0,
+        "uObserverReflection": 0.05,
+        "uObserverBezel": 0.02
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uObserverGenerations": 12,
+        "uObserverScale": 0.8,
+        "uObserverTurn": 7,
+        "uObserverDelay": 2,
+        "uObserverLoss": 0.3,
+        "uObserverSway": 0.5,
+        "uObserverScanlines": 0.35,
+        "uObserverBezel": 0.025
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uObserverScale": 0.86,
+        "uObserverTurn": -14,
+        "uObserverOffset": [0.12, 0.06],
+        "uObserverDelay": 1,
+        "uObserverGenerations": 12,
+        "uObserverLoss": 0.15,
+        "uObserverBezel": 0,
+        "uObserverTint": "#e0d6c2",
+        "uObserverReflection": 0,
+        "uObserverScanlines": 0
+      }
+    }
+  ]
+}

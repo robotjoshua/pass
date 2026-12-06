@@ -13,11 +13,17 @@ raw GLSL.
 
 - **A stack and a graph.** Layers with bypass, opacity and blend modes, and
   the same layers as nodes with wires for branching and merging.
-- **52 effects**, each one shader commented line by line: post-processing,
+- **82 effects**, each one shader commented line by line: post-processing,
   distortion, transitions, generative backgrounds, particles, feedback,
-  utility nodes, and seventeen visuals that draw a whole picture of their
-  own, from a ferrofluid to a city at night. See them all in
+  utility nodes, seventeen visuals that draw a whole picture of their own,
+  from a ferrofluid to a city at night, and thirty emergent systems that
+  grow, remember and act on the picture, from a slime mould foraging over it
+  to a black hole bending it. See them all in
   [docs/effects.md](docs/effects.md).
+- **Simulations, memory and fields.** An effect can keep a state from frame
+  to frame, read the frames before this one, and hand a field such as
+  Velocity or Nutrients to the layers after it. Sixteen compositions show
+  layers acting on each other.
 - **A live editor.** Shaders recompile as you type, errors land on the right
   line, and a failed compile never blanks the preview.
 - **Controls from code.** A comment on a uniform turns it into a slider, a
@@ -38,6 +44,8 @@ raw GLSL.
   edit reaches the screen and what happens inside a frame.
 - [docs/effects.md](docs/effects.md) shows every effect with a picture and the
   idea behind it in one sentence.
+- [docs/compositions.md](docs/compositions.md) shows the compositions and
+  how their layers act on each other.
 - [CHANGELOG.md](CHANGELOG.md) lists what each version added.
 
 ## Requirements
@@ -56,18 +64,19 @@ Then open the URL Vite prints (http://localhost:5173 by default).
 
 ## Scripts
 
-| Script                 | What it does                                    |
-| ---------------------- | ----------------------------------------------- |
-| `npm run dev`          | Start the dev server with hot reload            |
-| `npm run build`        | Typecheck, then build to `dist/`                |
-| `npm run preview`      | Serve the production build locally              |
-| `npm run typecheck`    | Run the TypeScript compiler without output      |
-| `npm run lint`         | Lint with ESLint                                |
-| `npm run format`       | Format with Prettier                            |
-| `npm run check`        | Typecheck, lint and format check together       |
-| `npm run build:player` | Build the PASS Player package to `player/dist/` |
-| `npm run dev:gallery`  | Start the gallery's dev server                  |
-| `npm run build:site`   | Build the gallery and the studio to `site/`     |
+| Script                 | What it does                                                    |
+| ---------------------- | --------------------------------------------------------------- |
+| `npm run dev`          | Start the dev server with hot reload                            |
+| `npm run build`        | Typecheck, then build to `dist/`                                |
+| `npm run preview`      | Serve the production build locally                              |
+| `npm run typecheck`    | Run the TypeScript compiler without output                      |
+| `npm run lint`         | Lint with ESLint                                                |
+| `npm run format`       | Format with Prettier                                            |
+| `npm run check`        | Typecheck, lint and format check together                       |
+| `npm run build:player` | Build the PASS Player package to `player/dist/`                 |
+| `npm run dev:gallery`  | Start the gallery's dev server                                  |
+| `npm run build:site`   | Build the gallery and the studio to `site/`                     |
+| `npm run validate`     | Draw and check every effect, preset and composition (see below) |
 
 ## How rendering works
 
@@ -517,25 +526,32 @@ the Compiled view ([prelude.ts](src/renderer/prelude.ts)). The first is a
 fixed prelude in front, which declares the version, the precision, the quality
 define and the built-in uniforms:
 
-| Uniform        | Type        | Meaning                                                                   |
-| -------------- | ----------- | ------------------------------------------------------------------------- |
-| `uInput`       | `sampler2D` | The picture wired to the Image input                                      |
-| `uInputB`      | `sampler2D` | The picture wired to the B input                                          |
-| `uDepth`       | `sampler2D` | The depth map wired to the Depth input: 0 nearest, 1 farthest             |
-| `uFeedback`    | `sampler2D` | This pass's own output from the last frame                                |
-| `uPyramid`     | `sampler2D` | Pyramid effects: the picture from the draw before this one                |
-| `uPyramidDown` | `sampler2D` | Pyramid effects: what this level held on the way down                     |
-| `uStage`       | `int`       | Pyramid effects: 1 going down, 2 coming back up, 0 the full-size draw     |
-| `uLevel`       | `int`       | Pyramid effects: how many times the frame has been halved                 |
-| `uIterated`    | `sampler2D` | Iterate effects: the picture the draw before this one made                |
-| `uIteration`   | `int`       | Iterate effects: which draw this is, from 0; `uIterations` for the result |
-| `uIterations`  | `int`       | Iterate effects: how many draws come before the result                    |
-| `uResolution`  | `vec2`      | Render target size in pixels                                              |
-| `uTime`        | `float`     | Seconds since the stack started                                           |
-| `uDelta`       | `float`     | Seconds since the frame before this one                                   |
-| `uMouse`       | `vec2`      | Pointer position, 0-1, origin bottom-left                                 |
-| `uProgress`    | `float`     | Transition progress, 0-1                                                  |
-| `uOutput`      | `int`       | Which of the node's outputs is being drawn                                |
+| Uniform          | Type             | Meaning                                                                        |
+| ---------------- | ---------------- | ------------------------------------------------------------------------------ |
+| `uInput`         | `sampler2D`      | The picture wired to the Image input                                           |
+| `uInputB`        | `sampler2D`      | The picture wired to the B input                                               |
+| `uDepth`         | `sampler2D`      | The depth map wired to the Depth input: 0 nearest, 1 farthest                  |
+| `uFeedback`      | `sampler2D`      | This pass's own output from the last frame                                     |
+| `uPyramid`       | `sampler2D`      | Pyramid effects: the picture from the draw before this one                     |
+| `uPyramidDown`   | `sampler2D`      | Pyramid effects: what this level held on the way down                          |
+| `uStage`         | `int`            | Pyramid effects: 1 going down, 2 coming back up, 0 the full-size draw          |
+| `uLevel`         | `int`            | Pyramid effects: how many times the frame has been halved                      |
+| `uIterated`      | `sampler2D`      | Iterate effects: the picture the draw before this one made                     |
+| `uIteration`     | `int`            | Iterate effects: which draw this is, from 0; `uIterations` for the result      |
+| `uIterations`    | `int`            | Iterate effects: how many draws come before the result                         |
+| `uHistory`       | `sampler2DArray` | History effects: the Image input's past frames, one a layer                    |
+| `uHistoryHead`   | `int`            | History effects: the layer that holds this frame's picture                     |
+| `uHistoryFrames` | `int`            | History effects: how many layers hold a picture so far                         |
+| `uState`         | `sampler2D`      | Simulations: the state after the last step                                     |
+| `uState2`        | `sampler2D`      | Simulations: the second state, for a shader that keeps two                     |
+| `uStep`          | `int`            | Simulations: 0 to seed the state, then each step from 1, or -1 for the picture |
+| `uResolution`    | `vec2`           | Render target size in pixels                                                   |
+| `uTime`          | `float`          | Seconds since the stack started                                                |
+| `uDelta`         | `float`          | Seconds since the frame before this one                                        |
+| `uMouse`         | `vec2`           | Pointer position, 0-1, origin bottom-left                                      |
+| `uProgress`      | `float`          | Transition progress, 0-1                                                       |
+| `uSound`         | `vec4`           | The sound input's level, bass, mid and treble, 0-1; all 0 without one          |
+| `uOutput`        | `int`            | Which of the node's outputs is being drawn                                     |
 
 The prelude ends with `#line 1`, so compiler error line numbers match the
 author's source. If a shader fails to compile, the previous one keeps running.
@@ -544,7 +560,7 @@ The second is shared code. A line such as `#include "noise.glsl"` is replaced
 by that file from [src/shaders/common/](src/shaders/common/), wrapped in
 `#line` directives so the lines after it keep their numbers. An error inside
 an included file is reported as such, since it has no line in the editor.
-There are four such files. [noise.glsl](src/shaders/common/noise.glsl) has
+There are six such files. [noise.glsl](src/shaders/common/noise.glsl) has
 the hash, smooth and fractal noise, and a dither for the last line of a
 shader. [color.glsl](src/shaders/common/color.glsl) has luminance, the
 conversion between display values and amounts of light, and OKLab, a colour
@@ -552,10 +568,55 @@ space in which blends stay vivid. [pyramid.glsl](src/shaders/common/pyramid.glsl
 has the shrink and enlarge filters of a pyramid effect, and
 [jump-flood.glsl](src/shaders/common/jump-flood.glsl) the seed and jump
 draws of a jump flood, with the signed distance that comes out of it.
+[history.glsl](src/shaders/common/history.glsl) has `pastFrame`, which reads
+the Image input as it was some frames ago, and
+[half-float.glsl](src/shaders/common/half-float.glsl) has `halfRound`, which
+keeps a simulation's slow changes from being lost when its state is stored.
 
 A particle effect gets the same prelude without `uFeedback`, the pyramid
 and iterate built-ins, `vUv` and `fragColor`, and with `uParticleCount` and the output
 `vColor` instead.
+
+### Simulations, kept frames and fields
+
+Three header tags let an effect go beyond a picture of this moment. All three
+are visible in the Compiled view, like everything else PASS adds.
+
+- **`@simulate N`** gives the effect a state of its own: one texture, or two
+  when the shader writes `fragState2`, of half floats that survive from frame
+  to frame ([simulation-state.ts](src/renderer/simulation-state.ts)). PASS
+  draws the shader N times every sixtieth of a second into the state, with
+  `uStep` counting the steps, and once more for the picture, with `uStep` at
+  -1. The clock is fixed, so a simulation runs the same at 30 frames a second
+  as at 144, and a held or stepped stack moves by exact ticks. A second
+  number, as in `@simulate 4 0.5`, keeps the state at half the frame's size
+  each way, and Low and Medium quality halve it again. A particle
+  effect with `@simulate` keeps each point's state in transform-feedback
+  buffers ([particle-state.ts](src/renderer/particle-state.ts)).
+- **`@history N`** keeps the last N frames of the Image input, at most 32, in
+  a texture array used as a ring
+  ([frame-history.ts](src/renderer/frame-history.ts)). `pastFrame(uv, 12.5)`
+  reads the input as it was twelve and a half frames ago. The frames are kept
+  at half or a quarter of the frame's size, in 8 bits, because the past is
+  only ever seen through an effect.
+- **Fields** are pictures that carry a quantity rather than a colour:
+  Velocity, Density, Temperature, Pressure, Nutrients, Stress, Depth, Age,
+  Mask, Energy and Memory, each with a contract that says what its channels
+  hold ([fields.ts](src/stack/fields.ts)). An effect declares a field input
+  with `@ui field="nutrients"` on a sampler and a field output by naming it
+  in `@outputs`. Like depth, a field input is wired to the nearest layer
+  before it that writes one, and the graph refuses a wire that would close a
+  loop or carry the wrong kind. The field view in the strip under the preview
+  draws any field in place of the picture, as arrows, heat or amounts.
+
+The strip under the preview also holds time, steps it one tick, restarts
+every simulation, gives every layer with a seed a new one, and compares the
+result with the picture going in by a divider dragged across the preview.
+The Info tab lists what each layer reads, writes and keeps.
+
+The quality menu has four levels, Low, Medium, High and Ultra. The prelude
+defines `PASS_LEVEL` from 0 to 3, and `PASS_QUALITY`, 0 at Low and 1 above,
+so a shader can spend less where a frame must be cheap.
 
 ### Measuring a frame
 
@@ -607,7 +668,7 @@ the machine, not the work, so they are saved in the browser
 
 ## The effect library
 
-PASS ships with 52 effects. Each is a folder in
+PASS ships with 82 effects. Each is a folder in
 [src/shaders/presets/](src/shaders/presets/) holding one shader, commented line
 by line, and a `meta.json` with its category, tier and presets. Adding a folder adds
 an effect; nothing else has to be registered.
@@ -618,20 +679,25 @@ an effect; nothing else has to be registered.
 
 Every effect is pictured in [docs/effects.md](docs/effects.md).
 
-| Category            | Effects                                                                   |
-| ------------------- | ------------------------------------------------------------------------- |
-| Post                | Bloom, Blur, Colour Grade, Film Grain, Focus Blur, Fog, Light Leaks       |
-| Distort             | Aberration Rings, Mouse Displacement, Parallax, RGB Split, Ripple         |
-| Generative          | Gradient Mesh, Mercury Pool Wave, Microscope Slide, Noise Flow, Wet Slate |
-| Biological          | Botanical Fractals, Deep-Sea Organisms, Microscopic Organisms, Radiolaria |
-| Mathematical        | Cymatics, Fingerprints, Gyroid Structures, Orbital Patterns               |
-| Optical             | Crystal Formations, Liquid Interference, Optical Geometry                 |
-| Fluid Systems       | Ferrofluid, Ink Diffusion, River Systems                                  |
-| Image & Environment | Brutalist Architecture, Human Portrait, Neon Cityscape                    |
-| Transition          | Dissolve, Liquid, Morph, Pixelate, Reveal, Shape Wipe, Warp               |
-| Particles           | Particles                                                                 |
-| Stylize             | CRT, Dither, Halftone                                                     |
-| Feedback            | Trails                                                                    |
+| Category                 | Effects                                                                                                             |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Post                     | Bloom, Blur, Colour Grade, Film Grain, Focus Blur, Fog, Light Leaks                                                 |
+| Distort                  | Aberration Rings, Mouse Displacement, Parallax, RGB Split, Ripple                                                   |
+| Generative               | Gradient Mesh, Mercury Pool Wave, Microscope Slide, Noise Flow, Wet Slate                                           |
+| Biological               | Botanical Fractals, Deep-Sea Organisms, Microscopic Organisms, Radiolaria                                           |
+| Mathematical             | Cymatics, Fingerprints, Gyroid Structures, Orbital Patterns                                                         |
+| Optical                  | Crystal Formations, Liquid Interference, Optical Geometry                                                           |
+| Fluid Systems            | Ferrofluid, Ink Diffusion, River Systems                                                                            |
+| Image & Environment      | Brutalist Architecture, Human Portrait, Neon Cityscape                                                              |
+| Living Systems           | Mycelium Intelligence, Cellular Metamorphosis, Entropy Garden, Pixel Ecology, Negative Life, Optical Parasite       |
+| Optical Phenomena        | Gravitational Canvas, Spectral Anatomy, Invisible Atmosphere, Vacuum Collapse, Quantum Interference, Photonic Fluid |
+| Time & Memory            | Memory Decay, Chronological Fracture, Digital Archaeology, Digital Sediment, Recursive Observer, Temporal Fossils   |
+| Mathematical Anomalies   | Attractor Engine, Aperiodic Reality, Dimensional Slicing, Impossible Space, Magnetic Typography, Visual Resonance   |
+| Physical Transformations | Acoustic Matter, Chromatic Evolution, Granular World, Phase Transition, Structural Fatigue, Synthetic Weather       |
+| Transition               | Dissolve, Liquid, Morph, Pixelate, Reveal, Shape Wipe, Warp                                                         |
+| Particles                | Particles                                                                                                           |
+| Stylize                  | CRT, Dither, Halftone                                                                                               |
+| Feedback                 | Trails                                                                                                              |
 
 The six utility nodes are plain effects too, made for wiring in the graph view:
 
@@ -666,6 +732,14 @@ The six utility nodes are plain effects too, made for wiring in the graph view:
   first seconds. Human Portrait prints a bust it sculpts itself, or, with
   Source set to Picture, whatever its Image input holds: a photograph, the
   camera, or the layer before it.
+- **The emergent systems** are the thirty effects in the Living Systems,
+  Optical Phenomena, Time & Memory, Mathematical Anomalies and Physical
+  Transformations categories. Most are simulations that grow from a seed
+  and use the picture beneath as food, terrain, heat or light, so they
+  change over the first seconds and keep changing; the strip under the
+  preview holds, steps and restarts them, and New seed grows them again
+  from another seed. Each has four presets like the visuals, and
+  [docs/effects.md](docs/effects.md) lists what each one approximates.
 - **Hovering a library row**, or reaching it with the keyboard, shows a still
   of the effect, what it does and its presets. The still is the effect's
   picture in [docs/screenshots/](docs/screenshots/), so the library and the
@@ -690,6 +764,46 @@ The six utility nodes are plain effects too, made for wiring in the graph view:
   Controls tab applies one, and reads Custom once a control has been moved
   away from it. A preset lists only the values that differ from the defaults
   written in the shader.
+
+### Compositions
+
+A composition is a small stack art-directed so its layers act on each other:
+a slime mould that reads the nutrients grazing herds leave behind, sand on a
+ringing plate fed to the slime mould as food, frost growing under refracting
+water. Compositions… in the Stack menu lists the sixteen with a still of
+each, and opening one replaces the stack, asking first if it has unsaved
+changes. They are defined in
+[compositions.ts](src/presets/compositions.ts) and built into an ordinary
+saved stack by [composition-stack.ts](src/presets/composition-stack.ts), so
+once open they save, export and play like any other stack.
+[docs/compositions.md](docs/compositions.md) shows each.
+
+### The validation suite
+
+`npm run validate` checks the whole library the way a person would look at
+it, with PASS's own renderer. With the dev server running, it opens PASS in a
+headless Edge or Chrome at `http://[::1]:5173/` (or 5180), a different
+origin with a fresh profile, so nothing saved in a browser is touched. For
+every effect it checks that the shader compiles at all four quality levels,
+that the presets fit the controls, that the picture has structure and is not
+black, that a simulation changes over time and starts the same after a
+restart, that the presets of a visual look different from each other, and
+that WebGL reports no error. Every composition is built and drawn too. An
+effect that reads the past is checked after Noise Flow, so it has movement
+to remember.
+
+| Option                        | What it does                                          |
+| ----------------------------- | ----------------------------------------------------- |
+| `--only id,id`                | Check only these effects and compositions             |
+| `--thumbs missing\|all\|none` | Draw the docs pictures that are missing, all, or none |
+| `--compositions-only`         | Check only the compositions                           |
+| `--bench`                     | Time each effect at 1920 by 1080, at High and at Low  |
+| `--url http://[::1]:5173/`    | Look for the dev server here                          |
+
+The timings come from GPU timer queries, kept apart from the CPU time
+`render` takes to return, and are the median of the frames measured. The
+suite's code is in [scripts/](scripts/), and
+[pass-qa](.claude/skills/pass-qa/SKILL.md) explains each check.
 
 ### Saving a stack
 

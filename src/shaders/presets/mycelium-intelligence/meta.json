@@ -1,0 +1,49 @@
+{
+  "category": "Living Systems",
+  "tier": "essential",
+  "presets": [
+    {
+      "name": "Pale Veins on Soil",
+      "values": {}
+    },
+    {
+      "name": "Minimal",
+      "values": {
+        "uMyceliumPopulation": 0.04,
+        "uMyceliumSensorDistance": 0.03,
+        "uMyceliumSensorAngle": 22,
+        "uMyceliumLifespan": 12,
+        "uMyceliumSpeed": 0.07,
+        "uMyceliumWeight": 0.7,
+        "uMyceliumPicture": 0.08
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uMyceliumPopulation": 0.22,
+        "uMyceliumSensorDistance": 0.009,
+        "uMyceliumSensorAngle": 40,
+        "uMyceliumTurnAngle": 40,
+        "uMyceliumSpread": 0.05,
+        "uMyceliumFoodThreshold": 0.35,
+        "uMyceliumWeight": 0.8,
+        "uMyceliumPicture": 0.3
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uMyceliumSensorAngle": 70,
+        "uMyceliumTurnAngle": 12,
+        "uMyceliumSensorDistance": 0.022,
+        "uMyceliumTrailLife": 2,
+        "uMyceliumFoodThreshold": 0.4,
+        "uMyceliumWeight": 1.2,
+        "uMyceliumPicture": 0,
+        "uMyceliumVeinColor": "#1d1b18",
+        "uMyceliumGroundColor": "#ebe5d6"
+      }
+    }
+  ]
+}

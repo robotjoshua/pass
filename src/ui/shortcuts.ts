@@ -29,8 +29,14 @@ export function shortcutKeys(shortcut: Shortcut): string[] {
   if (shortcut.shift === true) {
     keys.push('Shift');
   }
-  // Letters are shown as they are printed on the key.
-  keys.push(shortcut.key.length === 1 ? shortcut.key.toUpperCase() : shortcut.key);
+  // Letters are shown as they are printed on the key, and the space bar by name.
+  keys.push(
+    shortcut.key === ' '
+      ? 'Space'
+      : shortcut.key.length === 1
+        ? shortcut.key.toUpperCase()
+        : shortcut.key,
+  );
   return keys;
 }
 
@@ -62,6 +68,15 @@ export function installShortcuts(shortcuts: readonly Shortcut[]): void {
       candidates.find((candidate) => (candidate.shift === true) === event.shiftKey) ??
       candidates.find((candidate) => candidate.shift !== true);
     if (!shortcut || (!modifier && isTyping(event.target))) {
+      return;
+    }
+    // Space also presses the focused button or switch, which must not do two
+    // things at once.
+    if (
+      key === ' ' &&
+      event.target instanceof HTMLElement &&
+      event.target.closest('button, [role]')
+    ) {
       return;
     }
     event.preventDefault();

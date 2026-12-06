@@ -9,8 +9,9 @@ export function singleOutput(id: string): Source {
 /**
  * A layer that is a whole stack by itself, as the Claude tab's trial and the
  * scratch both draw. Its inputs are wired the way a new first layer in the
- * stack starts: B to input B, depth to input D, and every other input,
- * including the main one, to input A.
+ * stack starts: B to input B, depth to input D, a field input to nothing,
+ * since no input holds a field, and every other input, including the main
+ * one, to input A.
  */
 export function singleLayer(
   id: string,
@@ -18,12 +19,12 @@ export function singleLayer(
   settings: Pick<Layer, 'values' | 'drives'> = { values: new Map(), drives: new Map() },
 ): Layer {
   const inputs = new Map<string, Source>();
-  for (const { name } of parseSockets(source).inputs) {
+  for (const { name, field } of parseSockets(source).inputs) {
     if (name === SECOND_INPUT) {
       inputs.set(name, { kind: 'media', slot: 'b' });
     } else if (name === DEPTH_INPUT) {
       inputs.set(name, { kind: 'media', slot: 'depth' });
-    } else {
+    } else if (field === null) {
       inputs.set(name, { kind: 'media', slot: 'a' });
     }
   }

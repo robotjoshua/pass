@@ -2,7 +2,9 @@ import type { UniformBinding } from '../renderer/uniforms';
 import type { Drive } from '../media/audio-drive';
 import type { BlendMode, FixedNode, Layer, LayerData, Point, Source, StackDocument } from './layer';
 import { MAIN_INPUT } from './layer';
-import { DEPTH_INPUT, SECOND_INPUT, parseSockets, passedInput } from './sockets';
+import type { FieldKind } from './fields';
+import { fieldsFit } from './fields';
+import { SECOND_INPUT, outputField, parseSockets, passedInput } from './sockets';
 import type { Timeline } from './timeline';
 import { EMPTY_TIMELINE } from './timeline';
 import { dependsOn, runOrder } from './topology';
@@ -44,6 +46,10 @@ export type Target =
  * to the nearest layer before it that has a Depth output, or to the depth
  * input when there is none, so an effect placed after one that moves the
  * picture reads a depth map that was moved the same way.
+ * Every other field (`fields.ts`) travels the same way: a layer that reads
+ * Density is wired to the nearest layer before it that writes Density, and
+ * reads nothing, an empty field, when there is none. A wire may not carry
+ * one kind of field into an input for another.
  *
  * This is plain data. It knows nothing about the page or the GPU; the
  * interface and the renderer both read from it and listen for its changes.
@@ -220,7 +226,10 @@ export function createStack(): Stack {
    */
   const unwire = (layer: StoredLayer): void => {
     const sockets = parseSockets(layer.source);
-    rewire(layer.id, (index) => layer.inputs.get(passedInput(sockets, index)) ?? null);
+    rewire(layer.id, (index) => {
+      const passed = passedInput(sockets, index);
+      return passed === null ? null : (layer.inputs.get(passed) ?? null);
+    });
   };
 
   /**
@@ -246,17 +255,18 @@ export function createStack(): Stack {
     layer.inputs.set(MAIN_INPUT, outputOf(previous.id));
   };
 
-  /** Which of a layer's outputs carries its depth map onward, or -1 if none does. */
-  const depthOutput = (layer: StoredLayer): number => {
+  /** Which of a layer's outputs carries a kind of field onward, or -1 if none does. */
+  const fieldOutput = (layer: StoredLayer, kind: FieldKind): number => {
     const sockets = parseSockets(layer.source);
-    return sockets.outputs.findIndex((_, index) => passedInput(sockets, index) === DEPTH_INPUT);
+    return sockets.outputs.findIndex((_, index) => outputField(sockets, index) === kind);
   };
 
   /**
-   * The depth map that goes with a picture: the Depth output of the nearest
-   * layer the picture has been through that has one, or the depth input.
+   * The field of a kind that goes with a picture: that output of the nearest
+   * layer the picture has been through that writes one. With none, a depth
+   * map comes from the depth input and any other field is not there at all.
    */
-  const depthFor = (picture: Source | undefined): Source => {
+  const fieldFor = (picture: Source | undefined, kind: FieldKind): Source | null => {
     // Walk back up the chain of main inputs. The wires hold no loops, so
     // this ends at a media input or an unplugged socket.
     for (let source = picture; source?.kind === 'layer';) {
@@ -264,57 +274,85 @@ export function createStack(): Stack {
       if (!layer) {
         break;
       }
-      const index = depthOutput(layer);
+      const index = fieldOutput(layer, kind);
       if (index !== -1) {
         return { kind: 'layer', id: layer.id, output: index };
       }
       source = layer.inputs.get(MAIN_INPUT);
     }
-    return INPUT_DEPTH;
+    return kind === 'depth' ? INPUT_DEPTH : null;
   };
 
   /**
-   * Whether a wire is one the stack made by itself to carry depth down the
-   * chain. A depth input someone wired to anything else is theirs, and is
-   * left alone.
+   * Whether a field input's wire is one the stack made by itself to carry the
+   * field down the chain. An input someone wired to anything else is theirs,
+   * and is left alone. An unplugged input for any field but depth follows
+   * the chain too, because that is how the stack leaves one with nothing
+   * before it to read; a depth input always has the depth input to fall
+   * back on, so an unplugged one was unplugged by hand.
    */
-  const followsChain = (source: Source | undefined): boolean => {
-    if (source?.kind !== 'layer') {
-      return source?.slot === 'depth';
+  const followsChain = (source: Source | undefined, kind: FieldKind): boolean => {
+    if (!source) {
+      return kind !== 'depth';
+    }
+    if (source.kind === 'media') {
+      return kind === 'depth' && source.slot === 'depth';
     }
     const layer = find(source.id);
-    return layer !== undefined && depthOutput(layer) === source.output;
+    return layer !== undefined && fieldOutput(layer, kind) === source.output;
+  };
+
+  /** Plug a field input into a wire, or unplug it for null. */
+  const plug = (layer: StoredLayer, input: string, source: Source | null): void => {
+    if (source) {
+      layer.inputs.set(input, source);
+    } else {
+      layer.inputs.delete(input);
+    }
   };
 
   /**
-   * Put the depth wires right around a layer that has just been wired into
-   * its place. The layer reads the depth map that goes with its picture, and
-   * if it hands a depth map on, the layers after it that were reading the
-   * same one read the layer's own.
+   * Put the field wires right around a layer that has just been wired into
+   * its place. Each field it reads is the one that goes with its picture,
+   * and for each field it writes, the layers after it that were reading the
+   * field from before it now read the layer's own.
    */
-  const settleDepth = (layer: StoredLayer): void => {
-    if (!hasInput(layer.source, DEPTH_INPUT)) {
-      return;
+  const settleFields = (layer: StoredLayer): void => {
+    const sockets = parseSockets(layer.source);
+    for (const input of sockets.inputs) {
+      if (input.field !== null && followsChain(layer.inputs.get(input.name), input.field)) {
+        plug(layer, input.name, fieldFor(layer.inputs.get(MAIN_INPUT), input.field));
+      }
     }
-    if (followsChain(layer.inputs.get(DEPTH_INPUT))) {
-      layer.inputs.set(DEPTH_INPUT, depthFor(layer.inputs.get(MAIN_INPUT)));
-    }
-    const reading = layer.inputs.get(DEPTH_INPUT);
-    const index = depthOutput(layer);
-    if (!reading || index === -1) {
-      return;
-    }
-    for (const later of layers) {
-      // Only layers that come after this one. An earlier layer reading this
-      // one's depth would close a loop.
-      if (later !== layer && dependsOn(layers, later.id, layer.id)) {
-        for (const [input, source] of later.inputs) {
-          if (sameSource(source, reading)) {
-            later.inputs.set(input, { kind: 'layer', id: layer.id, output: index });
+    sockets.outputs.forEach((_, index) => {
+      const kind = outputField(sockets, index);
+      if (kind === null) {
+        return;
+      }
+      // What the layers after this one read for this field until now.
+      const before = fieldFor(layer.inputs.get(MAIN_INPUT), kind);
+      const own: Source = { kind: 'layer', id: layer.id, output: index };
+      for (const later of layers) {
+        // Only layers that come after this one. An earlier layer reading this
+        // one's field would close a loop.
+        if (later === layer || !dependsOn(layers, later.id, layer.id)) {
+          continue;
+        }
+        for (const socket of parseSockets(later.source).inputs) {
+          if (socket.field !== kind) {
+            continue;
+          }
+          const reading = later.inputs.get(socket.name);
+          const unplugged = reading === undefined && before === null && kind !== 'depth';
+          if (
+            unplugged ||
+            (reading !== undefined && before !== null && sameSource(reading, before))
+          ) {
+            later.inputs.set(socket.name, own);
           }
         }
       }
-    }
+    });
   };
 
   /** Put the list back into an order it can run in, and report the change. */
@@ -404,14 +442,17 @@ export function createStack(): Stack {
       const feed = selected ? outputOf(selected.id) : (output ?? INPUT_A);
       const inputs = new Map<string, Source>();
       for (const input of parseSockets(source).inputs) {
-        // Transitions read the second media input, and depth effects the
-        // depth map that goes with the picture. Every other input starts on
+        // Transitions read the second media input, and an input for a field
+        // the field that goes with the picture. Every other input starts on
         // the picture the layer is added to, so a new node shows that
         // picture until its inputs are wired elsewhere.
         if (input.name === SECOND_INPUT) {
           inputs.set(input.name, INPUT_B);
-        } else if (input.name === DEPTH_INPUT) {
-          inputs.set(input.name, depthFor(feed));
+        } else if (input.field !== null) {
+          const field = fieldFor(feed, input.field);
+          if (field) {
+            inputs.set(input.name, field);
+          }
         } else {
           inputs.set(input.name, feed);
         }
@@ -433,7 +474,7 @@ export function createStack(): Stack {
       } else {
         output = outputOf(layer.id);
       }
-      settleDepth(layer);
+      settleFields(layer);
       selectedId = layer.id;
       settle();
     },
@@ -444,7 +485,7 @@ export function createStack(): Stack {
         // beside the original.
         const copy = insert(layers.indexOf(original) + 1, { ...original, position: null });
         wireAfter(copy, original);
-        settleDepth(copy);
+        settleFields(copy);
         // The copy moves as the original does, keys and all.
         const tracks = timeline.tracks.filter((track) => track.layerId === id);
         if (tracks.length > 0) {
@@ -511,7 +552,7 @@ export function createStack(): Stack {
         next.inputs.set(MAIN_INPUT, outputOf(id));
       }
       layers.splice(to, 0, layer);
-      settleDepth(layer);
+      settleFields(layer);
       settle();
     },
     connect: (target, source) => {
@@ -525,6 +566,15 @@ export function createStack(): Stack {
         return false;
       }
       if (source?.kind === 'layer' && dependsOn(layers, source.id, target.id)) {
+        return false;
+      }
+      // One kind of field cannot stand in for another.
+      const socket = parseSockets(layer.source).inputs.find((input) => input.name === target.input);
+      const carries =
+        source?.kind === 'layer'
+          ? outputField(parseSockets(find(source.id)?.source ?? ''), source.output)
+          : null;
+      if (!fieldsFit(carries, socket?.field ?? null)) {
         return false;
       }
       if (source) {
@@ -562,21 +612,25 @@ export function createStack(): Stack {
     setSource: (id, source) => {
       const layer = find(id);
       if (layer && layer.source !== source) {
-        // A shader that starts reading the second input or the depth input
-        // gets it wired as a newly added one would.
+        // A shader that starts reading the second input or a field gets it
+        // wired as a newly added one would.
         const before = layer.source;
         layer.source = source;
         const starts = (name: string): boolean =>
           !hasInput(before, name) && hasInput(source, name) && !layer.inputs.has(name);
         const second = starts(SECOND_INPUT);
-        const depth = starts(DEPTH_INPUT);
         if (second) {
           layer.inputs.set(SECOND_INPUT, INPUT_B);
         }
-        if (depth) {
-          layer.inputs.set(DEPTH_INPUT, depthFor(layer.inputs.get(MAIN_INPUT)));
+        const fields = parseSockets(source).inputs.filter(
+          (input) => input.field !== null && starts(input.name),
+        );
+        for (const input of fields) {
+          if (input.field !== null) {
+            plug(layer, input.name, fieldFor(layer.inputs.get(MAIN_INPUT), input.field));
+          }
         }
-        if (second || depth) {
+        if (second || fields.length > 0) {
           emit({ kind: 'layers' });
         }
         emit({ kind: 'source', id });

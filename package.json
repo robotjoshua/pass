@@ -16,11 +16,12 @@
     "build:site": "npm run typecheck && vite build --config gallery/vite.config.ts --base /pass/ && vite build --base /pass/studio/ --outDir site/studio",
     "dev:gallery": "vite --config gallery/vite.config.ts",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p player/tsconfig.json && tsc --noEmit -p gallery/tsconfig.json",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p player/tsconfig.json && tsc --noEmit -p gallery/tsconfig.json && tsc --noEmit -p scripts/tsconfig.json",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run typecheck && npm run lint && npm run format:check"
+    "check": "npm run typecheck && npm run lint && npm run format:check",
+    "validate": "node scripts/validate.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

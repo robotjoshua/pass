@@ -1,11 +1,16 @@
 import { MAIN_INPUT } from '../stack/layer';
-import type { FrameInputs } from './frame-inputs';
+import { FrameHistory } from './frame-history';
+import type { FrameClock, FrameInputs } from './frame-inputs';
+import { TICK } from './frame-inputs';
+import { ParticleState } from './particle-state';
 import type { BuiltinUniform, Quality } from './prelude';
 import { assembleSource } from './prelude';
 import type { RenderTargetFormat } from './render-target';
 import { RenderTarget } from './render-target';
 import { linkProgram } from './shader-program';
-import { iterateLevel, readShaderTraits } from './shader-traits';
+import type { ShaderTraits } from './shader-traits';
+import { historyShare, iterateLevel, readShaderTraits, stateShare } from './shader-traits';
+import { SimulationState } from './simulation-state';
 import type { BoundUniform, UniformBinding } from './uniforms';
 import { applyUniform, storeValue } from './uniforms';
 
@@ -35,6 +40,12 @@ export interface PassEnvironment {
   readonly height: number;
   /** How the pass's own textures are stored: half floats where the browser allows. */
   readonly format: RenderTargetFormat;
+  /**
+   * The full-screen triangle's vertex array, which every pass expects bound.
+   * A particle simulation binds its own to read its points, and puts this
+   * one back.
+   */
+  readonly triangle: WebGLVertexArrayObject;
 }
 
 /**
@@ -42,6 +53,9 @@ export interface PassEnvironment {
  * out: they are looked up together with the shader's own samplers.
  */
 type OwnUniform = Exclude<BuiltinUniform, 'uInput' | 'uInputB' | 'uDepth'>;
+
+/** What nothing has compiled yet looks like: no inputs, no state. */
+const NO_TRAITS = readShaderTraits('', false);
 
 /** One picture an effect reads: a sampler uniform and where it lives in the program. */
 interface InputSampler {
@@ -110,6 +124,16 @@ function levelSize(size: number, level: number): number {
   return Math.max(1, Math.floor(size / 2 ** level));
 }
 
+/** A frame size scaled by a share, rounded, never below one pixel. */
+function shareSize(size: number, share: number): number {
+  return Math.max(1, Math.round(size * share));
+}
+
+/** Bytes in one texel of a picture stored in this format. */
+function texelBytes(format: RenderTargetFormat): number {
+  return format === 'half' ? 8 : 4;
+}
+
 /**
  * One layer of the stack on the GPU: its compiled program, the values of its
  * uniforms and, if the shader asks for them, its own textures: a pair for
@@ -127,11 +151,33 @@ export class EffectPass {
   private feedback: FeedbackPair | null = null;
   private pyramid: Pyramid | null = null;
   private iterate: Iterations | null = null;
-  private names: readonly string[] = [];
+  private simulation: SimulationState | null = null;
+  private particles: ParticleState | null = null;
+  private history: FrameHistory | null = null;
+  private shaderTraits: ShaderTraits = NO_TRAITS;
   /** This layer's own transition progress, or null to follow the frame's. */
   private progress: number | null = null;
+  /** The frame size in real pixels, and how the pass's textures are stored. */
+  private frameWidth = 1;
+  private frameHeight = 1;
+  private format: RenderTargetFormat = 'half';
+  private quality: Quality = 'high';
+  /** The vertex array every other pass expects bound; see `PassEnvironment`. */
+  private triangle: WebGLVertexArrayObject | null = null;
+  /**
+   * The serial of the last frame the state advanced in, and the last one the
+   * history kept a picture in. A node with several outputs is drawn once
+   * for each, and only the first draw of a frame moves time on.
+   */
+  private steppedSerial = -1;
+  private recordedSerial = -1;
 
   constructor(private readonly gl: WebGL2RenderingContext) {}
+
+  /** What the compiled shader says about how the pass is run. */
+  get traits(): ShaderTraits {
+    return this.shaderTraits;
+  }
 
   /** Whether the pass has a program and can draw. */
   get ready(): boolean {
@@ -144,7 +190,7 @@ export class EffectPass {
    * texture for each, in this order.
    */
   get inputNames(): readonly string[] {
-    return this.names;
+    return this.shaderTraits.inputNames;
   }
 
   /**
@@ -165,6 +211,41 @@ export class EffectPass {
     return this.iterate?.count ?? 0;
   }
 
+  /** Whether the pass keeps a simulation's state, of pixels or of points. */
+  get simulates(): boolean {
+    return this.simulation !== null || this.particles !== null;
+  }
+
+  /** How many steps the pass draws for each tick, or 0 if it does not simulate. */
+  get simulationSteps(): number {
+    return this.simulates ? this.shaderTraits.simulationSteps : 0;
+  }
+
+  /**
+   * What the pass keeps on the GPU of its own, in bytes: its feedback pair,
+   * pyramid, iterate pair, simulation state and kept frames. The pictures
+   * passed between layers belong to the renderer and are not counted here.
+   */
+  get bytes(): number {
+    const texel = texelBytes(this.format);
+    const area = (target: RenderTarget): number => target.width * target.height * texel;
+    let total = 0;
+    for (const target of [
+      ...(this.feedback ? [this.feedback.previous, this.feedback.next] : []),
+      ...(this.pyramid?.down ?? []),
+      ...(this.pyramid?.up ?? []),
+      ...(this.iterate ? [this.iterate.first, this.iterate.second] : []),
+    ]) {
+      total += area(target);
+    }
+    return (
+      total +
+      (this.simulation?.bytes ?? 0) +
+      (this.particles?.bytes ?? 0) +
+      (this.history?.bytes ?? 0)
+    );
+  }
+
   /**
    * How much the pass fills each time it runs, in frames: 1 for the full-size
    * draw, 1 more for each draw of an iterate pass (a quarter at low quality,
@@ -174,6 +255,13 @@ export class EffectPass {
    */
   get coverage(): number {
     let total = 1 + this.iterations * 0.25 ** (this.iterate?.level ?? 0);
+    // A simulation draws its state once a step, at the state's own size, and
+    // at 60 frames a second takes one tick of steps a frame.
+    const state = this.simulation;
+    if (state) {
+      total +=
+        (this.simulationSteps * state.width * state.height) / (this.frameWidth * this.frameHeight);
+    }
     for (const targets of [this.pyramid?.down ?? [], this.pyramid?.up ?? []]) {
       targets.forEach((_, index) => {
         total += 0.25 ** (index + 1);
@@ -184,7 +272,8 @@ export class EffectPass {
 
   /**
    * Compile a shader and switch to it. If it fails, the previous program keeps
-   * running and the compiler's log is returned.
+   * running and the compiler's log is returned. A simulation keeps its state
+   * through a change to its shader, so a constant can be tuned while it runs.
    */
   compile(source: string, environment: PassEnvironment): ShaderResult {
     const { gl } = this;
@@ -192,13 +281,22 @@ export class EffectPass {
       text: compiled,
       addedLines,
       particleCount,
+      simulates,
+      secondState,
     } = assembleSource(source, environment.quality);
     // An ordinary effect is a fragment shader on PASS's full-screen triangle.
-    // A particle effect is a vertex shader feeding PASS's soft-dot shader.
+    // A particle effect is a vertex shader feeding PASS's soft-dot shader,
+    // and one that simulates also reads and writes its points' state.
     const linked =
       particleCount === null
         ? linkProgram(gl, gl.FRAGMENT_SHADER, compiled, environment.vertexShader)
-        : linkProgram(gl, gl.VERTEX_SHADER, compiled, environment.pointShader);
+        : linkProgram(
+            gl,
+            gl.VERTEX_SHADER,
+            compiled,
+            environment.pointShader,
+            simulates ? { input: 'aState', output: 'vState' } : null,
+          );
     if (!linked.ok) {
       return { ok: false, compiled, addedLines, log: linked.log };
     }
@@ -208,6 +306,11 @@ export class EffectPass {
     }
     const traits = readShaderTraits(source, particleCount !== null);
     const names = traits.inputNames;
+    this.shaderTraits = traits;
+    this.frameWidth = environment.width;
+    this.frameHeight = environment.height;
+    this.format = environment.format;
+    this.triangle = environment.triangle;
     this.effect = {
       program: linked.program,
       uniforms: lookUpBuiltins(gl, linked.program),
@@ -219,7 +322,6 @@ export class EffectPass {
       particleCount,
     };
     this.source = source;
-    this.names = names;
     // A new program has new uniform locations, so the old ones are stale.
     this.resolveUniforms();
 
@@ -275,6 +377,9 @@ export class EffectPass {
         second: new RenderTarget(gl, width, height, environment.format),
       };
     }
+
+    this.prepareSimulation(traits, particleCount, secondState ? 2 : 1, environment);
+    this.prepareHistory(traits.historyFrames, environment);
     return { ok: true, compiled, addedLines };
   }
 
@@ -287,6 +392,9 @@ export class EffectPass {
     this.feedback = null;
     this.pyramid = null;
     this.iterate = null;
+    this.simulation = null;
+    this.particles = null;
+    this.history = null;
     this.recompile(environment);
   }
 
@@ -348,8 +456,33 @@ export class EffectPass {
     this.progress = value;
   }
 
-  /** Match the frame size. The remembered frame of a feedback effect is cleared. */
+  /**
+   * Start the pass's time again: a simulation draws its starting state on
+   * the next frame, the kept frames are forgotten, and a feedback effect's
+   * remembered frame is cleared to black.
+   */
+  restart(): void {
+    const { gl } = this;
+    this.simulation?.restart();
+    this.particles?.restart();
+    this.history?.restart();
+    if (this.feedback) {
+      gl.clearColor(0, 0, 0, 0);
+      for (const target of [this.feedback.previous, this.feedback.next]) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+  }
+
+  /**
+   * Match the frame size. The remembered frame of a feedback effect and the
+   * kept frames of a history are cleared; a simulation's state is resampled.
+   */
   resize(width: number, height: number): void {
+    this.frameWidth = width;
+    this.frameHeight = height;
     this.feedback?.previous.resize(width, height);
     this.feedback?.next.resize(width, height);
     for (const targets of [this.pyramid?.down ?? [], this.pyramid?.up ?? []]) {
@@ -362,6 +495,7 @@ export class EffectPass {
       first.resize(levelSize(width, level), levelSize(height, level));
       second.resize(levelSize(width, level), levelSize(height, level));
     }
+    this.resizeOwnState();
   }
 
   /**
@@ -386,16 +520,23 @@ export class EffectPass {
    * result draw reads the last of those and has `uIteration` equal to
    * `uIterations`.
    *
-   * `delta` is how long the frame lasted, in seconds.
+   * A simulation first takes its steps, `clock.ticks` times its step count,
+   * each drawn into its own state at the state's size with `uStep` counting
+   * up, and the picture is then drawn from the latest state with `uStep` -1.
+   * A particle simulation's steps capture the points' next state instead of
+   * drawing anything. A history pass first keeps the frame's Image input.
+   * Both happen once a frame, however many of the node's outputs are drawn.
+   *
+   * `clock` says how long the frame lasted and how far time moves on.
    */
   draw(
     shared: RenderTarget,
     inputs: readonly WebGLTexture[],
     output: number,
     frame: FrameInputs,
-    delta: number,
+    clock: FrameClock,
   ): WebGLTexture {
-    const { gl, effect, feedback, pyramid, iterate } = this;
+    const { gl, effect, feedback, pyramid, iterate, simulation, particles, history } = this;
     if (!effect) {
       // The renderer leaves a pass with no program out of the frame.
       return shared.texture;
@@ -424,14 +565,42 @@ export class EffectPass {
       unit += 1;
     }
 
-    gl.uniform1f(effect.uniforms.uTime, frame.time);
-    gl.uniform1f(effect.uniforms.uDelta, delta);
     gl.uniform2f(effect.uniforms.uMouse, frame.mouseX, frame.mouseY);
     gl.uniform1f(effect.uniforms.uProgress, this.progress ?? frame.progress);
+    gl.uniform4fv(effect.uniforms.uSound, frame.sound);
     gl.uniform1i(effect.uniforms.uOutput, output);
 
     for (const uniform of this.boundUniforms) {
       applyUniform(gl, uniform);
+    }
+
+    if (history) {
+      // The frame is kept once, when time has moved on, so a held frame does
+      // not fill the ring with copies of itself. The first frame is always
+      // kept, so there is something to read.
+      const main = inputs[effect.mainInput];
+      if (main && this.recordedSerial !== clock.serial) {
+        this.recordedSerial = clock.serial;
+        if (clock.delta > 0 || history.frames === 0) {
+          history.record(main, this.frameWidth, this.frameHeight);
+        }
+      }
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, history.array);
+      gl.uniform1i(effect.uniforms.uHistory, unit);
+      gl.uniform1i(effect.uniforms.uHistoryHead, history.head);
+      gl.uniform1i(effect.uniforms.uHistoryFrames, history.frames);
+      unit += 1;
+    }
+
+    if (simulation) {
+      this.stepSimulation(simulation, unit, clock);
+      // The picture reads the latest state.
+      simulation.textures.forEach((texture, index) => {
+        gl.activeTexture(gl.TEXTURE0 + unit + index);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+      });
+      gl.uniform1i(effect.uniforms.uStep, -1);
     }
 
     if (pyramid) {
@@ -498,6 +667,16 @@ export class EffectPass {
     gl.uniform2f(effect.uniforms.uResolution, target.width, target.height);
     gl.uniform1i(effect.uniforms.uStage, 0);
     gl.uniform1i(effect.uniforms.uLevel, 0);
+    gl.uniform1f(effect.uniforms.uTime, frame.time);
+    gl.uniform1f(effect.uniforms.uDelta, clock.delta);
+
+    if (particles) {
+      this.stepParticles(particles, clock);
+      gl.uniform1f(effect.uniforms.uTime, frame.time);
+      gl.uniform1f(effect.uniforms.uDelta, clock.delta);
+      gl.uniform1i(effect.uniforms.uStep, -1);
+      particles.bindLatest();
+    }
 
     if (effect.particleCount === null) {
       // One triangle that covers the frame, so the shader runs for every pixel.
@@ -513,6 +692,9 @@ export class EffectPass {
       gl.blendFunc(gl.ONE, gl.ONE);
       gl.drawArrays(gl.POINTS, 0, effect.particleCount);
       gl.disable(gl.BLEND);
+      if (particles) {
+        gl.bindVertexArray(this.triangle);
+      }
     }
 
     if (feedback) {
@@ -533,6 +715,122 @@ export class EffectPass {
     this.feedback = null;
     this.releasePyramid();
     this.releaseIterations();
+    this.simulation?.dispose();
+    this.simulation = null;
+    this.particles?.dispose();
+    this.particles = null;
+    this.history?.dispose();
+    this.history = null;
+  }
+
+  /**
+   * Take this frame's steps of a simulation of pixels, with the program in
+   * use and the wired inputs bound. The state samplers take `unit` and the
+   * one after it. Each step reads the state the step before it drew. Step 0
+   * draws the starting state, and is drawn even while time is held, so a
+   * restarted simulation shows where it starts.
+   */
+  private stepSimulation(state: SimulationState, unit: number, clock: FrameClock): void {
+    const { gl, effect } = this;
+    if (!effect || this.steppedSerial === clock.serial) {
+      return;
+    }
+    this.steppedSerial = clock.serial;
+    const perTick = this.shaderTraits.simulationSteps;
+    const steps = state.steps === 0 ? Math.max(1, clock.ticks * perTick) : clock.ticks * perTick;
+    gl.uniform1i(effect.uniforms.uState, unit);
+    gl.uniform1i(effect.uniforms.uState2, unit + 1);
+    gl.uniform2f(effect.uniforms.uResolution, state.width, state.height);
+    gl.uniform1f(effect.uniforms.uDelta, TICK / perTick);
+    for (let step = 0; step < steps; step += 1) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, state.target);
+      gl.viewport(0, 0, state.width, state.height);
+      state.textures.forEach((texture, index) => {
+        gl.activeTexture(gl.TEXTURE0 + unit + index);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+      });
+      // Time inside the simulation is counted in steps, so it runs the same
+      // at any frame rate and stops while time is held.
+      gl.uniform1i(effect.uniforms.uStep, state.steps);
+      gl.uniform1f(effect.uniforms.uTime, (state.steps * TICK) / perTick);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      state.swap();
+    }
+  }
+
+  /** Take this frame's steps of a particle simulation, the same way. */
+  private stepParticles(state: ParticleState, clock: FrameClock): void {
+    const { gl, effect } = this;
+    if (!effect || this.steppedSerial === clock.serial) {
+      return;
+    }
+    this.steppedSerial = clock.serial;
+    const perTick = this.shaderTraits.simulationSteps;
+    const steps = state.steps === 0 ? Math.max(1, clock.ticks * perTick) : clock.ticks * perTick;
+    gl.uniform1f(effect.uniforms.uDelta, TICK / perTick);
+    for (let step = 0; step < steps; step += 1) {
+      gl.uniform1i(effect.uniforms.uStep, state.steps);
+      gl.uniform1f(effect.uniforms.uTime, (state.steps * TICK) / perTick);
+      state.step();
+    }
+  }
+
+  /**
+   * Give the pass the simulation state its shader asks for, and release what
+   * it no longer asks for. A state of the right kind is kept, so a change to
+   * the shader does not restart it.
+   */
+  private prepareSimulation(
+    traits: ShaderTraits,
+    particleCount: number | null,
+    textures: number,
+    environment: PassEnvironment,
+  ): void {
+    const { gl } = this;
+    const steps = traits.simulationSteps;
+    const wantsPixels = steps > 0 && particleCount === null;
+    if (!wantsPixels || this.simulation?.textureCount !== textures) {
+      this.simulation?.dispose();
+      this.simulation = null;
+    }
+    if (wantsPixels && !this.simulation) {
+      this.simulation = new SimulationState(
+        gl,
+        shareSize(environment.width, stateShare(traits.simulationScale, environment.quality)),
+        shareSize(environment.height, stateShare(traits.simulationScale, environment.quality)),
+        textures,
+        environment.format,
+      );
+    }
+    const wantsPoints = steps > 0 && particleCount !== null;
+    if (!wantsPoints || this.particles?.count !== particleCount) {
+      this.particles?.dispose();
+      this.particles = null;
+    }
+    if (steps > 0 && particleCount !== null && !this.particles) {
+      this.particles = new ParticleState(gl, particleCount);
+    }
+    this.quality = environment.quality;
+    this.resizeOwnState();
+  }
+
+  /** Give the pass the ring of past frames its shader asks for, or none. */
+  private prepareHistory(frames: number, environment: PassEnvironment): void {
+    if (this.history?.length !== frames) {
+      this.history?.dispose();
+      this.history = frames > 0 ? new FrameHistory(this.gl, 1, 1, frames) : null;
+    }
+    this.quality = environment.quality;
+    this.resizeOwnState();
+  }
+
+  /** Size the simulation's state and the kept frames for the frame and quality. */
+  private resizeOwnState(): void {
+    const { frameWidth, frameHeight, quality } = this;
+    const state = stateShare(this.shaderTraits.simulationScale, quality);
+    this.simulation?.resize(shareSize(frameWidth, state), shareSize(frameHeight, state));
+    const kept = historyShare(quality);
+    this.history?.resize(shareSize(frameWidth, kept), shareSize(frameHeight, kept));
   }
 
   /**
@@ -625,7 +923,14 @@ function lookUpBuiltins(
     uDelta: locate('uDelta'),
     uMouse: locate('uMouse'),
     uProgress: locate('uProgress'),
+    uSound: locate('uSound'),
     uOutput: locate('uOutput'),
     uParticleCount: locate('uParticleCount'),
+    uState: locate('uState'),
+    uState2: locate('uState2'),
+    uStep: locate('uStep'),
+    uHistory: locate('uHistory'),
+    uHistoryHead: locate('uHistoryHead'),
+    uHistoryFrames: locate('uHistoryFrames'),
   };
 }

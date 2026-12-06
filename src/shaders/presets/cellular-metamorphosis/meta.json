@@ -1,0 +1,41 @@
+{
+  "category": "Living Systems",
+  "tier": "common",
+  "presets": [
+    { "name": "Tissue from Tone", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uMetamorphosisCellSize": 0.026,
+        "uMetamorphosisContrast": 1,
+        "uMetamorphosisDrift": 0,
+        "uMetamorphosisPictureColor": 0,
+        "uMetamorphosisRelief": 0
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uMetamorphosisCellSize": 0.011,
+        "uMetamorphosisContrast": 1.6,
+        "uMetamorphosisDrift": 0.5,
+        "uMetamorphosisCycle": 45,
+        "uMetamorphosisPictureColor": 1,
+        "uMetamorphosisRelief": 0.6
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uMetamorphosisForm": 0.5,
+        "uMetamorphosisInvert": true,
+        "uMetamorphosisDrift": 0.9,
+        "uMetamorphosisCycle": 30,
+        "uMetamorphosisInkColor": "#d8d1c2",
+        "uMetamorphosisPaperColor": "#1a1c1f",
+        "uMetamorphosisPictureColor": 0.15,
+        "uMetamorphosisRelief": 0.5
+      }
+    }
+  ]
+}

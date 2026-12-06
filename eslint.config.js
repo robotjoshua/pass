@@ -18,6 +18,7 @@ export default tseslint.config(
           './tsconfig.node.json',
           './player/tsconfig.json',
           './gallery/tsconfig.json',
+          './scripts/tsconfig.json',
         ],
         tsconfigRootDir: import.meta.dirname,
       },
@@ -78,6 +79,21 @@ export default tseslint.config(
         },
       ],
       'no-redeclare': ['error', { builtinGlobals: false }],
+    },
+  },
+  {
+    // The validation suite's runner is a Node script with no types. It
+    // writes its report to the terminal through `process.stdout`.
+    files: ['scripts/*.mjs'],
+    ...tseslint.configs.disableTypeChecked,
+    languageOptions: {
+      ...tseslint.configs.disableTypeChecked.languageOptions,
+      globals: Object.fromEntries(
+        ['Buffer', 'WebSocket', 'console', 'fetch', 'process', 'setTimeout'].map((name) => [
+          name,
+          'readonly',
+        ]),
+      ),
     },
   },
   prettier,

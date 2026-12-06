@@ -103,14 +103,20 @@ function printDrive(drive: ExportDrive): string {
  * `player.setAudio(source)`. A stack with no such control gets no lines.
  */
 export function describeAudio(model: ExportModel, call: string): string[] {
-  if (model.drives.length === 0) {
+  if (model.drives.length === 0 && !model.hearsSound) {
     return [];
   }
+  const what =
+    model.drives.length === 0
+      ? 'the layers that listen'
+      : model.hearsSound
+        ? 'the controls marked "follows", and the layers that listen,'
+        : 'the controls marked "follows"';
   return [
     '',
-    `Sound: ${call} gives the controls marked "follows" a sound to`,
+    `Sound: ${call} gives ${what} a sound to`,
     'move with. It takes an <audio> or <video> element, a MediaStream such as a',
-    'microphone, or an AnalyserNode. Until then they stay where they are set.',
+    'microphone, or an AnalyserNode. Until then they hear silence.',
   ];
 }
 

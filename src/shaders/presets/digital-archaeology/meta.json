@@ -1,0 +1,47 @@
+{
+  "category": "Time & Memory",
+  "tier": "common",
+  "presets": [
+    { "name": "Open Trench", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uArchaeologyBrushes": 1,
+        "uArchaeologyBrushSize": 0.12,
+        "uArchaeologyDigSpeed": 0.6,
+        "uArchaeologyWander": 0.2,
+        "uArchaeologyGrid": 0,
+        "uArchaeologyDust": 0.5
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uArchaeologyBrushes": 4,
+        "uArchaeologyBrushSize": 0.06,
+        "uArchaeologyDigSpeed": 1.2,
+        "uArchaeologyWander": 0.5,
+        "uArchaeologySettling": 200,
+        "uArchaeologyGrid": 0.3,
+        "uArchaeologyRelief": 1.5,
+        "uArchaeologyRecent": 6,
+        "uArchaeologyDeepTime": 20
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uArchaeologyDustColor": "#2a2b2e",
+        "uArchaeologySoilColor": "#8c7f6c",
+        "uArchaeologyDust": 0.85,
+        "uArchaeologyDigSpeed": 1.2,
+        "uArchaeologyBrushes": 3,
+        "uArchaeologyWander": 0.7,
+        "uArchaeologyBrushSize": 0.085,
+        "uArchaeologyGrid": 0,
+        "uArchaeologyRelief": 1.6,
+        "uArchaeologySettling": 30
+      }
+    }
+  ]
+}

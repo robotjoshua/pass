@@ -1,0 +1,43 @@
+{
+  "category": "Physical Transformations",
+  "tier": "essential",
+  "presets": [
+    { "name": "Sand Painting Crumbling", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uGranularRelease": 2,
+        "uGranularRate": 0.02,
+        "uGranularPacking": 0.3,
+        "uGranularFriction": 0.1,
+        "uGranularScatter": 0,
+        "uGranularGhost": 0,
+        "uGranularRelief": 0.3
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uGranularRate": 0.06,
+        "uGranularPacking": 0.75,
+        "uGranularFriction": 0.75,
+        "uGranularScatter": 0.6,
+        "uGranularRaggedness": 0.3,
+        "uGranularGhost": 0.15,
+        "uGranularRelief": 0.8
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uGranularRelease": 1,
+        "uGranularMatter": 2,
+        "uGranularPacking": 0.6,
+        "uGranularFriction": 0.9,
+        "uGranularFallSpeed": 0.25,
+        "uGranularBackground": "#e9e4d8",
+        "uGranularGhost": 0.25
+      }
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "category": "Time & Memory",
+  "tier": "essential",
+  "presets": [
+    { "name": "Fading Recollection", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uMemoryFocusSize": 0.22,
+        "uMemoryRecollection": 0,
+        "uMemoryMotion": 0.5,
+        "uMemoryHalfLife": 20,
+        "uMemoryBlur": 0.8,
+        "uMemoryDrift": 0.3,
+        "uMemoryToning": 0.4,
+        "uMemoryFade": 0.25,
+        "uMemoryGrain": 0.15
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uMemoryFocusSize": 0.12,
+        "uMemoryRecollection": 0.9,
+        "uMemoryMotion": 1,
+        "uMemoryHalfLife": 6,
+        "uMemoryBlur": 2,
+        "uMemoryDrift": 1.6,
+        "uMemoryToning": 0.85,
+        "uMemoryFade": 0.6,
+        "uMemoryGrain": 0.55
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uMemoryPaperColor": "#15161a",
+        "uMemoryToneColor": "#6f7a80",
+        "uMemoryFocusSize": 0.3,
+        "uMemoryHalfLife": 4,
+        "uMemoryBlur": 3,
+        "uMemoryDrift": 2.5,
+        "uMemoryFade": 0.9,
+        "uMemoryRecollection": 0.7
+      }
+    }
+  ]
+}

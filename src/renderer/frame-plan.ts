@@ -110,7 +110,8 @@ export function planFrame(
     }
     const traits = layer.bypass ? null : traitsOf(layer);
     if (!traits) {
-      return follow(layer.inputs.get(passedInput(parseSockets(layer.source), source.output)));
+      const passed = passedInput(parseSockets(layer.source), source.output);
+      return follow(passed === null ? null : layer.inputs.get(passed));
     }
     // A feedback effect can be drawn only once a frame, so every wire from
     // it carries the same picture.

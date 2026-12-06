@@ -1,0 +1,34 @@
+{
+  "category": "Optical Phenomena",
+  "tier": "common",
+  "presets": [
+    { "name": "Flint Prism", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uSpectralDeviation": 0.45,
+        "uSpectralAbbe": 58,
+        "uSpectralAngle": 0
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uSpectralMode": 2,
+        "uSpectralDeviation": 1.2,
+        "uSpectralBand": 0.42,
+        "uSpectralTrueColor": 0.12,
+        "uSpectralSamples": 24
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uSpectralMode": 1,
+        "uSpectralDeviation": 2,
+        "uSpectralAbbe": 20,
+        "uSpectralSamples": 32
+      }
+    }
+  ]
+}

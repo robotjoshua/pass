@@ -1,0 +1,39 @@
+{
+  "category": "Mathematical Anomalies",
+  "tier": "common",
+  "presets": [
+    {
+      "name": "Penrose Mosaic",
+      "values": {}
+    },
+    {
+      "name": "Minimal",
+      "values": {
+        "uAperiodicFill": 1,
+        "uAperiodicTileSize": 0.12,
+        "uAperiodicContrast": 0.15,
+        "uAperiodicLineWidth": 0.8
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uAperiodicTiling": 1,
+        "uAperiodicTileSize": 0.03,
+        "uAperiodicInlay": 0.25
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uAperiodicTiling": 1,
+        "uAperiodicFill": 2,
+        "uAperiodicTileSize": 0.07,
+        "uAperiodicRotation": 22.5,
+        "uAperiodicInlay": 0.5,
+        "uAperiodicBreath": 0.8,
+        "uAperiodicDrift": 0.6
+      }
+    }
+  ]
+}

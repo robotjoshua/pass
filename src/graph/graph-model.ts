@@ -46,9 +46,10 @@ export interface GraphNode {
   readonly bypassed: boolean;
   /**
    * For a bypassed layer, the input each output carries instead of the
-   * effect's picture, in output order. Empty for every other node.
+   * effect's picture, in output order, or null for a field output that
+   * carries nothing. Empty for every other node.
    */
-  readonly through: readonly string[];
+  readonly through: readonly (string | null)[];
   /** The step of the render pipeline the node stands for, which colours its marker and wires. */
   readonly step: PipelineStep;
 }
@@ -164,7 +165,7 @@ export function buildGraph(
     id: OUTPUT_NODE,
     isLayer: false,
     title: 'Output',
-    inputs: [{ name: OUTPUT_INPUT, label: 'Image' }],
+    inputs: [{ name: OUTPUT_INPUT, label: 'Image', field: null, required: false }],
     outputs: [],
     position: stack.fixed.output,
     // With nothing wired to it, the output waits beside the last layer, or

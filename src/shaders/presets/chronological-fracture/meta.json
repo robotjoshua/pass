@@ -1,0 +1,48 @@
+{
+  "category": "Time & Memory",
+  "tier": "common",
+  "presets": [
+    { "name": "Broken Plate", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uFractureShards": 6,
+        "uFractureSpread": 20,
+        "uFractureRaggedness": 0.25,
+        "uFractureDisplacement": 0.004,
+        "uFractureFrozen": 0.3,
+        "uFractureCrackWidth": 0.8,
+        "uFractureEdgeLight": 0.2,
+        "uFractureTone": 0.15
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uFractureShards": 48,
+        "uFractureSpread": 90,
+        "uFractureRaggedness": 0.6,
+        "uFractureDisplacement": 0.014,
+        "uFractureFrozen": 0.5,
+        "uFractureReach": 31,
+        "uFractureRecapture": 12,
+        "uFractureCrackWidth": 1.4,
+        "uFractureTone": 0.45
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uFractureShards": 30,
+        "uFractureRaggedness": 0,
+        "uFractureDisplacement": 0.03,
+        "uFractureFrozen": 0.8,
+        "uFractureRecapture": 6,
+        "uFractureCrackColor": "#ece8df",
+        "uFractureCrackWidth": 1.8,
+        "uFractureEdgeLight": 0,
+        "uFractureTone": 0.6
+      }
+    }
+  ]
+}

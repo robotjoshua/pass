@@ -1,0 +1,36 @@
+{
+  "category": "Mathematical Anomalies",
+  "tier": "common",
+  "presets": [
+    {
+      "name": "Tesseract Frame",
+      "values": {}
+    },
+    {
+      "name": "Minimal",
+      "values": {
+        "uSlicingSolid": true,
+        "uSlicingSweep": 0.4,
+        "uSlicingTurn": 0.15
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uSlicingObject": 2,
+        "uSlicingSpeed": 1,
+        "uSlicingTurn": 0.2
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uSlicingObject": 1,
+        "uSlicingGrowth": 0.8,
+        "uSlicingThickness": 0.12,
+        "uSlicingSweep": 1.0,
+        "uSlicingSpeed": 3
+      }
+    }
+  ]
+}

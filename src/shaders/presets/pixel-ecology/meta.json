@@ -1,0 +1,31 @@
+{
+  "category": "Living Systems",
+  "tier": "common",
+  "presets": [
+    { "name": "Grazing Herds", "values": {} },
+    {
+      "name": "Minimal",
+      "values": { "uEcologyRoaming": 0.0003, "uEcologyInk": 0.5 }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uEcologyRoaming": 0.0001,
+        "uEcologyBreeding": 10,
+        "uEcologyRegrowth": 0.5,
+        "uEcologyHunting": 4
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uEcologyBarren": 0.9,
+        "uEcologyBreeding": 12,
+        "uEcologyHerbivoreColor": "#e6dfd0",
+        "uEcologyPredatorColor": "#8fa3ad",
+        "uEcologyGrazedColor": "#9aa6ad",
+        "uEcologyInk": 0.85
+      }
+    }
+  ]
+}
