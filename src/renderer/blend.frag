@@ -2,9 +2,9 @@
 precision highp float;
 
 // Internal pass: lays one layer over the picture beneath it, using the layer's
-// blend mode and opacity. It runs after an effect only when that layer's
-// opacity is below 1 or its blend mode is not Normal. Effects never blend
-// themselves, so this is the one place blending happens.
+// blend mode, opacity and mask. It runs after an effect only when that layer's
+// opacity is below 1, its blend mode is not Normal or its Mask input is wired.
+// Effects never blend themselves, so this is the one place blending happens.
 //
 // Both pictures can hold values below 0 and above 1, such as light brighter
 // than white, because PASS keeps the pictures between passes in half floats
@@ -19,6 +19,19 @@ uniform sampler2D uLayer;
 
 // How much of the layer shows, from 0 (none) to 1 (all of it).
 uniform float uOpacity;
+
+// The picture wired to the layer's Mask input. Read only when uMaskRead is
+// not 0.
+uniform sampler2D uMask;
+
+// How the mask is read: 0 there is none and the layer shows everywhere; 1 a
+// picture, whose brightness says how much of the layer shows; 2 a Mask field,
+// whose red channel holds that amount by the field's contract.
+uniform int uMaskRead;
+
+// The weights of red, green and blue in perceived brightness (Rec. 709), the
+// same ones the effects use, so a mask reads as bright as it looks.
+const vec3 LUMA_WEIGHTS = vec3(0.2126, 0.7152, 0.0722);
 
 // Which formula combines the two pictures:
 // 0 Normal, 1 Add, 2 Multiply, 3 Screen, 4 Overlay.
@@ -69,7 +82,20 @@ void main() {
     }
   }
 
-  // Fade between the untouched base and the blended result by the opacity,
+  // How much of the layer shows here: the opacity, and with a mask, the
+  // opacity scaled by the mask at this pixel.
+  float amount = uOpacity;
+  if (uMaskRead != 0) {
+    // Read the mask at the same pixel.
+    vec3 mask = texture(uMask, vUv).rgb;
+    // A picture counts by its brightness, a Mask field by its red channel.
+    float share = uMaskRead == 1 ? dot(mask, LUMA_WEIGHTS) : mask.r;
+    // Pictures between passes can be brighter than white or below black, so
+    // keep the share between none and all of the layer.
+    amount *= clamp(share, 0.0, 1.0);
+  }
+
+  // Fade between the untouched base and the blended result by that amount,
   // and write it fully opaque.
-  fragColor = vec4(mix(base, blended, uOpacity), 1.0);
+  fragColor = vec4(mix(base, blended, amount), 1.0);
 }

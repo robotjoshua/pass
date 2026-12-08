@@ -1,4 +1,5 @@
 import type { Layer, Source } from './layer';
+import { LAYER_MASK } from './layer';
 import { DEPTH_INPUT, SECOND_INPUT, parseSockets } from './sockets';
 
 /** What a stack of one layer shows: that layer's first output. */
@@ -10,8 +11,8 @@ export function singleOutput(id: string): Source {
  * A layer that is a whole stack by itself, as the Claude tab's trial and the
  * scratch both draw. Its inputs are wired the way a new first layer in the
  * stack starts: B to input B, depth to input D, a field input to nothing,
- * since no input holds a field, and every other input, including the main
- * one, to input A.
+ * since no input holds a field, the mask to nothing, so the layer shows
+ * everywhere, and every other input, including the main one, to input A.
  */
 export function singleLayer(
   id: string,
@@ -24,7 +25,7 @@ export function singleLayer(
       inputs.set(name, { kind: 'media', slot: 'b' });
     } else if (name === DEPTH_INPUT) {
       inputs.set(name, { kind: 'media', slot: 'depth' });
-    } else if (field === null) {
+    } else if (field === null && name !== LAYER_MASK) {
       inputs.set(name, { kind: 'media', slot: 'a' });
     }
   }

@@ -1,7 +1,7 @@
 import type { UniformBinding } from '../renderer/uniforms';
 import type { Drive } from '../media/audio-drive';
 import type { BlendMode, FixedNode, Layer, LayerData, Point, Source, StackDocument } from './layer';
-import { MAIN_INPUT } from './layer';
+import { LAYER_MASK, MAIN_INPUT } from './layer';
 import type { FieldKind } from './fields';
 import { fieldsFit } from './fields';
 import { SECOND_INPUT, outputField, parseSockets, passedInput } from './sockets';
@@ -445,7 +445,11 @@ export function createStack(): Stack {
         // Transitions read the second media input, and an input for a field
         // the field that goes with the picture. Every other input starts on
         // the picture the layer is added to, so a new node shows that
-        // picture until its inputs are wired elsewhere.
+        // picture until its inputs are wired elsewhere. The mask starts
+        // unwired, so the layer shows everywhere.
+        if (input.name === LAYER_MASK) {
+          continue;
+        }
         if (input.name === SECOND_INPUT) {
           inputs.set(input.name, INPUT_B);
         } else if (input.field !== null) {

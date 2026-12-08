@@ -40,6 +40,14 @@ export interface Point {
  */
 export const MAIN_INPUT = 'uInput';
 
+/**
+ * The name of the input every layer has for its mask: a picture whose
+ * brightness says where the layer shows, applied with its opacity and blend
+ * mode. No shader reads it; the blend step does. Unwired, the layer shows
+ * everywhere.
+ */
+export const LAYER_MASK = 'uLayerMask';
+
 /** One effect in the stack. Each layer is one node in the graph view. */
 export interface Layer {
   /** Stable for the life of the layer; never shown to the user. */

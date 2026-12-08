@@ -1,6 +1,6 @@
 import type { FieldKind } from './fields';
 import { fieldByKind, fieldByLabel } from './fields';
-import { MAIN_INPUT } from './layer';
+import { LAYER_MASK, MAIN_INPUT } from './layer';
 
 /** One input of a node: a sampler uniform a wire can be plugged into. */
 export interface InputSocket {
@@ -48,6 +48,7 @@ const BUILT_IN_SAMPLERS: readonly string[] = [
   'uPyramidDown',
   'uIterated',
   'uState',
+  LAYER_MASK,
 ];
 
 /**
@@ -113,8 +114,9 @@ export function parseSamplers(source: string): InputSocket[] {
  * if its shader never reads it, because that is what the node's opacity and
  * blend mode mix over and what a bypassed node passes on. The second built-in
  * input and the depth input each become a socket when the shader mentions
- * them, each sampler the shader declares for itself becomes one more, and an
- * `@outputs` tag in the header names the outputs.
+ * them, each sampler the shader declares for itself becomes one more, and
+ * every node ends with the Mask input, which the blend step reads and the
+ * shader never does. An `@outputs` tag in the header names the outputs.
  */
 export function parseSockets(source: string): Sockets {
   const inputs: InputSocket[] = [
@@ -128,6 +130,9 @@ export function parseSockets(source: string): Sockets {
     inputs.push({ name: DEPTH_INPUT, label: 'Depth', field: 'depth', required: false });
   }
   inputs.push(...parseSamplers(source));
+  // A picture, not a field, so a picture or a Mask field can be wired to it
+  // and nothing is wired to it unasked.
+  inputs.push({ name: LAYER_MASK, label: 'Mask', field: null, required: false });
 
   const outputs = (OUTPUTS_TAG.exec(source)?.[1] ?? '')
     .split(',')

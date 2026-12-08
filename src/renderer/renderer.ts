@@ -64,6 +64,8 @@ interface BlendProgram {
   readonly layer: WebGLUniformLocation | null;
   readonly opacity: WebGLUniformLocation | null;
   readonly mode: WebGLUniformLocation | null;
+  readonly mask: WebGLUniformLocation | null;
+  readonly maskRead: WebGLUniformLocation | null;
 }
 
 /** GPU state for one media input. */
@@ -634,7 +636,13 @@ export class Renderer {
         clock,
       );
       if (step.blended) {
-        this.drawBlend(target, pictures[step.base] ?? gpu.black, drawn, step);
+        this.drawBlend(
+          target,
+          pictures[step.base] ?? gpu.black,
+          drawn,
+          pictures[step.mask] ?? gpu.black,
+          step,
+        );
         pictures[FIRST_STEP + index] = target.texture;
       } else {
         pictures[FIRST_STEP + index] = drawn;
@@ -868,11 +876,12 @@ export class Renderer {
     return resources.ready ? resources.fitted.texture : null;
   }
 
-  /** Mix a layer's output over the picture beneath it, into `target`. */
+  /** Mix a layer's output over the picture beneath it through its mask, into `target`. */
   private drawBlend(
     target: RenderTarget,
     base: WebGLTexture,
     layer: WebGLTexture,
+    mask: WebGLTexture,
     step: Step,
   ): void {
     const { gl } = this;
@@ -890,8 +899,13 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, layer);
     gl.uniform1i(blend.layer, 1);
 
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, mask);
+    gl.uniform1i(blend.mask, 2);
+
     gl.uniform1f(blend.opacity, step.opacity);
     gl.uniform1i(blend.mode, step.mode);
+    gl.uniform1i(blend.maskRead, step.maskRead);
 
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
@@ -1018,6 +1032,8 @@ function createGpuResources(
       layer: gl.getUniformLocation(blend.program, 'uLayer'),
       opacity: gl.getUniformLocation(blend.program, 'uOpacity'),
       mode: gl.getUniformLocation(blend.program, 'uMode'),
+      mask: gl.getUniformLocation(blend.program, 'uMask'),
+      maskRead: gl.getUniformLocation(blend.program, 'uMaskRead'),
     },
     fieldView: {
       program: fieldView.program,
