@@ -13,9 +13,9 @@ raw GLSL.
 
 - **A stack and a graph.** Layers with bypass, opacity and blend modes, and
   the same layers as nodes with wires for branching and merging.
-- **82 effects**, each one shader commented line by line: post-processing,
+- **83 effects**, each one shader commented line by line: post-processing,
   distortion, transitions, generative backgrounds, particles, feedback,
-  utility nodes, seventeen visuals that draw a whole picture of their own,
+  utility nodes, eighteen visuals that draw a whole picture of their own,
   from a ferrofluid to a city at night, and thirty emergent systems that
   grow, remember and act on the picture, from a slime mould foraging over it
   to a black hole bending it. See them all in
@@ -668,7 +668,7 @@ the machine, not the work, so they are saved in the browser
 
 ## The effect library
 
-PASS ships with 82 effects. Each is a folder in
+PASS ships with 83 effects. Each is a folder in
 [src/shaders/presets/](src/shaders/presets/) holding one shader, commented line
 by line, and a `meta.json` with its category, tier and presets. Adding a folder adds
 an effect; nothing else has to be registered.
@@ -688,7 +688,7 @@ Every effect is pictured in [docs/effects.md](docs/effects.md).
 | Mathematical             | Cymatics, Fingerprints, Gyroid Structures, Orbital Patterns                                                         |
 | Optical                  | Crystal Formations, Liquid Interference, Optical Geometry                                                           |
 | Fluid Systems            | Ferrofluid, Ink Diffusion, River Systems                                                                            |
-| Image & Environment      | Brutalist Architecture, Human Portrait, Neon Cityscape                                                              |
+| Image & Environment      | Brutalist Architecture, Hidden Line, Human Portrait, Neon Cityscape                                                 |
 | Living Systems           | Mycelium Intelligence, Cellular Metamorphosis, Entropy Garden, Pixel Ecology, Negative Life, Optical Parasite       |
 | Optical Phenomena        | Gravitational Canvas, Spectral Anatomy, Invisible Atmosphere, Vacuum Collapse, Quantum Interference, Photonic Fluid |
 | Time & Memory            | Memory Decay, Chronological Fracture, Digital Archaeology, Digital Sediment, Recursive Observer, Temporal Fossils   |
@@ -721,7 +721,7 @@ The six utility nodes are plain effects too, made for wiring in the graph view:
 - **Generative effects and Particles** draw their own picture and ignore the
   layer beneath. Set the layer's blend mode to Add or Screen to lay them over
   it.
-- **The visuals** are the seventeen effects in the Biological, Mathematical,
+- **The visuals** are the eighteen effects in the Biological, Mathematical,
   Optical, Fluid Systems and Image & Environment categories. Each draws a
   whole picture of its own and has four presets: one named for its look,
   which is its default settings, then Minimal, Complex and Experimental, the

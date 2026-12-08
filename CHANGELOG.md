@@ -367,6 +367,13 @@ All notable changes to PASS are recorded here. The format follows
 - `setMinimumWidth(pixels)` on the PASS Player draws a stack at least that
   wide on a smaller canvas, so a simulation keeps the scale of detail it was
   made at. The gallery gives each card its poster's width.
+- Hidden Line, an eighteenth visual in Image & Environment: a city of striped
+  towers drawn as a pen plotter would, with the lines a nearer tower hides
+  left out. Each pixel's ray walks the city's grid to the nearest tower, and
+  ray differentials measure its distance from the stripes and edges in
+  pixels, so every line keeps one width. Its Experimental preset draws the
+  towers behind as dashes. The look follows ln, Michael Fogleman's 3D line
+  art engine (MIT); no code is taken from it.
 
 ### Changed
 
