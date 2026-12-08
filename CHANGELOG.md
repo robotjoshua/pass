@@ -374,6 +374,13 @@ All notable changes to PASS are recorded here. The format follows
   pixels, so every line keeps one width. Its Experimental preset draws the
   towers behind as dashes. The look follows ln, Michael Fogleman's 3D line
   art engine (MIT); no code is taken from it.
+- A mask on every layer. Each node in the graph ends with a Mask input that
+  no shader reads: the blend step lays the layer over the picture beneath
+  only where the mask is bright, on top of its opacity and blend mode, so any
+  effect can be limited to part of the frame without changing its shader. A
+  Mask field is read by its red channel. Every export and the PASS Player
+  draw it; a Player file with a masked layer is version 3, so an older
+  player refuses it rather than drawing it unmasked.
 
 ### Changed
 

@@ -11,8 +11,8 @@ graph, edit each shader live, tune it with controls generated from its
 uniforms, and export the result as Three.js, plain WebGL, a web component or
 raw GLSL.
 
-- **A stack and a graph.** Layers with bypass, opacity and blend modes, and
-  the same layers as nodes with wires for branching and merging.
+- **A stack and a graph.** Layers with bypass, opacity, blend modes and
+  masks, and the same layers as nodes with wires for branching and merging.
 - **83 effects**, each one shader commented line by line: post-processing,
   distortion, transitions, generative backgrounds, particles, feedback,
   utility nodes, eighteen visuals that draw a whole picture of their own,
@@ -327,11 +327,11 @@ follow.
   to read, and a target goes back to the pool after its last reader has run.
   A chain still uses exactly two.
 - **Blending is a separate, visible pass.** Effects never blend themselves.
-  When a layer's opacity is below 100% or its blend mode is not Normal, the
-  effect draws into a spare target and [blend.frag](src/renderer/blend.frag)
-  mixes that over the layer's main input (Normal, Add, Multiply, Screen or
-  Overlay). At full opacity in Normal mode the pass is skipped, because it
-  would only copy. Normal, Add and Multiply keep light brighter than white
+  When a layer's opacity is below 100%, its blend mode is not Normal or its
+  Mask input is wired, the effect draws into a spare target and
+  [blend.frag](src/renderer/blend.frag) mixes that over the layer's main input
+  (Normal, Add, Multiply, Screen or Overlay). At full opacity in Normal mode
+  with no mask the pass is skipped, because it would only copy. Normal, Add and Multiply keep light brighter than white
   for the passes after them; Screen and Overlay, whose formulas assume
   pictures between black and white, clip both to that range first. The Code
   tab shows this shader under Blend.
@@ -415,6 +415,14 @@ every layer is a node, in the manner of Blender's compositor.
   for itself, such as
   `uniform sampler2D uMask; // @ui label="Mask"`, becomes one more input. An
   input with no wire reads black.
+- **A mask on any node.** Every node ends with a Mask input, which the
+  shader never reads: the blend pass does. Wire a picture to it and the layer
+  shows where the picture is bright and leaves the picture beneath where it
+  is dark, on top of its opacity and blend mode, as a layer mask does in an
+  image editor. A Mask field, such as the one Negative Life hands on, is read
+  by its red channel, as its contract says. Unwired, the layer shows
+  everywhere. The mask works in every export and in the PASS Player, which
+  reads such a stack from Player file version 3.
 - **More than one output.** A header tag such as `@outputs Red, Green, Blue`
   gives a node several outputs. PASS draws the node once for each output that
   has a wire, and sets the built-in `uOutput` to say which. An output named
