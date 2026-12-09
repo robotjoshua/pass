@@ -215,7 +215,12 @@ slow tool. Respect `prefers-reduced-motion` by dropping transitions.
   first layer to run is at the top, like a modifier stack. The selected row
   uses `--color-active` and a 2px Effects step marker on its left edge. A bypassed
   layer dims its name to `--color-text-faint`. The handle shows on hover, and
-  a 1px `--color-text` line marks where a dragged row will land.
+  a 1px `--color-text` line marks where a dragged row will land. A masked
+  layer shows one more icon button after its name, the mask mark, which
+  opens its mask menu: the mask choices with a check on the current one,
+  then Invert mask and View mask. An unmasked row shows nothing extra, so a
+  plain stack stays as quiet as before; the row's right-click menu lists
+  the same mask items under its actions.
 - **Input rows.** One row for each media input: its letter, the source's
   name, and its kind ("Image", "12 frames", "Text") with a chevron, which
   opens a menu. The menu lists the samples, then the other sources, then how
@@ -398,6 +403,14 @@ everywhere; content still scrolls.
   selected, with no step colour. The row beneath edits the selected block
   or key with menus and scrubbers, and holds a one-line muted hint when
   nothing is selected.
+- **Mask group**: in the Controls tab of a stack layer, after the effect's
+  own groups and before Audio. A Mask choice row lists None, the inputs and
+  every layer output that would not close a loop. Once a mask is chosen:
+  Channel (Brightness or Alpha; absent for a Mask field, which is always
+  read by its amount), an Invert switch, Black point and White point
+  sliders, and a View mask switch, which shows the mask in grey in the
+  preview and says so in the message line. With no mask, a faint line says
+  what a mask does. The scratch has no Mask group.
 - **Keys group**: the last group of the Controls tab for a stack layer with
   a slider, built like the Audio group. A row is one animated slider: its
   label, its key count in mono, a diamond button that sets a key at the

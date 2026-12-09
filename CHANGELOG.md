@@ -381,6 +381,21 @@ All notable changes to PASS are recorded here. The format follows
   Mask field is read by its red channel. Every export and the PASS Player
   draw it; a Player file with a masked layer is version 3, so an older
   player refuses it rather than drawing it unmasked.
+- Mask settings. A Mask group in the Controls tab chooses what the selected
+  layer is masked by (the inputs, or any output of a layer that does not
+  depend on it), reads a picture by its brightness or its alpha, inverts
+  it, and sets a black point and a white point that stretch a soft mask
+  into a hard edge. View mask shows the mask itself in the preview, in
+  grey, as the blend reads it. A masked layer's row in the Stack panel
+  shows a mark that opens the same choices, which its right-click menu
+  lists too. The settings are saved with the stack and drawn by every
+  export.
+- The validation suite checks masked layers: each is compared with the blend
+  worked out from its parts, with its mask view, and with the runtime every
+  export and the PASS Player draw with, which must match it exactly.
+- Negative Type, the seventeenth composition: Hidden Line drawn twice, the
+  second with ink and paper swapped and shown only through a word in input
+  B.
 
 ### Changed
 

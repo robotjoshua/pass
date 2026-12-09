@@ -139,8 +139,11 @@ calls nothing on the GPU, so it can be read, tested and reused without one.
   already the layer's result. Otherwise the step is marked as blended, and
   the renderer draws the effect to one side and mixes it over the layer's
   main input in a second draw, through the mask when there is one. The step
-  records which picture the mask is and whether to read its brightness or,
-  for a Mask field, its red channel.
+  records which picture the mask is, whether to read its brightness, its
+  alpha or, for a Mask field, its red channel, and the layer's invert and
+  levels. The renderer's mask view draws that same reading to the screen in
+  grey, through `blend.frag` itself, so what it shows cannot drift from what
+  the blend does.
 - **It hands out textures.** A pass cannot draw into a texture that something
   still has to read. Each step is given a texture from a pool that is free at
   that moment, and a texture is free again after its last reader has run. A
