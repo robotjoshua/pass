@@ -6,7 +6,11 @@ import { markStep, stepDot } from './pipeline-step';
 export interface SectionOptions {
   readonly title: string;
   readonly collapsed: boolean;
-  readonly onToggle: (collapsed: boolean) => void;
+  /**
+   * Told when the section is folded or opened, to remember it for when the
+   * section is built again. A section that is built once can leave it out.
+   */
+  readonly onToggle?: (collapsed: boolean) => void;
   /** The step of the pipeline the section holds, marked by a dot after its title. */
   readonly step?: PipelineStep;
 }
@@ -45,7 +49,7 @@ export function createSection(options: SectionOptions): Section {
   header.addEventListener('click', () => {
     const collapsed = !body.hidden;
     apply(collapsed);
-    options.onToggle(collapsed);
+    options.onToggle?.(collapsed);
   });
 
   const element = el('section', { class: 'section' }, [header, body]);

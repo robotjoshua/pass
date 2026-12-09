@@ -3,12 +3,15 @@ import type { Drive } from '../media/audio-drive';
 import { drivenValue } from '../media/audio-drive';
 import type { Preset } from '../presets/effect-meta';
 import type { UniformBinding } from '../renderer/uniforms';
+import type { MaskSettings, Source } from '../stack/layer';
 import { el, emptyState } from '../ui/dom';
 import { createSection } from '../ui/section';
 import { createChoice } from './choice';
 import { createColorSwatch } from './color-swatch';
 import { createDriveList } from './drive-list';
 import { createKeyList } from './key-list';
+import type { MaskView } from './mask-group';
+import { createMaskGroup } from './mask-group';
 import { createPresetMenu } from './preset-menu';
 import { createSlider, showSliderValue } from './slider';
 import { createStepper } from './stepper';
@@ -31,6 +34,11 @@ export interface ControlsPanel {
     drives: ReadonlyMap<string, Drive>,
     keys: KeysView | null,
   ): void;
+  /**
+   * Show the Mask group for a stack layer, or pass null to leave it out, as
+   * for the scratch, which is never masked.
+   */
+  showMask(view: MaskView | null): void;
   /** Show on each animated slider its value at the playhead. */
   showKeyValues(values: ReadonlyMap<string, number>): void;
   /**
@@ -63,6 +71,11 @@ export interface ControlsPanelOptions {
   readonly onSetKey: (name: string) => void;
   /** Stop animating a slider. */
   readonly onStopAnimating: (name: string) => void;
+  /** Wire the layer's mask to a picture, or with null take the wire away. */
+  readonly onMaskSource: (source: Source | null) => void;
+  readonly onMaskSettings: (settings: MaskSettings) => void;
+  /** Show the layer's mask in the preview in place of the result, or stop. */
+  readonly onMaskView: (viewing: boolean) => void;
 }
 
 /**
@@ -95,6 +108,18 @@ export function createControlsPanel(
   let keyList: HTMLElement | null = null;
   /** The mark last written on each driven slider, so an unchanged one is left alone. */
   const marks = new Map<string, string>();
+
+  // The Mask group is built once and kept, since what it shows comes from
+  // the stack rather than the shader, and is placed again whenever the
+  // controls are rebuilt.
+  const maskSection = createSection({ title: 'Mask', collapsed: false });
+  maskSection.body.classList.add('controls__group');
+  maskSection.element.hidden = true;
+  const maskGroup = createMaskGroup(maskSection.body, {
+    onSource: options.onMaskSource,
+    onSettings: options.onMaskSettings,
+    onView: options.onMaskView,
+  });
 
   /** Build the rows of the Audio group again, and unmark sliders that were let go. */
   const showDrives = (): void => {
@@ -150,6 +175,12 @@ export function createControlsPanel(
         }
       }
     },
+    showMask: (view) => {
+      maskSection.element.hidden = view === null;
+      if (view) {
+        maskGroup.show(view);
+      }
+    },
     showKeyValues: (values) => {
       for (const [name, value] of values) {
         const slider = sliders.get(name);
@@ -188,7 +219,12 @@ export function createControlsPanel(
       keyList = null;
 
       if (visible.length === 0) {
-        container.replaceChildren(emptyState('This effect has no controls.'));
+        container.replaceChildren(
+          el('div', { class: 'controls' }, [
+            emptyState('This effect has no controls.'),
+            maskSection.element,
+          ]),
+        );
         return;
       }
 
@@ -271,6 +307,7 @@ export function createControlsPanel(
             section.body.append(...controls);
             return section.element;
           }),
+          maskSection.element,
           ...(audio ? [audio.element] : []),
           ...(keyGroup ? [keyGroup.element] : []),
         ]),

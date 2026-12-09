@@ -1,8 +1,10 @@
-import { Eye, EyeOff, GripVertical } from 'lucide';
+import { Contrast, Eye, EyeOff, GripVertical } from 'lucide';
+import type { MaskView } from '../controls/mask-group';
 import { createScrubber } from '../controls/scrubber';
-import type { BlendMode } from '../stack/layer';
+import type { BlendMode, MaskSettings, Source } from '../stack/layer';
 import { BLEND_MODES } from '../stack/layer';
 import { el, emptyState, icon, iconButton } from './dom';
+import type { MenuItem } from './menu';
 import { openMenu } from './menu';
 
 /** What one row of the stack list shows. */
@@ -12,6 +14,8 @@ export interface StackRow {
   readonly bypass: boolean;
   readonly opacity: number;
   readonly blend: BlendMode;
+  /** What the layer's mask is wired to and how it is read. */
+  readonly mask: MaskView;
 }
 
 export interface StackPanelOptions {
@@ -25,6 +29,11 @@ export interface StackPanelOptions {
   /** Copy a layer's shader into the scratch, to work on it away from the stack. */
   readonly onOpenInScratch: (id: string) => void;
   readonly onRemove: (id: string) => void;
+  /** Wire a layer's mask to a picture, or with null take the wire away. */
+  readonly onMaskSource: (id: string, source: Source | null) => void;
+  readonly onMaskSettings: (id: string, settings: MaskSettings) => void;
+  /** Show a layer's mask in the preview in place of the result, or stop. */
+  readonly onMaskView: (id: string, viewing: boolean) => void;
 }
 
 export interface StackPanel {
@@ -40,7 +49,8 @@ interface RowView {
 
 /**
  * The list of effect layers, first to run at the top. Each row has a drag
- * handle, a bypass switch, the effect's name, its blend mode and its opacity.
+ * handle, a bypass switch, the effect's name, its blend mode and its opacity,
+ * and a masked layer a mark after its name that opens its mask menu.
  */
 export function createStackPanel(container: HTMLElement, options: StackPanelOptions): StackPanel {
   const views = new Map<string, RowView>();
@@ -73,6 +83,48 @@ export function createStackPanel(container: HTMLElement, options: StackPanelOpti
       },
     });
     const name = el('span', { class: 'row__name' });
+    /** The items that choose and set the layer's mask, in both of its menus. */
+    const maskItems = (): MenuItem[] => {
+      const { mask } = current;
+      const separator: MenuItem = { separator: true };
+      return [
+        ...mask.choices.map((choice, index) => ({
+          label: index === 0 ? 'No mask' : `Mask by ${choice.label}`,
+          checked: index === mask.current,
+          onSelect: () => {
+            options.onMaskSource(id, choice.source);
+          },
+        })),
+        ...(mask.current === 0
+          ? []
+          : [
+              separator,
+              {
+                label: 'Invert mask',
+                checked: mask.settings.invert,
+                onSelect: () => {
+                  options.onMaskSettings(id, { ...mask.settings, invert: !mask.settings.invert });
+                },
+              },
+              {
+                label: 'View mask',
+                checked: mask.viewing,
+                onSelect: () => {
+                  options.onMaskView(id, !mask.viewing);
+                },
+              },
+            ]),
+      ];
+    };
+    const masked = iconButton({
+      icon: Contrast,
+      label: 'Mask',
+      onClick: () => {
+        openMenu(masked, maskItems());
+      },
+    });
+    masked.classList.add('row__mask');
+    masked.setAttribute('aria-haspopup', 'menu');
     const blend = el('button', {
       class: 'menu-button row__blend',
       attrs: { type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
@@ -105,7 +157,7 @@ export function createStackPanel(container: HTMLElement, options: StackPanelOpti
     const element = el(
       'div',
       { class: 'row row--layer', attrs: { role: 'option', tabindex: '0' } },
-      [handle, bypass, name, blend, opacity],
+      [handle, bypass, name, masked, blend, opacity],
     );
 
     // Pressing anywhere on a row selects it, including on its controls, so the
@@ -139,6 +191,8 @@ export function createStackPanel(container: HTMLElement, options: StackPanelOpti
             options.onRemove(id);
           },
         },
+        { separator: true },
+        ...maskItems(),
       ]);
     });
 
@@ -160,6 +214,12 @@ export function createStackPanel(container: HTMLElement, options: StackPanelOpti
         name.textContent = row.name;
         blend.textContent = BLEND_MODES.find((mode) => mode.id === row.blend)?.label ?? '';
         blend.setAttribute('aria-label', `Blend mode: ${blend.textContent}`);
+        // Only a masked layer shows the mark, so a plain stack stays as quiet
+        // as before. Its tooltip names the mask.
+        const maskName = row.mask.choices[row.mask.current]?.label ?? '';
+        masked.hidden = row.mask.current === 0;
+        masked.setAttribute('aria-label', `Mask: ${maskName}`);
+        masked.dataset.tooltip = `Masked by ${maskName}`;
       },
     };
   }

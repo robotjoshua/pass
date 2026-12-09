@@ -397,8 +397,8 @@
   cursor: default;
 }
 
-/* A line of advice under the Keys group's rows, on the labels' edge. */
-.key-hint {
+/* A line of advice under a group's rows (Keys, Mask), on the labels' edge. */
+.group-hint {
   color: var(--color-text-faint);
   font-size: var(--text-sm);
   line-height: 1.5;

@@ -62,7 +62,10 @@ import type { Effect } from './shaders/effects';
 import { EFFECTS, FIRST_EFFECT_ID, findEffect } from './shaders/effects';
 import type { ShaderHeader } from './shaders/shader-header';
 import { parseShaderHeader } from './shaders/shader-header';
-import type { Layer, Point } from './stack/layer';
+import type { MaskChoice, MaskView } from './controls/mask-group';
+import type { Layer, Point, Source } from './stack/layer';
+import { LAYER_MASK, sameSource } from './stack/layer';
+import { dependsOn } from './stack/topology';
 import { fieldByKind } from './stack/fields';
 import { DEPTH_INPUT, SECOND_INPUT, outputField, parseSockets } from './stack/sockets';
 import { createStack } from './stack/stack';
@@ -891,6 +894,78 @@ function start(): void {
     setView('stack');
     stack.select(id);
   };
+  /** The layer whose mask the preview shows in place of the result, or null. */
+  let maskViewed: string | null = null;
+  /** Show a layer's mask in the preview, or pass null to show the result again. */
+  const viewMask = (id: string | null): void => {
+    if (id === maskViewed) {
+      return;
+    }
+    maskViewed = id;
+    renderer.setMaskView(id);
+    if (id !== null) {
+      // The mask takes the field view's place on the screen.
+      showField(null);
+    }
+    previewBar.setStatus(
+      id === null ? '' : `Showing the mask of ${compiles.get(id)?.header.name ?? 'the layer'}.`,
+    );
+  };
+  /** The media inputs a mask can be wired to, which every layer may use. */
+  const maskMedia: readonly MaskChoice[] = [
+    { label: 'Input A', source: { kind: 'media', slot: 'a' } },
+    { label: 'Input B', source: { kind: 'media', slot: 'b' } },
+    { label: 'Depth', source: { kind: 'media', slot: 'depth' } },
+  ];
+  /**
+   * What a layer's Mask group and mask menu show: the pictures it can be
+   * masked by, which are the inputs and every output of every layer that
+   * does not depend on it, and how the mask is read.
+   */
+  const maskViewOf = (layer: Layer): MaskView => {
+    const names = stack.layers.map((each) => compiles.get(each.id)?.header.name ?? 'Untitled');
+    const outputs = stack.layers.flatMap((other, index): MaskChoice[] => {
+      if (other.id === layer.id || dependsOn(stack.layers, other.id, layer.id)) {
+        return [];
+      }
+      const name = names[index] ?? 'Untitled';
+      // Two layers of one effect are told apart by their place in the stack.
+      const named =
+        names.filter((each) => each === name).length > 1 ? `${name} ${String(index + 1)}` : name;
+      const labels = parseSockets(other.source).outputs;
+      return labels.map((label, output) => ({
+        label: labels.length > 1 ? `${named} · ${label}` : named,
+        source: { kind: 'layer', id: other.id, output },
+      }));
+    });
+    const choices: MaskChoice[] = [{ label: 'None', source: null }, ...maskMedia, ...outputs];
+    const wire = layer.inputs.get(LAYER_MASK);
+    const current = wire
+      ? choices.findIndex((choice) => choice.source !== null && sameSource(choice.source, wire))
+      : 0;
+    let field = false;
+    if (wire?.kind === 'layer') {
+      const from = stack.layers.find((each) => each.id === wire.id);
+      field = from !== undefined && outputField(parseSockets(from.source), wire.output) === 'mask';
+    }
+    return {
+      choices,
+      current: Math.max(0, current),
+      field,
+      settings: layer.mask,
+      viewing: maskViewed === layer.id,
+    };
+  };
+  /** Wire a layer's mask to a picture, or with null take it away. */
+  const setMaskSource = (id: string, source: Source | null): void => {
+    stack.connect({ kind: 'layer', id, input: LAYER_MASK }, source);
+  };
+  /** Show or stop showing a layer's mask, and mark it so on its row and in its group. */
+  const toggleMaskView = (id: string, viewing: boolean): void => {
+    viewMask(viewing ? id : null);
+    showStack();
+  };
+
   const stackPanel = createStackPanel(shell.addSection('stack', 'Stack', 'fill', 'effects').body, {
     onSelect: selectLayer,
     onBypass: stack.setBypass,
@@ -902,6 +977,9 @@ function start(): void {
       openInScratch(id);
     },
     onRemove: stack.remove,
+    onMaskSource: setMaskSource,
+    onMaskSettings: stack.setMask,
+    onMaskView: toggleMaskView,
   });
   /**
    * Add an effect from the library or the graph's add menu, at a point in the
@@ -1026,6 +1104,24 @@ function start(): void {
       const layer = stack.selected;
       if (layer) {
         editTimeline((timeline) => removeTrack(timeline, layer.id, name));
+      }
+    },
+    onMaskSource: (source) => {
+      const layer = stack.selected;
+      if (layer) {
+        setMaskSource(layer.id, source);
+      }
+    },
+    onMaskSettings: (settings) => {
+      const layer = stack.selected;
+      if (layer) {
+        stack.setMask(layer.id, settings);
+      }
+    },
+    onMaskView: (viewing) => {
+      const layer = stack.selected;
+      if (layer) {
+        toggleMaskView(layer.id, viewing);
       }
     },
   });
@@ -1337,15 +1433,19 @@ function start(): void {
     showOrigin();
     showTimeline();
     stackPanel.setLayers(
-      stack.layers.map(({ id, bypass, opacity, blend }) => ({
-        id,
-        name: compiles.get(id)?.header.name ?? '',
-        bypass,
-        opacity,
-        blend,
+      stack.layers.map((layer) => ({
+        id: layer.id,
+        name: compiles.get(layer.id)?.header.name ?? '',
+        bypass: layer.bypass,
+        opacity: layer.opacity,
+        blend: layer.blend,
+        mask: maskViewOf(layer),
       })),
       stack.selected?.id ?? null,
     );
+    // The scratch is never masked, so its controls have no Mask group.
+    const { selected } = stack;
+    controlsPanel.showMask(selected && !scratchShown() ? maskViewOf(selected) : null);
   };
 
   /**
@@ -1388,6 +1488,7 @@ function start(): void {
             playable: timelineActive,
           },
     );
+    controlsPanel.showMask(working ? null : maskViewOf(layer));
     followKeys();
     renderInfoPanel(shell.tabs.panel('info'), compile.header, describePasses(layer, !working));
   };
@@ -1475,6 +1576,12 @@ function start(): void {
     // work on the stack, so the preview shows the stack again.
     if (change.kind === 'layers' || change.kind === 'selection') {
       setView('stack');
+      // The mask on show belongs to the selected layer, and goes when that
+      // layer, or its mask, does.
+      const viewed = stack.layers.find((layer) => layer.id === maskViewed);
+      if (viewed !== stack.selected || !viewed.inputs.has(LAYER_MASK)) {
+        viewMask(null);
+      }
     }
     switch (change.kind) {
       case 'layers':

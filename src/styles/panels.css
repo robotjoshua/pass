@@ -265,6 +265,11 @@
   margin-left: var(--space-1);
 }
 
+/* The mark of a masked layer, after its name. Shown only while it has a mask. */
+.row__mask {
+  flex: none;
+}
+
 .row--layer .scrubber {
   margin-left: var(--space-1);
 }
