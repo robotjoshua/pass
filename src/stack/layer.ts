@@ -28,6 +28,13 @@ export type Source =
       readonly output: number;
     };
 
+/** Whether two wires come from the same place. */
+export function sameSource(one: Source, other: Source): boolean {
+  return one.kind === 'media'
+    ? other.kind === 'media' && other.slot === one.slot
+    : other.kind === 'layer' && other.id === one.id && other.output === one.output;
+}
+
 /** A place in the graph view, in CSS pixels. */
 export interface Point {
   readonly x: number;
@@ -48,6 +55,48 @@ export const MAIN_INPUT = 'uInput';
  */
 export const LAYER_MASK = 'uLayerMask';
 
+/**
+ * Which part of a picture wired to a mask says how much of the layer shows.
+ * A Mask field always counts by its amount, whatever this says.
+ */
+export type MaskChannel = 'brightness' | 'alpha';
+
+/** The mask channels in the order menus list them, with their display names. */
+export const MASK_CHANNELS: readonly { readonly id: MaskChannel; readonly label: string }[] = [
+  { id: 'brightness', label: 'Brightness' },
+  { id: 'alpha', label: 'Alpha' },
+];
+
+/** How a layer reads the picture wired to its mask. */
+export interface MaskSettings {
+  readonly channel: MaskChannel;
+  /** Turn the mask over, so the layer shows where the mask is dark. */
+  readonly invert: boolean;
+  /**
+   * The mask's levels, 0–1: at or below `low` the layer does not show, at
+   * or above `high` it shows fully, and in between it is stretched evenly.
+   * Bringing the two together turns a soft mask into a hard edge.
+   */
+  readonly low: number;
+  readonly high: number;
+}
+
+/** A mask read as it comes: by brightness, the right way up, with nothing stretched. */
+export const DEFAULT_MASK: MaskSettings = { channel: 'brightness', invert: false, low: 0, high: 1 };
+
+/** The least room between a mask's two levels, so stretching never divides by nothing. */
+export const MASK_LEVEL_GAP = 0.01;
+
+/**
+ * Keep a mask's levels between 0 and 1 and at least `MASK_LEVEL_GAP` apart,
+ * moving the high one when they meet.
+ */
+export function settleMask(mask: MaskSettings): MaskSettings {
+  const low = Math.min(1 - MASK_LEVEL_GAP, Math.max(0, mask.low));
+  const high = Math.min(1, Math.max(low + MASK_LEVEL_GAP, mask.high));
+  return { ...mask, low, high };
+}
+
 /** One effect in the stack. Each layer is one node in the graph view. */
 export interface Layer {
   /** Stable for the life of the layer; never shown to the user. */
@@ -67,6 +116,8 @@ export interface Layer {
   /** How much of the layer shows over its main input, 0–1. */
   readonly opacity: number;
   readonly blend: BlendMode;
+  /** How the picture wired to the Mask input is read. Unwired, it does nothing. */
+  readonly mask: MaskSettings;
   /**
    * The uniform values the user has moved away from their defaults, by
    * uniform name. Every other uniform follows the default in the shader.

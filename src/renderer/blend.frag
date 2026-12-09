@@ -26,8 +26,21 @@ uniform sampler2D uMask;
 
 // How the mask is read: 0 there is none and the layer shows everywhere; 1 a
 // picture, whose brightness says how much of the layer shows; 2 a Mask field,
-// whose red channel holds that amount by the field's contract.
+// whose red channel holds that amount by the field's contract; 3 a picture,
+// whose alpha says it, so a cut-out shows the layer only inside its shape.
 uniform int uMaskRead;
+
+// Turn the mask over, so the layer shows where the mask is dark.
+uniform bool uMaskInvert;
+
+// The mask's levels: x is the share at or below which none of the layer
+// shows, y the share at or above which all of it does. PASS keeps them at
+// least 0.01 apart, so the stretch below never divides by nothing.
+uniform vec2 uMaskLevels;
+
+// Draw the mask itself in grey instead of the blend: the mask view, which
+// shows what the layer is cut by. Only the preview sets it.
+uniform bool uShowMask;
 
 // The weights of red, green and blue in perceived brightness (Rec. 709), the
 // same ones the effects use, so a mask reads as bright as it looks.
@@ -43,7 +56,29 @@ in vec2 vUv;
 // The colour this pass writes.
 out vec4 fragColor;
 
+// How much of the layer the mask lets through at this pixel, 0-1, after its
+// levels and its invert.
+float maskShare() {
+  // Read the mask at the same pixel, alpha included.
+  vec4 mask = texture(uMask, vUv);
+  // A picture counts by its brightness or its alpha, a Mask field by its red
+  // channel.
+  float share = uMaskRead == 1 ? dot(mask.rgb, LUMA_WEIGHTS) : uMaskRead == 2 ? mask.r : mask.a;
+  // Stretch the levels so the low one becomes 0 and the high one 1. The clamp
+  // keeps the share between none and all of the layer, which also holds a
+  // picture brighter than white or below black.
+  share = clamp((share - uMaskLevels.x) / (uMaskLevels.y - uMaskLevels.x), 0.0, 1.0);
+  // Turn it over where asked.
+  return uMaskInvert ? 1.0 - share : share;
+}
+
 void main() {
+  // The mask view draws the share alone, as grey from black (none of the
+  // layer) to white (all of it), and nothing else.
+  if (uShowMask) {
+    fragColor = vec4(vec3(maskShare()), 1.0);
+    return;
+  }
   // Read the same pixel from both pictures.
   vec3 base = texture(uBase, vUv).rgb;
   vec3 layer = texture(uLayer, vUv).rgb;
@@ -86,13 +121,7 @@ void main() {
   // opacity scaled by the mask at this pixel.
   float amount = uOpacity;
   if (uMaskRead != 0) {
-    // Read the mask at the same pixel.
-    vec3 mask = texture(uMask, vUv).rgb;
-    // A picture counts by its brightness, a Mask field by its red channel.
-    float share = uMaskRead == 1 ? dot(mask, LUMA_WEIGHTS) : mask.r;
-    // Pictures between passes can be brighter than white or below black, so
-    // keep the share between none and all of the layer.
-    amount *= clamp(share, 0.0, 1.0);
+    amount *= maskShare();
   }
 
   // Fade between the untouched base and the blended result by that amount,

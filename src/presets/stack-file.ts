@@ -1,8 +1,16 @@
 import { parseUniforms } from '../controls/uniform-parser';
 import type { InputSlot } from '../media/media-input';
 import { SAMPLES } from '../media/samples';
-import type { BlendMode, FixedNode, Layer, Point, Source, StackDocument } from '../stack/layer';
-import { BLEND_MODES, MAIN_INPUT } from '../stack/layer';
+import type {
+  BlendMode,
+  FixedNode,
+  Layer,
+  MaskSettings,
+  Point,
+  Source,
+  StackDocument,
+} from '../stack/layer';
+import { BLEND_MODES, DEFAULT_MASK, MAIN_INPUT, MASK_CHANNELS, settleMask } from '../stack/layer';
 import { DEPTH_INPUT, SECOND_INPUT, parseSockets } from '../stack/sockets';
 import type { Curve, Key, Shot, ShotSource, Timeline, Track, Transition } from '../stack/timeline';
 import {
@@ -62,6 +70,7 @@ export function serializeStack(stack: StackDocument, inputs: SavedInputs | null 
         bypass: layer.bypass,
         opacity: layer.opacity,
         blend: layer.blend,
+        mask: layer.mask,
         values: Object.fromEntries(
           [...layer.values].map(([name, binding]): [string, JsonValue] => [
             name,
@@ -145,7 +154,8 @@ export function parseStack(text: string): SavedStack | null {
     if (!isRecord(entry) || typeof entry.source !== 'string') {
       continue;
     }
-    const { effect, source, bypass, opacity, blend, values, drives, inputs, position } = entry;
+    const { effect, source, bypass, opacity, blend, mask, values, drives, inputs, position } =
+      entry;
     // Wires name layers by id, so every layer needs one that no other has.
     const id =
       typeof entry.id === 'string' && !taken.has(entry.id) ? entry.id : `saved-${layers.length}`;
@@ -160,6 +170,7 @@ export function parseStack(text: string): SavedStack | null {
           ? Math.min(1, Math.max(0, opacity))
           : 1,
       blend: readBlendMode(blend),
+      mask: readMask(mask),
       // Values are saved without their types. The shader's own declarations
       // say what each one must be.
       values: bindingsFromJson(parseUniforms(source), isRecord(values) ? values : {}),
@@ -268,6 +279,22 @@ function readPoint(value: unknown): Point | null {
 
 function readBlendMode(value: unknown): BlendMode {
   return BLEND_MODES.find((mode) => mode.id === value)?.id ?? 'normal';
+}
+
+/**
+ * Read how a layer reads its mask. A stack saved before masks had these
+ * settings, or with one that is not understood, reads the mask as it comes.
+ */
+function readMask(value: unknown): MaskSettings {
+  if (!isRecord(value)) {
+    return DEFAULT_MASK;
+  }
+  return settleMask({
+    channel: MASK_CHANNELS.find((channel) => channel.id === value.channel)?.id ?? 'brightness',
+    invert: value.invert === true,
+    low: readNumber(value.low, 0, 1, DEFAULT_MASK.low),
+    high: readNumber(value.high, 0, 1, DEFAULT_MASK.high),
+  });
 }
 
 /** Write the timeline. A shot from a file keeps only its name, since the file is not saved. */

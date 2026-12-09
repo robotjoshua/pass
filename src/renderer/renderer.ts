@@ -66,6 +66,9 @@ interface BlendProgram {
   readonly mode: WebGLUniformLocation | null;
   readonly mask: WebGLUniformLocation | null;
   readonly maskRead: WebGLUniformLocation | null;
+  readonly maskInvert: WebGLUniformLocation | null;
+  readonly maskLevels: WebGLUniformLocation | null;
+  readonly showMask: WebGLUniformLocation | null;
 }
 
 /** GPU state for one media input. */
@@ -256,6 +259,8 @@ export class Renderer {
   private shownTime: number | null = null;
   /** The node output shown in place of the result, or null for the result. */
   private inspection: Inspection | null = null;
+  /** The layer whose mask is shown in place of the result, or null. */
+  private maskView: string | null = null;
   /** Where the before-and-after split is, 0-1 from the left, or null for none. */
   private compareSplit: number | null = null;
   /** Time left over from earlier frames that did not make a whole tick. */
@@ -443,6 +448,15 @@ export class Renderer {
   setInspection(inspection: Inspection | null): void {
     this.inspection = inspection;
     this.plan();
+  }
+
+  /**
+   * Show a layer's mask in place of the stack's result, in grey after its
+   * levels and invert, or pass null to show the result again. The result is
+   * shown while the layer has no mask or the output does not depend on it.
+   */
+  setMaskView(layerId: string | null): void {
+    this.maskView = layerId;
   }
 
   /**
@@ -654,9 +668,13 @@ export class Renderer {
     }
 
     // Part 3: copy the finished picture to the screen, or draw the field
-    // being inspected, and input A beside it while comparing.
+    // being inspected or the mask being viewed, and input A beside it while
+    // comparing.
     const shown = pictures[output] ?? gpu.black;
-    if (this.inspection) {
+    const masked = this.maskView === null ? undefined : this.maskedStep(this.maskView);
+    if (masked) {
+      this.presentMask(pictures[masked.mask] ?? gpu.black, masked);
+    } else if (this.inspection) {
       this.presentField(shown, this.inspection);
     } else {
       this.present(shown);
@@ -905,8 +923,46 @@ export class Renderer {
 
     gl.uniform1f(blend.opacity, step.opacity);
     gl.uniform1i(blend.mode, step.mode);
-    gl.uniform1i(blend.maskRead, step.maskRead);
+    this.setMaskUniforms(step);
+    gl.uniform1i(blend.showMask, 0);
 
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  /** Tell the blend program how a step reads its mask. */
+  private setMaskUniforms(step: Step): void {
+    const { gl } = this;
+    const { blend } = this.gpu;
+    gl.uniform1i(blend.maskRead, step.maskRead);
+    gl.uniform1i(blend.maskInvert, step.maskInvert ? 1 : 0);
+    gl.uniform2f(blend.maskLevels, step.maskLow, step.maskHigh);
+  }
+
+  /**
+   * The step of this frame that draws a layer through a mask, if there is
+   * one. A plain loop, since it runs every frame while a mask is viewed.
+   */
+  private maskedStep(layerId: string): Step | undefined {
+    for (const step of this.frame.steps) {
+      if (step.layerId === layerId && step.maskRead !== 0) {
+        return step;
+      }
+    }
+    return undefined;
+  }
+
+  /** Draw a layer's mask to the screen, in grey, as its blend pass reads it. */
+  private presentMask(mask: WebGLTexture, step: Step): void {
+    const { gl, canvas } = this;
+    const { blend } = this.gpu;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.useProgram(blend.program);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, mask);
+    gl.uniform1i(blend.mask, 2);
+    this.setMaskUniforms(step);
+    gl.uniform1i(blend.showMask, 1);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -1034,6 +1090,9 @@ function createGpuResources(
       mode: gl.getUniformLocation(blend.program, 'uMode'),
       mask: gl.getUniformLocation(blend.program, 'uMask'),
       maskRead: gl.getUniformLocation(blend.program, 'uMaskRead'),
+      maskInvert: gl.getUniformLocation(blend.program, 'uMaskInvert'),
+      maskLevels: gl.getUniformLocation(blend.program, 'uMaskLevels'),
+      showMask: gl.getUniformLocation(blend.program, 'uShowMask'),
     },
     fieldView: {
       program: fieldView.program,

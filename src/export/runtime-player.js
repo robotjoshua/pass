@@ -431,6 +431,8 @@ function createPassPlayer(canvas, stack) {
         uMode: gl.getUniformLocation(blend, 'uMode'),
         uMask: gl.getUniformLocation(blend, 'uMask'),
         uMaskRead: gl.getUniformLocation(blend, 'uMaskRead'),
+        uMaskInvert: gl.getUniformLocation(blend, 'uMaskInvert'),
+        uMaskLevels: gl.getUniformLocation(blend, 'uMaskLevels'),
       },
       layers: stack.layers.map((layer) => {
         // An ordinary effect is a fragment shader on the full-screen triangle.
@@ -900,6 +902,8 @@ function createPassPlayer(canvas, stack) {
     gl.uniform1f(gpu.blend.uOpacity, blend.opacity);
     gl.uniform1i(gpu.blend.uMode, blend.mode);
     gl.uniform1i(gpu.blend.uMaskRead, blend.maskRead);
+    gl.uniform1i(gpu.blend.uMaskInvert, blend.maskInvert ? 1 : 0);
+    gl.uniform2f(gpu.blend.uMaskLevels, blend.maskLevels[0], blend.maskLevels[1]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 

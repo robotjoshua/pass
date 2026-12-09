@@ -1,5 +1,5 @@
 import type { Layer, Source } from './layer';
-import { LAYER_MASK } from './layer';
+import { DEFAULT_MASK, LAYER_MASK } from './layer';
 import { DEPTH_INPUT, SECOND_INPUT, parseSockets } from './sockets';
 
 /** What a stack of one layer shows: that layer's first output. */
@@ -36,6 +36,7 @@ export function singleLayer(
     bypass: false,
     opacity: 1,
     blend: 'normal',
+    mask: DEFAULT_MASK,
     values: settings.values,
     drives: settings.drives,
     inputs,

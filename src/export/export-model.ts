@@ -109,8 +109,15 @@ export interface ExportStep {
     readonly mode: number;
     /** The picture wired to the layer's Mask input, numbered as `inputs` are; 0, black, with none. */
     readonly mask: number;
-    /** How the mask is read: 0 not at all, 1 by brightness, 2 by a Mask field's red. */
+    /**
+     * How the mask is read: 0 not at all, 1 by brightness, 2 by a Mask
+     * field's red, 3 by alpha.
+     */
     readonly maskRead: number;
+    /** Whether the mask is turned over. */
+    readonly maskInvert: boolean;
+    /** The mask's low and high levels, 0–1. */
+    readonly maskLevels: readonly [number, number];
   } | null;
 }
 
@@ -344,6 +351,8 @@ export function buildExportModel(stack: StackDocument, settings: ExportSettings)
             mode: step.mode,
             mask: step.mask,
             maskRead: step.maskRead,
+            maskInvert: step.maskInvert,
+            maskLevels: [step.maskLow, step.maskHigh],
           }
         : null,
     })),
