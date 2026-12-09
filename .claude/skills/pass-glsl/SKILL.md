@@ -312,6 +312,14 @@ shader too (`src/stack/sockets.ts`), so there is still one source of truth.
 - **Image.** Every node has the main input, `uInput`, even if the shader never
   reads it: it is what the layer's opacity and blend mode mix over, and what a
   bypassed node passes on.
+- **Mask.** Every node also ends with a Mask input, `uLayerMask`, which no
+  shader reads: the blend step lays the layer over its Image input only where
+  the mask is bright, or opaque, as the layer's Mask group says (a Mask field
+  always by its red channel), after the mask's invert and levels. So an
+  effect never needs a mask of its own to be limited to part of the frame.
+  `uLayerMask` is reserved: a shader must not declare it. An effect still
+  declares a sampler of its own when the mask changes what it computes, as
+  Mix's does.
 - **B.** A shader that mentions `uInputB` gets a second input. It starts wired
   to media input B, which is what a transition wants.
 - **Depth.** A shader that mentions `uDepth` gets a Depth input. Read its red

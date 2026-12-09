@@ -1,0 +1,47 @@
+{
+  "category": "Image & Environment",
+  "tier": "common",
+  "presets": [
+    { "name": "Plotter", "values": {} },
+    {
+      "name": "Minimal",
+      "values": {
+        "uHiddenLineTowers": 5,
+        "uHiddenLineHeight": 2,
+        "uHiddenLineFootprint": 0.6,
+        "uHiddenLineSeed": 8,
+        "uHiddenLineStripes": 4,
+        "uHiddenLineWeight": 1.2,
+        "uHiddenLineElevation": 0.4,
+        "uHiddenLineLens": 28
+      }
+    },
+    {
+      "name": "Complex",
+      "values": {
+        "uHiddenLineTowers": 21,
+        "uHiddenLineHeight": 4.5,
+        "uHiddenLineFootprint": 0.78,
+        "uHiddenLineSeed": 4,
+        "uHiddenLineStripes": 10,
+        "uHiddenLineWeight": 1,
+        "uHiddenLineElevation": 0.9,
+        "uHiddenLineLens": 42
+      }
+    },
+    {
+      "name": "Experimental",
+      "values": {
+        "uHiddenLineTowers": 9,
+        "uHiddenLineHeight": 5,
+        "uHiddenLineSeed": 17,
+        "uHiddenLineStripes": 8,
+        "uHiddenLineHidden": 0.55,
+        "uHiddenLineInk": "#f2f0eb",
+        "uHiddenLinePaper": "#0c0c0d",
+        "uHiddenLineElevation": 1.3,
+        "uHiddenLineLens": 70
+      }
+    }
+  ]
+}

@@ -1,7 +1,16 @@
 import type { UniformBinding } from '../renderer/uniforms';
 import type { Drive } from '../media/audio-drive';
-import type { BlendMode, FixedNode, Layer, LayerData, Point, Source, StackDocument } from './layer';
-import { MAIN_INPUT } from './layer';
+import type {
+  BlendMode,
+  FixedNode,
+  Layer,
+  LayerData,
+  MaskSettings,
+  Point,
+  Source,
+  StackDocument,
+} from './layer';
+import { DEFAULT_MASK, LAYER_MASK, MAIN_INPUT, sameSource, settleMask } from './layer';
 import type { FieldKind } from './fields';
 import { fieldsFit } from './fields';
 import { SECOND_INPUT, outputField, parseSockets, passedInput } from './sockets';
@@ -17,7 +26,10 @@ export type StackChange =
    */
   | { readonly kind: 'layers' }
   | { readonly kind: 'selection' }
-  /** A layer's bypass, opacity or blend mode changed, or which library effect it is. */
+  /**
+   * A layer's bypass, opacity, blend mode or mask settings changed, or which
+   * library effect it is.
+   */
   | { readonly kind: 'settings'; readonly id: string }
   /** All of a layer's uniform values were replaced at once, as by a preset. */
   | { readonly kind: 'values'; readonly id: string }
@@ -102,6 +114,8 @@ export interface Stack extends StackDocument {
   readonly setBypass: (id: string, bypass: boolean) => void;
   readonly setOpacity: (id: string, opacity: number) => void;
   readonly setBlend: (id: string, blend: BlendMode) => void;
+  /** Change how a layer reads its mask. The levels are kept in range and apart. */
+  readonly setMask: (id: string, mask: MaskSettings) => void;
   /**
    * Remember a uniform value the user set, or pass null to return it to the
    * shader's default. A single value raises no change: the control that sets
@@ -124,6 +138,7 @@ interface StoredLayer {
   bypass: boolean;
   opacity: number;
   blend: BlendMode;
+  mask: MaskSettings;
   values: Map<string, UniformBinding>;
   drives: Map<string, Drive>;
   inputs: Map<string, Source>;
@@ -135,12 +150,6 @@ const INPUT_B: Source = { kind: 'media', slot: 'b' };
 const INPUT_DEPTH: Source = { kind: 'media', slot: 'depth' };
 
 const outputOf = (id: string): Source => ({ kind: 'layer', id, output: 0 });
-
-/** Whether two wires come from the same place. */
-const sameSource = (one: Source, other: Source): boolean =>
-  one.kind === 'media'
-    ? other.kind === 'media' && other.slot === one.slot
-    : other.kind === 'layer' && other.id === one.id && other.output === one.output;
 
 const hasInput = (source: string, name: string): boolean =>
   parseSockets(source).inputs.some((input) => input.name === name);
@@ -445,7 +454,11 @@ export function createStack(): Stack {
         // Transitions read the second media input, and an input for a field
         // the field that goes with the picture. Every other input starts on
         // the picture the layer is added to, so a new node shows that
-        // picture until its inputs are wired elsewhere.
+        // picture until its inputs are wired elsewhere. The mask starts
+        // unwired, so the layer shows everywhere.
+        if (input.name === LAYER_MASK) {
+          continue;
+        }
         if (input.name === SECOND_INPUT) {
           inputs.set(input.name, INPUT_B);
         } else if (input.field !== null) {
@@ -463,6 +476,7 @@ export function createStack(): Stack {
         bypass: false,
         opacity: 1,
         blend: 'normal',
+        mask: DEFAULT_MASK,
         values: new Map(),
         drives: new Map(),
         inputs,
@@ -649,6 +663,11 @@ export function createStack(): Stack {
     setBlend: (id, blend) => {
       change(id, (layer) => {
         layer.blend = blend;
+      });
+    },
+    setMask: (id, mask) => {
+      change(id, (layer) => {
+        layer.mask = settleMask(mask);
       });
     },
     setValue: (id, name, binding) => {

@@ -18,11 +18,13 @@ export function exportPlayerFile(
 ): ExportFile {
   const file = {
     format: PLAYER_FORMAT,
-    // A stack that simulates, keeps frames or listens needs a version 2
-    // player; any other plays on a player of either version.
-    version:
-      model.layers.some((layer) => layer.simulate > 0 || layer.history > 0) || model.hearsSound
-        ? PLAYER_VERSION
+    // The oldest player that plays the stack as it should: a stack with a
+    // masked layer needs version 3, one that simulates, keeps frames or
+    // listens version 2, and any other plays on every player.
+    version: model.steps.some((step) => step.blend !== null && step.blend.maskRead !== 0)
+      ? PLAYER_VERSION
+      : model.layers.some((layer) => layer.simulate > 0 || layer.history > 0) || model.hearsSound
+        ? 2
         : 1,
     stack: model,
     media: { a: media.a, b: media.b, depth: media.depth },

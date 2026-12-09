@@ -429,6 +429,10 @@ function createPassPlayer(canvas, stack) {
         uLayer: gl.getUniformLocation(blend, 'uLayer'),
         uOpacity: gl.getUniformLocation(blend, 'uOpacity'),
         uMode: gl.getUniformLocation(blend, 'uMode'),
+        uMask: gl.getUniformLocation(blend, 'uMask'),
+        uMaskRead: gl.getUniformLocation(blend, 'uMaskRead'),
+        uMaskInvert: gl.getUniformLocation(blend, 'uMaskInvert'),
+        uMaskLevels: gl.getUniformLocation(blend, 'uMaskLevels'),
       },
       layers: stack.layers.map((layer) => {
         // An ordinary effect is a fragment shader on the full-screen triangle.
@@ -881,8 +885,8 @@ function createPassPlayer(canvas, stack) {
     }
   }
 
-  /** Lay a layer's output over the picture beneath it, into `target`. */
-  function drawBlend(target, base, layer, blend) {
+  /** Lay a layer's output over the picture beneath it through its mask, into `target`. */
+  function drawBlend(target, base, layer, mask, blend) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
     gl.viewport(0, 0, target.width, target.height);
     gl.useProgram(gpu.blend.program);
@@ -892,8 +896,14 @@ function createPassPlayer(canvas, stack) {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, layer);
     gl.uniform1i(gpu.blend.uLayer, 1);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, mask);
+    gl.uniform1i(gpu.blend.uMask, 2);
     gl.uniform1f(gpu.blend.uOpacity, blend.opacity);
     gl.uniform1i(gpu.blend.uMode, blend.mode);
+    gl.uniform1i(gpu.blend.uMaskRead, blend.maskRead);
+    gl.uniform1i(gpu.blend.uMaskInvert, blend.maskInvert ? 1 : 0);
+    gl.uniform2f(gpu.blend.uMaskLevels, blend.maskLevels[0], blend.maskLevels[1]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -952,7 +962,13 @@ function createPassPlayer(canvas, stack) {
         // pass can read it together with the picture it goes over.
         const drawn = drawLayer(step, step.blend ? gpu.scratch : target, seconds, clock);
         if (step.blend) {
-          drawBlend(target, pictures[step.blend.base], drawn, step.blend);
+          drawBlend(
+            target,
+            pictures[step.blend.base],
+            drawn,
+            pictures[step.blend.mask],
+            step.blend,
+          );
           pictures[FIRST_STEP + index] = target.texture;
         } else {
           pictures[FIRST_STEP + index] = drawn;

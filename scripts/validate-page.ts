@@ -13,7 +13,7 @@ import { buildComposition } from '../src/presets/composition-stack';
 import type { Composition } from '../src/presets/composition-stack';
 import { COMPOSITIONS } from '../src/presets/compositions';
 import { bindingsFromJson } from '../src/presets/json-values';
-import type { SavedInputs } from '../src/presets/saved-inputs';
+import type { InputRecord, SavedInputs } from '../src/presets/saved-inputs';
 import { Renderer } from '../src/renderer/renderer';
 import type { FrameInputs } from '../src/renderer/frame-inputs';
 import type { Quality } from '../src/renderer/prelude';
@@ -21,6 +21,7 @@ import { EFFECTS } from '../src/shaders/effects';
 import type { Effect } from '../src/shaders/effects';
 import type { Layer, Source } from '../src/stack/layer';
 import { createStack } from '../src/stack/stack';
+import { checkMasks } from './validate-masks';
 
 /** What the runner asks for. */
 export interface ValidateRequest {
@@ -203,13 +204,18 @@ export async function validate(request: ValidateRequest): Promise<ValidateResult
     sound: new Float32Array(4),
   };
 
-  /** Draw from a restart up to a moment, at the clock's fixed rate. */
-  const runTo = (seconds: number, from: number, input: MediaInput | null): void => {
+  /**
+   * Draw from a restart up to a moment, at the clock's fixed rate, bringing
+   * the inputs up to date before each frame as the app does.
+   */
+  const runTo = (seconds: number, from: number, inputs: readonly (MediaInput | null)[]): void => {
     const first = Math.round(from * FRAME_RATE);
     const last = Math.round(seconds * FRAME_RATE);
     for (let drawn = first; drawn <= last; drawn += 1) {
       frame.time = drawn / FRAME_RATE;
-      input?.update?.(frame.time, canvas.width, canvas.height);
+      for (const input of inputs) {
+        input?.update?.(frame.time, canvas.width, canvas.height);
+      }
       renderer.render(frame);
     }
   };
@@ -357,7 +363,7 @@ export async function validate(request: ValidateRequest): Promise<ValidateResult
         let early: Uint8Array | null = null;
         let previous = 0;
         for (const moment of MOMENTS) {
-          runTo(moment, previous === 0 && moment === 0 ? 0 : previous + 1 / FRAME_RATE, input);
+          runTo(moment, previous === 0 && moment === 0 ? 0 : previous + 1 / FRAME_RATE, [input]);
           previous = moment;
           const data = read();
           const look = stats(data);
@@ -387,7 +393,7 @@ export async function validate(request: ValidateRequest): Promise<ValidateResult
         glClean(subject);
         // A restart must give the same start, whatever ran before it.
         renderer.restart();
-        runTo(0, 0, input);
+        runTo(0, 0, [input]);
         const again = read();
         if (start && evolves(effect.source) && difference(start, again) > 0.5) {
           fail(subject, 'restarts the same', `difference ${difference(start, again).toFixed(2)}`);
@@ -410,16 +416,20 @@ export async function validate(request: ValidateRequest): Promise<ValidateResult
     }
   }
 
-  const applyInputs = async (inputs: SavedInputs): Promise<MediaInput | null> => {
-    const record = inputs.slots.a.source;
-    let input: MediaInput | null = null;
+  /** Load one saved input: a sample or a line of text, or nothing. */
+  const inputOf = async (record: InputRecord | null): Promise<MediaInput | null> => {
     if (record?.kind === 'sample') {
-      input = await sample(record.sample.url);
-    } else if (record?.kind === 'text') {
-      input = createTextInput(record.settings);
+      return sample(record.sample.url);
     }
-    renderer.setInput('a', input);
-    return input;
+    return record?.kind === 'text' ? createTextInput(record.settings) : null;
+  };
+  /** Put a composition's inputs A and B in place, and return them. */
+  const applyInputs = async (inputs: SavedInputs): Promise<readonly (MediaInput | null)[]> => {
+    const a = await inputOf(inputs.slots.a.source);
+    const b = await inputOf(inputs.slots.b.source);
+    renderer.setInput('a', a);
+    renderer.setInput('b', b);
+    return [a, b];
   };
 
   const compositionStack = (
@@ -444,13 +454,13 @@ export async function validate(request: ValidateRequest): Promise<ValidateResult
       if (!saved) {
         continue;
       }
-      const input = await applyInputs(composition.inputs);
+      const inputs = await applyInputs(composition.inputs);
       if (!install(composition.id, saved.stack.layers, saved.stack.output, null)) {
         continue;
       }
       checked += 1;
       renderer.restart();
-      runTo(12, 0, input);
+      runTo(12, 0, inputs);
       const look = stats(read());
       if (look.spread < FLAT_SPREAD || look.black > 0.985) {
         fail(composition.id, 'shows structure', describe(12, look));
@@ -458,6 +468,17 @@ export async function validate(request: ValidateRequest): Promise<ValidateResult
       glClean(composition.id);
       lines.push(`ok   composition ${composition.id}  ${describe(12, look)}`);
     }
+    // Masks decide how layers combine, as compositions do, so they are
+    // checked with them.
+    checked += await checkMasks({
+      renderer,
+      gl,
+      canvas,
+      fail,
+      pass: (line) => {
+        lines.push(line);
+      },
+    });
   }
 
   // Docs pictures: the effect's first preset on its sample, or after a moving
@@ -467,15 +488,17 @@ export async function validate(request: ValidateRequest): Promise<ValidateResult
     for (const id of request.thumbnails) {
       const effect = EFFECTS.find((each) => each.id === id);
       const composition = COMPOSITIONS.find((each) => each.id === id);
-      let input: MediaInput | null;
+      let inputs: readonly (MediaInput | null)[];
       if (effect) {
         const source = PICTURE_OVERRIDES[id]?.source;
         const own = source ? EFFECTS.find((each) => each.id === source) : undefined;
         const mover = source === null ? null : (own ?? moving);
         const before = readsPast(effect.source) && mover ? [mover] : [];
         const { layers, output } = chain([...before, effect]);
-        input = await sample(pictureSample(effect));
+        const input = await sample(pictureSample(effect));
         renderer.setInput('a', input);
+        renderer.setInput('b', null);
+        inputs = [input];
         const values = [
           ...before.map(() => (own ? new Map<string, unknown>() : movingValues)),
           new Map(Object.entries(effect.presets[0]?.values ?? {})),
@@ -488,7 +511,7 @@ export async function validate(request: ValidateRequest): Promise<ValidateResult
         if (!saved) {
           continue;
         }
-        input = await applyInputs(composition.inputs);
+        inputs = await applyInputs(composition.inputs);
         if (!install(id, saved.stack.layers, saved.stack.output, null)) {
           continue;
         }
@@ -497,7 +520,7 @@ export async function validate(request: ValidateRequest): Promise<ValidateResult
         continue;
       }
       renderer.restart();
-      runTo(PICTURE_OVERRIDES[id]?.seconds ?? PICTURE_TIME, 0, input);
+      runTo(PICTURE_OVERRIDES[id]?.seconds ?? PICTURE_TIME, 0, inputs);
       const url = canvas.toDataURL('image/webp', 0.9);
       thumbnails.push({
         name: composition ? `compositions/${id}` : id,
@@ -517,13 +540,14 @@ export async function validate(request: ValidateRequest): Promise<ValidateResult
       const { layers, output } = chain([...before, effect]);
       const input = await sample(CHECK_SAMPLE);
       renderer.setInput('a', input);
+      renderer.setInput('b', null);
       for (const quality of ['high', 'low'] as const) {
         if (!install(effect.id, layers, output, null)) {
           break;
         }
         renderer.setQuality(quality);
         renderer.restart();
-        runTo(2, 0, input);
+        runTo(2, 0, [input]);
         // The browser coarsens its clock to about a tenth of a millisecond,
         // so a median of single frames would read 0; the mean of their sum
         // is not biased by the coarsening.

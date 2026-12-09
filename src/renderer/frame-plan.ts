@@ -1,7 +1,7 @@
 import type { InputSlot } from '../media/media-input';
 import type { BlendMode, Layer, Source } from '../stack/layer';
-import { MAIN_INPUT } from '../stack/layer';
-import { parseSockets, passedInput } from '../stack/sockets';
+import { LAYER_MASK, MAIN_INPUT } from '../stack/layer';
+import { outputField, parseSockets, passedInput } from '../stack/sockets';
 import type { ShaderTraits } from './shader-traits';
 
 /**
@@ -32,6 +32,16 @@ const BLEND_MODE_INDEX: Readonly<Record<BlendMode, number>> = {
   overlay: 4,
 };
 
+/**
+ * How the blend pass reads a layer's mask, as `blend.frag` numbers them: not
+ * at all, by a picture's brightness, by a Mask field's red channel, which
+ * holds the amount by that field's contract, or by a picture's alpha.
+ */
+export const MASK_NONE = 0;
+export const MASK_BRIGHTNESS = 1;
+export const MASK_FIELD = 2;
+export const MASK_ALPHA = 3;
+
 /** One draw of one node in a frame, worked out ahead of time. */
 export interface PlannedStep {
   /** The layer the step draws. */
@@ -52,6 +62,15 @@ export interface PlannedStep {
   readonly opacity: number;
   /** The blend mode as a number, for `blend.frag`. */
   readonly mode: number;
+  /** The picture wired to the layer's Mask input, or black with no mask. */
+  readonly mask: PictureRef;
+  /** How the blend pass reads the mask: one of the `MASK_` numbers. */
+  readonly maskRead: number;
+  /** Whether the mask is turned over, so the layer shows where it is dark. */
+  readonly maskInvert: boolean;
+  /** The mask's levels: what counts as none of the layer and what as all of it. */
+  readonly maskLow: number;
+  readonly maskHigh: number;
 }
 
 /** What a frame draws. */
@@ -89,6 +108,23 @@ export function planFrame(
   traitsOf: (layer: Layer) => ShaderTraits | null,
 ): PlannedFrame {
   const steps: PlannedStep[] = [];
+  /**
+   * How a layer's mask wire is read: a Mask field by its red channel, as its
+   * contract says, and anything else, a picture, by the channel the layer
+   * asks for.
+   */
+  const maskReadOf = (layer: Layer, wire: Source | undefined): number => {
+    if (!wire) {
+      return MASK_NONE;
+    }
+    if (wire.kind === 'layer') {
+      const from = layers.find((each) => each.id === wire.id);
+      if (from && outputField(parseSockets(from.source), wire.output) === 'mask') {
+        return MASK_FIELD;
+      }
+    }
+    return layer.mask.channel === 'alpha' ? MASK_ALPHA : MASK_BRIGHTNESS;
+  };
   /** Whether each step keeps feedback, in step order. */
   const keeps: boolean[] = [];
   const reads = { a: false, b: false, depth: false };
@@ -122,14 +158,16 @@ export function planFrame(
       return existing;
     }
 
-    // At full opacity in Normal mode the effect's output is already the
-    // result, so the blend pass would only copy it. Skipping it saves a
-    // full-screen draw per layer.
-    const blended = layer.opacity < 1 || layer.blend !== 'normal';
+    // At full opacity in Normal mode with no mask the effect's output is
+    // already the result, so the blend pass would only copy it. Skipping it
+    // saves a full-screen draw per layer.
+    const maskWire = layer.inputs.get(LAYER_MASK);
+    const blended = layer.opacity < 1 || layer.blend !== 'normal' || maskWire !== undefined;
     // The inputs are planned first, which puts their steps ahead of this
     // one in the frame.
     const inputs = traits.inputNames.map((name) => follow(layer.inputs.get(name)));
     const base = blended ? follow(layer.inputs.get(MAIN_INPUT)) : BLACK;
+    const mask = maskWire ? follow(maskWire) : BLACK;
     const ref = FIRST_STEP + steps.length;
     steps.push({
       layerId: layer.id,
@@ -141,6 +179,11 @@ export function planFrame(
       base,
       opacity: layer.opacity,
       mode: BLEND_MODE_INDEX[layer.blend],
+      mask,
+      maskRead: maskReadOf(layer, maskWire),
+      maskInvert: layer.mask.invert,
+      maskLow: layer.mask.low,
+      maskHigh: layer.mask.high,
     });
     keeps.push(traits.keepsFeedback);
     drawn.set(key, ref);
@@ -152,7 +195,7 @@ export function planFrame(
   // the screen is needed to the very end.
   const lastRead = steps.map((_, index) => (FIRST_STEP + index === shown ? steps.length : index));
   steps.forEach((step, index) => {
-    for (const ref of [...step.inputs, step.base]) {
+    for (const ref of [...step.inputs, step.base, step.mask]) {
       const made = ref - FIRST_STEP;
       if (made >= 0) {
         lastRead[made] = Math.max(lastRead[made] ?? 0, index);

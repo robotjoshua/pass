@@ -11,18 +11,18 @@ graph, edit each shader live, tune it with controls generated from its
 uniforms, and export the result as Three.js, plain WebGL, a web component or
 raw GLSL.
 
-- **A stack and a graph.** Layers with bypass, opacity and blend modes, and
-  the same layers as nodes with wires for branching and merging.
-- **82 effects**, each one shader commented line by line: post-processing,
+- **A stack and a graph.** Layers with bypass, opacity, blend modes and
+  masks, and the same layers as nodes with wires for branching and merging.
+- **83 effects**, each one shader commented line by line: post-processing,
   distortion, transitions, generative backgrounds, particles, feedback,
-  utility nodes, seventeen visuals that draw a whole picture of their own,
+  utility nodes, eighteen visuals that draw a whole picture of their own,
   from a ferrofluid to a city at night, and thirty emergent systems that
   grow, remember and act on the picture, from a slime mould foraging over it
   to a black hole bending it. See them all in
   [docs/effects.md](docs/effects.md).
 - **Simulations, memory and fields.** An effect can keep a state from frame
   to frame, read the frames before this one, and hand a field such as
-  Velocity or Nutrients to the layers after it. Sixteen compositions show
+  Velocity or Nutrients to the layers after it. Seventeen compositions show
   layers acting on each other.
 - **A live editor.** Shaders recompile as you type, errors land on the right
   line, and a failed compile never blanks the preview.
@@ -327,11 +327,11 @@ follow.
   to read, and a target goes back to the pool after its last reader has run.
   A chain still uses exactly two.
 - **Blending is a separate, visible pass.** Effects never blend themselves.
-  When a layer's opacity is below 100% or its blend mode is not Normal, the
-  effect draws into a spare target and [blend.frag](src/renderer/blend.frag)
-  mixes that over the layer's main input (Normal, Add, Multiply, Screen or
-  Overlay). At full opacity in Normal mode the pass is skipped, because it
-  would only copy. Normal, Add and Multiply keep light brighter than white
+  When a layer's opacity is below 100%, its blend mode is not Normal or its
+  Mask input is wired, the effect draws into a spare target and
+  [blend.frag](src/renderer/blend.frag) mixes that over the layer's main input
+  (Normal, Add, Multiply, Screen or Overlay). At full opacity in Normal mode
+  with no mask the pass is skipped, because it would only copy. Normal, Add and Multiply keep light brighter than white
   for the passes after them; Screen and Overlay, whose formulas assume
   pictures between black and white, clip both to that range first. The Code
   tab shows this shader under Blend.
@@ -415,6 +415,20 @@ every layer is a node, in the manner of Blender's compositor.
   for itself, such as
   `uniform sampler2D uMask; // @ui label="Mask"`, becomes one more input. An
   input with no wire reads black.
+- **A mask on any node.** Every node ends with a Mask input, which the
+  shader never reads: the blend pass does. Wire a picture to it and the layer
+  shows where the picture is bright and leaves the picture beneath where it
+  is dark, on top of its opacity and blend mode, as a layer mask does in an
+  image editor. A Mask field, such as the one Negative Life hands on, is read
+  by its red channel, as its contract says. Unwired, the layer shows
+  everywhere. The Mask group in the Controls tab picks the mask without the
+  graph, reads a picture by its brightness or its alpha (so a cut-out
+  masks by its shape), inverts it, and sets a black point and a white point:
+  brought together, they turn a soft mask into a hard edge. View mask shows
+  the mask itself in the preview, as the blend reads it. A masked layer's
+  row carries a small mark that opens the same choices. The mask works in
+  every export and in the PASS Player, which reads such a stack from Player
+  file version 3.
 - **More than one output.** A header tag such as `@outputs Red, Green, Blue`
   gives a node several outputs. PASS draws the node once for each output that
   has a wire, and sets the built-in `uOutput` to say which. An output named
@@ -668,7 +682,7 @@ the machine, not the work, so they are saved in the browser
 
 ## The effect library
 
-PASS ships with 82 effects. Each is a folder in
+PASS ships with 83 effects. Each is a folder in
 [src/shaders/presets/](src/shaders/presets/) holding one shader, commented line
 by line, and a `meta.json` with its category, tier and presets. Adding a folder adds
 an effect; nothing else has to be registered.
@@ -688,7 +702,7 @@ Every effect is pictured in [docs/effects.md](docs/effects.md).
 | Mathematical             | Cymatics, Fingerprints, Gyroid Structures, Orbital Patterns                                                         |
 | Optical                  | Crystal Formations, Liquid Interference, Optical Geometry                                                           |
 | Fluid Systems            | Ferrofluid, Ink Diffusion, River Systems                                                                            |
-| Image & Environment      | Brutalist Architecture, Human Portrait, Neon Cityscape                                                              |
+| Image & Environment      | Brutalist Architecture, Hidden Line, Human Portrait, Neon Cityscape                                                 |
 | Living Systems           | Mycelium Intelligence, Cellular Metamorphosis, Entropy Garden, Pixel Ecology, Negative Life, Optical Parasite       |
 | Optical Phenomena        | Gravitational Canvas, Spectral Anatomy, Invisible Atmosphere, Vacuum Collapse, Quantum Interference, Photonic Fluid |
 | Time & Memory            | Memory Decay, Chronological Fracture, Digital Archaeology, Digital Sediment, Recursive Observer, Temporal Fossils   |
@@ -721,7 +735,7 @@ The six utility nodes are plain effects too, made for wiring in the graph view:
 - **Generative effects and Particles** draw their own picture and ignore the
   layer beneath. Set the layer's blend mode to Add or Screen to lay them over
   it.
-- **The visuals** are the seventeen effects in the Biological, Mathematical,
+- **The visuals** are the eighteen effects in the Biological, Mathematical,
   Optical, Fluid Systems and Image & Environment categories. Each draws a
   whole picture of its own and has four presets: one named for its look,
   which is its default settings, then Minimal, Complex and Experimental, the
@@ -770,7 +784,7 @@ The six utility nodes are plain effects too, made for wiring in the graph view:
 A composition is a small stack art-directed so its layers act on each other:
 a slime mould that reads the nutrients grazing herds leave behind, sand on a
 ringing plate fed to the slime mould as food, frost growing under refracting
-water. Compositions… in the Stack menu lists the sixteen with a still of
+water. Compositions… in the Stack menu lists the seventeen with a still of
 each, and opening one replaces the stack, asking first if it has unsaved
 changes. They are defined in
 [compositions.ts](src/presets/compositions.ts) and built into an ordinary
@@ -788,7 +802,10 @@ every effect it checks that the shader compiles at all four quality levels,
 that the presets fit the controls, that the picture has structure and is not
 black, that a simulation changes over time and starts the same after a
 restart, that the presets of a visual look different from each other, and
-that WebGL reports no error. Every composition is built and drawn too. An
+that WebGL reports no error. Every composition is built and drawn too, and
+masked layers are compared with the blend worked out from their parts, with
+their mask view, and with the exports' own runtime, which must match to the
+level. An
 effect that reads the past is checked after Noise Flow, so it has movement
 to remember.
 

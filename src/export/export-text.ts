@@ -83,8 +83,10 @@ export function describeLayers(model: ExportModel): string[] {
   lines.push('Layers, in the order they run:');
   model.steps.forEach((step, index) => {
     const name = model.layers[step.layer]?.name ?? '';
+    // A masked layer says so, since the picture it shows depends on the mask.
+    const masked = step.blend !== null && step.blend.maskRead !== 0 ? ', masked' : '';
     const blend = step.blend
-      ? ` (${BLEND_NAMES[step.blend.mode] ?? ''}, ${Math.round(step.blend.opacity * 100)}%)`
+      ? ` (${BLEND_NAMES[step.blend.mode] ?? ''}, ${Math.round(step.blend.opacity * 100)}%${masked})`
       : '';
     lines.push(`  ${index + 1}. ${name}${blend}`);
   });

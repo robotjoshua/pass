@@ -3,5 +3,5 @@
   // page and imports the app's own modules, so it is checked with the app's
   // settings, against the app's sources as it imports them.
   "extends": "../tsconfig.json",
-  "include": ["validate-page.ts", "../src"]
+  "include": ["validate-page.ts", "validate-masks.ts", "../src"]
 }

@@ -209,6 +209,10 @@ export class PassEffect {
       uLayer: { value: null },
       uOpacity: { value: 1 },
       uMode: { value: 0 },
+      uMask: { value: null },
+      uMaskRead: { value: 0 },
+      uMaskInvert: { value: false },
+      uMaskLevels: { value: new THREE.Vector2(0, 1) },
     });
 
     // The pictures passed between steps, and the targets an effect keeps of
@@ -541,6 +545,10 @@ export class PassEffect {
         uniforms.uLayer.value = drawn;
         uniforms.uOpacity.value = step.blend.opacity;
         uniforms.uMode.value = step.blend.mode;
+        uniforms.uMask.value = pictures[step.blend.mask];
+        uniforms.uMaskRead.value = step.blend.maskRead;
+        uniforms.uMaskInvert.value = step.blend.maskInvert;
+        uniforms.uMaskLevels.value.fromArray(step.blend.maskLevels);
         this.draw(this.blend, pooled);
         pictures[FIRST_STEP + index] = pooled.texture;
       } else {

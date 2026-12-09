@@ -1,6 +1,7 @@
 import { parseUniforms } from '../controls/uniform-parser';
 import type { Effect } from '../shaders/effects';
-import type { BlendMode, Source } from '../stack/layer';
+import type { BlendMode, MaskSettings, Source } from '../stack/layer';
+import { DEFAULT_MASK } from '../stack/layer';
 import { parseSockets } from '../stack/sockets';
 import { createStack } from '../stack/stack';
 import type { JsonValue } from './json-values';
@@ -26,6 +27,8 @@ export interface CompositionLayer {
   readonly values?: Readonly<Record<string, JsonValue>>;
   readonly blend?: BlendMode;
   readonly opacity?: number;
+  /** How its mask is read, over the defaults; the mask itself is a wire to `uLayerMask`. */
+  readonly mask?: Partial<MaskSettings>;
   /**
    * Wires set after every layer is in, keyed by the input's uniform name
    * (`uInput`, `uVelocity`). Inputs left out keep the wires the stack gave
@@ -80,7 +83,7 @@ function valuesFor(
 /**
  * Build a composition as a stack, the way a person would in the Stack panel:
  * each layer added after the one before, so its picture and fields are wired
- * down the chain, then its values, blend and opacity set, then any wire the
+ * down the chain, then its values, blend, opacity and mask settings set, then any wire the
  * composition places by hand. Throws if an effect, preset, input or output
  * it names does not exist, so a broken composition is found by the check
  * rather than opened half-built.
@@ -100,6 +103,7 @@ export function buildComposition(composition: Composition, effects: readonly Eff
     stack.setValues(added.id, bindingsFromJson(parseUniforms(effect.source), values));
     stack.setBlend(added.id, layer.blend ?? 'normal');
     stack.setOpacity(added.id, layer.opacity ?? 1);
+    stack.setMask(added.id, { ...DEFAULT_MASK, ...layer.mask });
   }
 
   composition.layers.forEach((layer, index) => {

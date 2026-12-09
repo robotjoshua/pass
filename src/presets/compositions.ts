@@ -34,14 +34,14 @@ function sampleInA(label: string): SavedInputs {
   };
 }
 
-/** Inputs with a line of text in input A, in PASS's own face. */
-function textInA(text: string): SavedInputs {
+/** Inputs with a line of text in input A or B, in PASS's own face. */
+function textIn(slot: 'a' | 'b', text: string): SavedInputs {
   return {
     ...STARTING_INPUTS,
     slots: {
       ...STARTING_INPUTS.slots,
-      a: {
-        ...STARTING_INPUTS.slots.a,
+      [slot]: {
+        ...STARTING_INPUTS.slots[slot],
         source: { kind: 'text', settings: { ...DEFAULT_TEXT, text }, font: null },
       },
     },
@@ -120,7 +120,7 @@ export const COMPOSITIONS: readonly Composition[] = [
     name: 'Shattered Filings',
     description:
       'Iron filings gather on a magnetised word; the frame cracks into shards, each holding a moment of the filings settling.',
-    inputs: textInA('FIELD'),
+    inputs: textIn('a', 'FIELD'),
     layers: [{ effect: 'magnetic-typography' }, { effect: 'chronological-fracture' }],
   },
   {
@@ -200,5 +200,22 @@ export const COMPOSITIONS: readonly Composition[] = [
       "Tissue grows from the picture's tones in spots and labyrinths; a memory of it holds the centre and lets the rest blur and fade.",
     inputs: sampleInA('Shapes'),
     layers: [{ effect: 'cellular-metamorphosis' }, { effect: 'memory-decay' }],
+  },
+  {
+    id: 'negative-type',
+    name: 'Negative Type',
+    description:
+      'A plotter drawing of a city is drawn again with ink and paper swapped and shown only through a word in input B, so the lettering reads as a negative cut into it.',
+    inputs: textIn('b', 'PASS'),
+    layers: [
+      { effect: 'hidden-line' },
+      {
+        effect: 'hidden-line',
+        values: { uHiddenLineInk: '#f2f0eb', uHiddenLinePaper: '#0c0c0d' },
+        // Levels close together give the letters a clean edge.
+        mask: { low: 0.45, high: 0.55 },
+        wires: { uLayerMask: { media: 'b' } },
+      },
+    ],
   },
 ];

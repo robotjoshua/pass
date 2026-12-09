@@ -134,10 +134,16 @@ calls nothing on the GPU, so it can be read, tested and reused without one.
   shader has never compiled, is replaced by whatever feeds its main input. A
   node with several outputs passes on, for each, the input of the same name,
   so a bypassed Parallax hands its depth map on as the depth map.
-- **It decides whether a blend is needed.** At full opacity in Normal mode the
-  effect's result is already the layer's result. Otherwise the step is marked
-  as blended, and the renderer draws the effect to one side and mixes it over
-  the layer's main input in a second draw.
+- **It decides whether a blend is needed.** At full opacity in Normal mode,
+  with nothing wired to the layer's Mask input, the effect's result is
+  already the layer's result. Otherwise the step is marked as blended, and
+  the renderer draws the effect to one side and mixes it over the layer's
+  main input in a second draw, through the mask when there is one. The step
+  records which picture the mask is, whether to read its brightness, its
+  alpha or, for a Mask field, its red channel, and the layer's invert and
+  levels. The renderer's mask view draws that same reading to the screen in
+  grey, through `blend.frag` itself, so what it shows cannot drift from what
+  the blend does.
 - **It hands out textures.** A pass cannot draw into a texture that something
   still has to read. Each step is given a texture from a pool that is free at
   that moment, and a texture is free again after its last reader has run. A

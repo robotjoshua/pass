@@ -63,7 +63,7 @@ export function createKeyList(options: KeyListOptions): HTMLElement[] {
 
 /** A line of quiet text under the rows, on the labels' edge. */
 function hint(text: string): HTMLElement {
-  return el('p', { class: 'key-hint', text });
+  return el('p', { class: 'group-hint', text });
 }
 
 function createRow(control: DrivableControl, count: number, options: KeyListOptions): HTMLElement {

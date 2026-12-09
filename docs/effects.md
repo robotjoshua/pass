@@ -1,6 +1,6 @@
 # The effects of PASS
 
-PASS ships with 82 effects. Each one is a single shader, commented line by
+PASS ships with 83 effects. Each one is a single shader, commented line by
 line, in its own folder under [src/shaders/presets/](../src/shaders/presets/).
 The description and the interview line under each picture are read from the
 header comment at the top of that shader, which is also what the app's Info
@@ -10,12 +10,12 @@ Every picture here was drawn by PASS's own renderer at 960 by 540 pixels, on
 the sample pictures that come with it. Unless a note says otherwise, it is the
 effect alone, with its default settings, on the Chart sample.
 
-Seventeen of them are visuals: effects in the Biological, Mathematical,
+Eighteen of them are visuals: effects in the Biological, Mathematical,
 Optical, Fluid Systems and Image & Environment categories that draw a whole
 picture of their own, from nothing but the shader. Each visual has four
 presets: one named for its look, which is its default settings, then Minimal,
 Complex and Experimental, which are the same shader with other values. That
-makes 68 configurations from 17 shaders. Where a visual has something random
+makes 72 configurations from 18 shaders. Where a visual has something random
 in it, a Seed control picks which one, so the same seed always draws the same
 picture. A visual that marches rays has a Ray steps control, its largest cost,
 and one that follows the pointer has a Pointer control that sets how far.
@@ -36,6 +36,7 @@ before the clock was read. A frame at 60 a second has 16.7.
 | Ferrofluid             | 4.7     | 4.7     | 3.6         |
 | Fingerprints           | 1.3     | 1.7     | 1.0         |
 | Gyroid Structures      | 1.8     | 1.6     | 1.5         |
+| Hidden Line            | 1.1     | 1.1     | 0.2         |
 | Human Portrait         | 3.6     | 3.6     | 2.2         |
 | Ink Diffusion          | 1.3     | 1.5     | 1.1         |
 | Liquid Interference    | 1.1     | 1.1     | 0.9         |
@@ -45,6 +46,10 @@ before the clock was read. A frame at 60 a second has 16.7.
 | Orbital Patterns       | 0.6     | 0.8     | 0.5         |
 | Radiolaria             | 2.2     | 3.6     | 1.5         |
 | River Systems          | 3.0     | 3.0     | 1.8         |
+
+Hidden Line came later and was timed with `npm run validate -- --bench`,
+which reads the GPU's timer for the whole frame on the same card, so its row
+includes fitting the picture and the copy to the screen.
 
 Thirty are emergent systems, in the Living Systems, Optical Phenomena, Time &
 Memory, Mathematical Anomalies and Physical Transformations categories. Most
@@ -807,7 +812,7 @@ Upland, Water).
 
 ## Image & Environment
 
-A building, a face and a city, built in the shader and then photographed, printed or broadcast.
+A building, a face and two cities, built in the shader and then photographed, printed, broadcast or plotted.
 
 ### Brutalist Architecture
 
@@ -835,6 +840,33 @@ hatched line drawing, in pale ink on blue.
 Controls: Form (Repetition, Recess depth, Seed); Light (Sun direction, Sun
 height, Shadow depth, Haze); Style (Linework, Line weight, Drawing); Colour
 (Ink, Paper); View (Camera drift); Quality (Ray steps).
+
+### Hidden Line
+
+![Hidden Line](screenshots/hidden-line.webp)
+
+Draws a city of striped towers the way a pen plotter would: dark lines on
+bare paper, with every stripe and edge that a nearer tower hides left out, as
+the camera slowly circles the city.
+
+> Hidden-line removal falls out of ray casting: a grid walk finds the nearest
+> tower for each pixel, and ray differentials measure its distance from each
+> stripe and edge in pixels, so every line keeps one width at any distance.
+
+Source: [hidden-line/shader.frag](../src/shaders/presets/hidden-line/shader.frag).
+Shown: the Plotter preset, which is the default settings. The look follows
+ln, Michael Fogleman's 3D line art engine, and its striped skyscrapers; no
+code is taken from it.
+
+Presets: **Plotter** is a square city in a three-quarter view, in black ink on
+white. **Minimal** is a few towers with wide streets, seen from low with a
+long lens. **Complex** is a dense city of finely striped towers from higher
+up. **Experimental** looks nearly straight down through a wide lens, in pale
+ink on black, with the towers behind drawn through as dashes.
+
+Controls: Form (Towers across, Height, Footprint, Seed); Pen (Stripes, Line
+weight, Hidden lines); Colour (Ink, Paper); View (Orbit speed, Camera height,
+Field of view, Pointer).
 
 ### Human Portrait
 
