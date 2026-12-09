@@ -496,7 +496,10 @@ All notable changes to PASS are recorded here. The format follows
   show a new frame, counted with `requestVideoFrameCallback`, and not on
   every frame PASS draws. A 30 fps video on a 120 Hz display is now copied
   a quarter as often. An upload of the same size writes into the texture
-  it already has (`texSubImage2D`) instead of allocating a new one.
+  it already has (`texSubImage2D`) instead of allocating a new one. The
+  exported page, the web component and the PASS Player do the same with a
+  `<video>` given to `setInput`; in a browser without
+  `requestVideoFrameCallback` they still read the video every frame.
 
 ### Fixed
 
