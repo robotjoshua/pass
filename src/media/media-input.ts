@@ -26,12 +26,17 @@ export type FitMode = 'fill' | 'whole';
 interface SourceBase {
   /** Short name shown in the interface, such as a file name. */
   readonly label: string;
-  /** True when the pixels change all the time and are re-read every frame. */
+  /**
+   * True when the pixels change all the time on their own, as a video or a
+   * camera does. Such a picture gets no mipmaps, which would cost more to
+   * build on every new frame than they gain.
+   */
   readonly dynamic: boolean;
   /**
    * A count that goes up each time the picture changes. The renderer reads
-   * the source again when it sees a new number, so one that changes now and
-   * then, such as text being typed, costs nothing in between.
+   * the source again only when it sees a new number, so text being typed
+   * costs nothing in between, and a 30 fps video is read 30 times a second
+   * however fast PASS draws.
    */
   readonly revision: number;
   /** Current pixel width, or 0 while there is no picture yet. */

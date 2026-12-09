@@ -492,6 +492,11 @@ All notable changes to PASS are recorded here. The format follows
   actions (checkout 7, setup-node 7, configure-pages 6,
   upload-pages-artifact 5, deploy-pages 5), which run on Node 24 rather
   than the deprecated Node 20.
+- Video, webcam and screen inputs are uploaded to the GPU only when they
+  show a new frame, counted with `requestVideoFrameCallback`, and not on
+  every frame PASS draws. A 30 fps video on a 120 Hz display is now copied
+  a quarter as often. An upload of the same size writes into the texture
+  it already has (`texSubImage2D`) instead of allocating a new one.
 
 ### Fixed
 
