@@ -173,3 +173,15 @@ holds the centre and lets the rest blur and fade.
 
 Layers: **Cellular Metamorphosis** (Tissue from Tone), then **Memory Decay**
 (Fading Recollection). Input A holds the Shapes sample.
+
+## Negative Type
+
+![Negative Type](screenshots/compositions/negative-type.webp)
+
+A plotter drawing of a city is drawn again with ink and paper swapped and
+shown only through a word in input B, so the lettering reads as a negative
+cut into it.
+
+Layers: **Hidden Line** (Plotter), then **Hidden Line** with ink and paper
+swapped, masked by input B with its black and white points at 0.45 and 0.55
+for a clean edge. Input B holds the text PASS.
