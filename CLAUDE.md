@@ -72,6 +72,7 @@ emergent systems need. Load the ones that match the work:
 public/            static assets (sample images and models, video, favicon)
 src/
   main.ts          app entry point
+  service-worker.js  the installed app's offline copy of every built file
   renderer/        WebGL2 context, programs, textures, ping-pong framebuffers, pass graph, 3D model pass, render loop
   shaders/
     common/        shared GLSL (noise, color, math helpers)
