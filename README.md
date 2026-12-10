@@ -3,6 +3,9 @@
 A real-time WebGL2 tool for designing, stacking, tuning and exporting
 post-processing and transition effects for the web.
 
+**[Open PASS](https://robotjoshua.github.io/pass/studio/)** ·
+**[See the gallery](https://robotjoshua.github.io/pass/)**
+
 ![PASS with a four-layer stack: a gradient, particles gathering into the word PASS, trails and film grain, with the node graph open under the preview](docs/screenshots/interface.webp)
 
 Effects chain together as a stack of render passes: the output of one becomes
@@ -52,6 +55,20 @@ raw GLSL.
 
 - Node.js 20 or newer
 - A browser with WebGL2
+
+## Using PASS online
+
+PASS runs in the browser at
+[robotjoshua.github.io/pass/studio](https://robotjoshua.github.io/pass/studio/),
+with nothing to install. It is also an app: in Chrome or Edge, click the
+install icon at the right of the address bar, or find Install in the
+browser's menu. It then opens in a
+window of its own, with an icon in the Start menu or the Dock, and works
+offline after its first visit.
+
+The online studio is the whole tool except the parts that write into this
+repository, which need the dev server: the Claude tab, Save to library and
+the scratch's file.
 
 ## Getting started
 
@@ -1013,8 +1030,21 @@ to download. With reduced motion asked for, the grid stays on its posters.
 `site/studio/`, for GitHub Pages at `/pass/`. The workflow in
 [.github/workflows/pages.yml](.github/workflows/pages.yml) runs the checks,
 builds the site and publishes it on every push to `main`, once Pages is set
-to GitHub Actions in the repository's settings. The studio finds its samples
-through Vite's base address, so it runs under any path. The gallery's dev
+to GitHub Actions in the repository's settings. The site is live at
+[robotjoshua.github.io/pass](https://robotjoshua.github.io/pass/). The
+studio finds its samples through Vite's base address, so it runs under any
+path.
+
+A build of the studio is an installable app
+([vite-app.ts](vite-app.ts)). After the build the plugin writes
+`manifest.webmanifest`, with the colour read from the design tokens and the
+icons in `public/` (drawn from `favicon.svg`), and `sw.js`, the service
+worker in [src/service-worker.js](src/service-worker.js) with the list of
+every built file filled in. On install the worker copies all of them, about
+8 MB, and serves those copies first, so the app opens without a network and
+each launch shows one whole version. A new release is copied in the
+background and takes over the next time PASS is opened, so a running
+session never mixes two versions. The dev server has no worker. The gallery's dev
 server (`npm run dev:gallery`) serves the gallery alone, so Open in PASS
 works only in the built site.
 
@@ -1300,6 +1330,7 @@ it, and right-click a layer for Duplicate, Open in scratch and Delete.
 public/            static assets (sample images and models, video, favicon)
 src/
   main.ts          app entry point
+  service-worker.js  the installed app's offline copy of every built file
   renderer/        WebGL2 context, programs, textures, ping-pong framebuffers, pass graph, 3D model pass, render loop
   shaders/
     common/        shared GLSL (noise, color, math helpers)
