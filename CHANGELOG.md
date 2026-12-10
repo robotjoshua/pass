@@ -7,6 +7,13 @@ All notable changes to PASS are recorded here. The format follows
 
 ### Added
 
+- PASS installs as an app. The built studio has a web app manifest, icons
+  drawn from the favicon, and a service worker that keeps a copy of every
+  built file, so Chrome and Edge offer to install it, it opens in a window
+  of its own and it works offline after its first visit. A new release takes
+  over the next time PASS is opened. The README links to the live studio and
+  gallery at the top.
+
 - Pyramid passes. A shader whose header carries `@pyramid N` is drawn down a
   chain of N textures that halve in size, back up it, and once at full size,
   which makes a very wide blur cheap. The built-in uniforms `uPyramid`,

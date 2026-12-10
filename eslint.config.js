@@ -82,6 +82,28 @@ export default tseslint.config(
     },
   },
   {
+    // The service worker is plain JavaScript too: the build fills in its
+    // placeholders and serves it as it is, in the worker's own scope.
+    files: ['src/service-worker.js'],
+    ...tseslint.configs.disableTypeChecked,
+    languageOptions: {
+      ...tseslint.configs.disableTypeChecked.languageOptions,
+      globals: Object.fromEntries(
+        [
+          'Promise',
+          'Request',
+          'URL',
+          'caches',
+          'fetch',
+          'self',
+          // Filled in by the build.
+          '__PASS_FILES__',
+          '__PASS_VERSION__',
+        ].map((name) => [name, 'readonly']),
+      ),
+    },
+  },
+  {
     // The validation suite's runner is a Node script with no types. It
     // writes its report to the terminal through `process.stdout`.
     files: ['scripts/*.mjs'],

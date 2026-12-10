@@ -1,6 +1,7 @@
 {
   // The files that run in Node rather than the browser: the Vite configs,
-  // the dev server's library writer and scratch file, and the plugin that
+  // the build's app manifest and service worker, the dev server's library
+  // writer and scratch file, and the plugin that
   // hands the PASS Player and the gallery the export runtime. They get
   // Node's types; the app in `tsconfig.json` does not, so browser code
   // cannot reach for `process`.
@@ -28,6 +29,7 @@
   },
   "include": [
     "vite.config.ts",
+    "vite-app.ts",
     "vite-library.ts",
     "vite-scratch.ts",
     "player/vite.config.ts",
