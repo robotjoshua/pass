@@ -2,6 +2,7 @@ import type { MediaInput, PictureInput } from './media-input';
 import { isModelFile, loadModelFromFiles, loadModelFromUrl } from './model-input';
 import { createAnimatedInput, createFileSequence } from './sequence-input';
 import { createSvgInput } from './svg-input';
+import { countFrames } from './video-frames';
 
 const SVG_TYPE = 'image/svg+xml';
 
@@ -119,12 +120,15 @@ async function createLiveInput(
     throw error;
   }
 
+  const frames = countFrames(video);
   return {
     kind,
     label,
     element: video,
     dynamic: true,
-    revision: 0,
+    get revision() {
+      return frames.count;
+    },
     get width() {
       return video.videoWidth;
     },
@@ -132,6 +136,7 @@ async function createLiveInput(
       return video.videoHeight;
     },
     dispose: () => {
+      frames.stop();
       video.pause();
       video.srcObject = null;
       stopTracks();
@@ -172,12 +177,15 @@ async function createVideoInput(
   video.src = url;
   await video.play();
 
+  const frames = countFrames(video);
   return {
     kind: 'video',
     label,
     element: video,
     dynamic: true,
-    revision: 0,
+    get revision() {
+      return frames.count;
+    },
     get width() {
       return video.videoWidth;
     },
@@ -185,6 +193,7 @@ async function createVideoInput(
       return video.videoHeight;
     },
     dispose: () => {
+      frames.stop();
       video.pause();
       video.removeAttribute('src');
       video.load();

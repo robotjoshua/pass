@@ -23,23 +23,33 @@ export function createBlackTexture(gl: WebGL2RenderingContext): WebGLTexture {
   return texture;
 }
 
-/** Copy the current pixels of a media input into a texture. */
+/**
+ * Copy the current pixels of a media input into a texture. When the texture
+ * already holds a picture of the same size, pass `sameSize` and the pixels
+ * are written into it rather than into newly allocated memory, which saves
+ * the driver a reallocation on every frame of a video.
+ */
 export function uploadMedia(
   gl: WebGL2RenderingContext,
   texture: WebGLTexture,
   input: PixelInput,
+  sameSize: boolean,
 ): void {
   gl.bindTexture(gl.TEXTURE_2D, texture);
 
   // Browsers store pictures top row first; WebGL expects the bottom row first.
   // Flipping on upload keeps (0, 0) at the bottom left everywhere in PASS.
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, input.element);
+  if (sameSize) {
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, input.element);
+  } else {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, input.element);
+  }
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
 
   if (input.dynamic) {
-    // Video changes every frame, so building smaller copies each time would
-    // cost more than it gains.
+    // Video changes many times a second, so building smaller copies each
+    // time would cost more than it gains.
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   } else {
     // A still is uploaded once. Mipmaps (pre-shrunk copies) stop a large photo

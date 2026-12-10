@@ -79,6 +79,9 @@ interface SlotResources {
   readonly fitted: RenderTarget;
   /** True once `texture` holds pixels. */
   uploaded: boolean;
+  /** The size `texture` was allocated at, so a picture of that size can reuse it. */
+  textureWidth: number;
+  textureHeight: number;
   /** The input's revision when its pixels were last uploaded. */
   revision: number;
   /** True when `fitted` must be redrawn: new pixels or a new frame size. */
@@ -852,11 +855,17 @@ export class Renderer {
       return resources.ready ? resources.fitted.texture : null;
     }
 
-    // Stills are uploaded once, and again when they say their pixels have
-    // changed. Video and live pictures are re-read every frame.
+    // A picture is uploaded when it says its pixels have changed: a still
+    // once, a video each time it shows a new frame, not each time PASS draws.
     const changed = !resources.uploaded || input.revision !== resources.revision;
-    if ((input.dynamic || changed) && hasPixels(input)) {
-      uploadMedia(gl, resources.texture, input);
+    if (changed && hasPixels(input)) {
+      const sameSize =
+        resources.uploaded &&
+        input.width === resources.textureWidth &&
+        input.height === resources.textureHeight;
+      uploadMedia(gl, resources.texture, input, sameSize);
+      resources.textureWidth = input.width;
+      resources.textureHeight = input.height;
       resources.uploaded = true;
       resources.revision = input.revision;
       resources.stale = true;
@@ -1122,6 +1131,8 @@ function createSlotResources(
     texture: createTexture(gl),
     fitted: new RenderTarget(gl, width, height, 'byte'),
     uploaded: false,
+    textureWidth: 0,
+    textureHeight: 0,
     revision: 0,
     stale: true,
     ready: false,

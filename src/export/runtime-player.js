@@ -46,6 +46,8 @@ function createPassPlayer(canvas, stack) {
 
   /** The image or video element each media input reads from. */
   const media = { a: null, b: null, depth: null };
+  /** The frames each video has shown, by its element, while the player runs. */
+  const videoFrames = new Map();
   let progress = stack.progress;
   /** Plays the shots and the transitions between them, or null for a stack without. */
   const timeline = stack.timeline ? createPassTimeline(stack.timeline) : null;
@@ -389,6 +391,12 @@ function createPassPlayer(canvas, stack) {
       // arrives in 8 bits, so it is kept in 8 bits.
       fitted: createTarget(width, height, false),
       uploaded: false,
+      // The size the texture was allocated at, so a picture of that size
+      // can be written into it without allocating again.
+      width: 0,
+      height: 0,
+      // How many frames the video had shown when it was last uploaded.
+      frames: 0,
       stale: true,
     };
   }
@@ -546,17 +554,26 @@ function createPassPlayer(canvas, stack) {
     }
     const isVideo = element instanceof HTMLVideoElement;
     const ready = isVideo ? element.readyState >= 2 : element.complete && element.naturalWidth > 0;
+    const mediaWidth = isVideo ? element.videoWidth : element.naturalWidth;
+    const mediaHeight = isVideo ? element.videoHeight : element.naturalHeight;
 
-    // A still is uploaded once; a video is read again every frame.
-    if (ready && (isVideo || !slot.uploaded)) {
+    // A still is uploaded once; a video each time it shows a new frame, not
+    // each time the player draws.
+    const frames = isVideo ? framesShown(element) : 0;
+    if (ready && (!slot.uploaded || frames === null || frames !== slot.frames)) {
       gl.bindTexture(gl.TEXTURE_2D, slot.texture);
       // Browsers store pictures top row first and WebGL expects the bottom
       // row first. Flipping on upload keeps (0, 0) at the bottom left.
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, element);
+      if (slot.uploaded && mediaWidth === slot.width && mediaHeight === slot.height) {
+        // Same size as before: write into the texture rather than allocate again.
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, element);
+      } else {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, element);
+      }
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       if (isVideo) {
-        // Video changes every frame, so smaller copies are not worth building.
+        // Video changes many times a second, so smaller copies are not worth building.
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       } else {
         // Smaller copies of a still stop it shimmering when drawn small.
@@ -564,6 +581,9 @@ function createPassPlayer(canvas, stack) {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       }
       slot.uploaded = true;
+      slot.width = mediaWidth;
+      slot.height = mediaHeight;
+      slot.frames = frames;
       slot.stale = true;
     }
     if (!slot.uploaded) {
@@ -571,8 +591,6 @@ function createPassPlayer(canvas, stack) {
     }
 
     if (slot.stale) {
-      const mediaWidth = isVideo ? element.videoWidth : element.naturalWidth;
-      const mediaHeight = isVideo ? element.videoHeight : element.naturalHeight;
       const frameAspect = slot.fitted.width / slot.fitted.height;
       const mediaAspect = mediaWidth / mediaHeight;
 
@@ -875,6 +893,37 @@ function createPassPlayer(canvas, stack) {
     return layerIndex === timeline.moment.layer ? timeline.moment.progress : 0;
   }
 
+  /**
+   * How many frames a video has shown, counted with requestVideoFrameCallback
+   * from the first time it is asked about, or null in a browser without it,
+   * where the video is read again on every frame drawn. A seek counts too,
+   * because the timeline holds a paused video on its frame that way.
+   */
+  function framesShown(video) {
+    if (!('requestVideoFrameCallback' in video)) {
+      return null;
+    }
+    let watch = videoFrames.get(video);
+    if (!watch) {
+      const counter = { count: 0, request: 0 };
+      const onFrame = () => {
+        counter.count += 1;
+        counter.request = video.requestVideoFrameCallback(onFrame);
+      };
+      counter.request = video.requestVideoFrameCallback(onFrame);
+      video.addEventListener(
+        'seeked',
+        () => {
+          counter.count += 1;
+        },
+        { signal: listeners.signal },
+      );
+      videoFrames.set(video, counter);
+      watch = counter;
+    }
+    return watch.count;
+  }
+
   /** Point a media input at an element, uploading it afresh if it is a new one. */
   function show(name, element) {
     if (media[name] !== element) {
@@ -1124,6 +1173,9 @@ function createPassPlayer(canvas, stack) {
     /** Stop listening and release everything on the GPU. */
     dispose() {
       listeners.abort();
+      for (const [video, watch] of videoFrames) {
+        video.cancelVideoFrameCallback(watch.request);
+      }
       audio.connect(null);
       gpu = null;
       // Losing the context on purpose frees every texture and program at once.
