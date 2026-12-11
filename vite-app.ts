@@ -24,10 +24,11 @@ const APPLE_ICON = 'apple-touch-icon.png';
  * network. After the build it writes `manifest.webmanifest`, which names the
  * app, its icons and its colours, and `sw.js`, the service worker from
  * `src/service-worker.js` with the list of every built file and a hash of
- * them filled in. It adds the manifest, the icon for iOS, the theme colour
- * (from the tokens, so it has one source) and the worker's registration to
- * the built page. The dev server is left as it is: a worker
- * there would serve stale files while the code is being changed.
+ * them filled in. It adds the manifest, the icon for iOS and the theme colour
+ * (from the tokens, so it has one source) to the built page. The app starts
+ * the worker itself, once the studio has opened (`keepOfflineCopy` in
+ * `main.ts`). The dev server is left as it is: a worker there would serve
+ * stale files while the code is being changed.
  */
 export function installableApp(): Plugin {
   let outDir = '';
@@ -54,13 +55,6 @@ export function installableApp(): Plugin {
         { tag: 'meta', attrs: { name: 'theme-color', content: background } },
         { tag: 'link', attrs: { rel: 'manifest', href: `${base}${MANIFEST_FILE}` } },
         { tag: 'link', attrs: { rel: 'apple-touch-icon', href: `${base}${APPLE_ICON}` } },
-        {
-          tag: 'script',
-          // PASS works the same without the worker, only not offline, so a
-          // browser that refuses it is left to carry on.
-          children: `if ('serviceWorker' in navigator) navigator.serviceWorker.register('${base}${WORKER_FILE}').catch(() => {});`,
-          injectTo: 'body',
-        },
       ];
     },
     async closeBundle() {

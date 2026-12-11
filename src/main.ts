@@ -222,6 +222,22 @@ interface LayerCompile {
 }
 
 /**
+ * Start the service worker that makes a build of PASS an app that installs
+ * and works offline (see `vite-app.ts`). It is started once the studio has
+ * opened, with a linked stack and its pictures: on a first visit it copies
+ * every file of PASS, several megabytes, and on a slow connection that
+ * download would hold up what the visitor came to see. The dev server has
+ * no worker.
+ */
+function keepOfflineCopy(): void {
+  if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+    // PASS works the same without the worker, only not offline, so a
+    // browser that refuses it is left to carry on.
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => undefined);
+  }
+}
+
+/**
  * Application entry point: builds the interface, starts the renderer and
  * connects the two through the stack.
  *
@@ -2457,20 +2473,21 @@ function start(): void {
   // Preview. The inputs come back as the last visit left them, or the first
   // two samples on a first visit. A link that names a stack, as the
   // gallery's Open in PASS does, opens it once that is back, asking first if
-  // the stack has unsaved changes.
+  // the stack has unsaved changes. Only then does the offline copy start.
   void stackMenu
     .resume(
       (kept) => applyInputs(recalled?.inputs ?? STARTING_INPUTS, kept, false),
       recallSession(),
     )
     .then(fetchLinkedStack)
-    .then((linked) => {
+    .then(async (linked) => {
       if (linked.kind === 'file') {
-        stackMenu.openFile(linked.file);
+        await stackMenu.openFile(linked.file);
       } else if (linked.kind === 'refused') {
         previewBar.setStatus(linked.message);
       }
-    });
+    })
+    .finally(keepOfflineCopy);
 
   const resizes = new ResizeObserver(fitCanvas);
   resizes.observe(shell.canvas);
@@ -2511,7 +2528,7 @@ function start(): void {
   watchFileDrops(shell.stage, (files) => {
     const [file] = files;
     if (files.length === 1 && file && isStackFile(file)) {
-      stackMenu.openFile(file);
+      void stackMenu.openFile(file);
     } else if (files.length === 1 && file?.type.startsWith('audio/')) {
       void sound.load(loadAudioFile(file));
     } else {

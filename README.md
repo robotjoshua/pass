@@ -1040,8 +1040,10 @@ A build of the studio is an installable app
 `manifest.webmanifest`, with the colour read from the design tokens and the
 icons in `public/` (drawn from `favicon.svg`), and `sw.js`, the service
 worker in [src/service-worker.js](src/service-worker.js) with the list of
-every built file filled in. On install the worker copies all of them, about
-8 MB, and serves those copies first, so the app opens without a network and
+every built file filled in. The studio starts the worker only once it has opened,
+with a linked stack and its pictures, so on a slow connection the download
+never holds up what a first visit came to see. On install the worker copies
+all of them, about 8 MB, and serves those copies first, so the app opens without a network and
 each launch shows one whole version. A new release is copied in the
 background and takes over the next time PASS is opened, so a running
 session never mixes two versions. The dev server has no worker. The gallery's dev

@@ -510,6 +510,12 @@ All notable changes to PASS are recorded here. The format follows
 
 ### Fixed
 
+- An example opened from the gallery on a first visit showed its layers
+  over empty inputs. The service worker started with the page, and its
+  download of every file of PASS held up the example's own picture on a slow
+  connection. The studio now starts the worker once it has opened, linked
+  stack and pictures included.
+
 - A shader saved with Windows line endings no longer reads every control as 0. The uniform parser and the socket reader split lines on `\r\n` as well
   as `\n`.
 - The page, the element and the PASS Player started their clock before the

@@ -74,8 +74,11 @@ export interface StackMenu {
   readonly save: () => void;
   readonly saveAs: () => void;
   readonly open: () => void;
-  /** Open a stack file dropped on the preview. */
-  readonly openFile: (file: File) => void;
+  /**
+   * Open a stack file, dropped on the preview or named by a link. Settles
+   * once the stack and its inputs have loaded, or once the user has said no.
+   */
+  readonly openFile: (file: File) => Promise<void>;
   /**
    * Open a stack built in PASS, such as a composition, under a name of its
    * own and not yet saved anywhere, asking first if the stack on screen has
@@ -568,9 +571,7 @@ export function createStackMenu(options: StackMenuOptions): StackMenu {
     open: () => {
       void open();
     },
-    openFile: (file) => {
-      void openFile(file);
-    },
+    openFile,
     openBuilt: (saved, builtName) => {
       void openBuilt(saved, builtName);
     },
